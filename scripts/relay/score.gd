@@ -6,6 +6,44 @@ const MUSIC={
 	"field":preload("res://assets/runtime/music/field.ogg"),
 	"battle":preload("res://assets/runtime/music/battle.ogg")
 }
+const FOLEY = {
+	"charge_in": [preload("res://assets/runtime/relay/foley/charge_in.wav")],
+	"charge_loop": [preload("res://assets/runtime/relay/foley/charge_loop.wav")],
+	"charge_out": [preload("res://assets/runtime/relay/foley/charge_out.wav")],
+	"dodge": [preload("res://assets/runtime/relay/foley/dodge.wav")],
+	"explosion": [preload("res://assets/runtime/relay/foley/explosion.wav")],
+	"footstep": [
+		preload("res://assets/runtime/relay/foley/footstep_0.wav"),
+		preload("res://assets/runtime/relay/foley/footstep_1.wav"),
+		preload("res://assets/runtime/relay/foley/footstep_2.wav")
+	],
+	"hit_armor": [preload("res://assets/runtime/relay/foley/hit_armor.wav")],
+	"hit_enemy": [
+		preload("res://assets/runtime/relay/foley/hit_enemy_0.wav"),
+		preload("res://assets/runtime/relay/foley/hit_enemy_1.wav"),
+		preload("res://assets/runtime/relay/foley/hit_enemy_2.wav")
+	],
+	"hit_health": [preload("res://assets/runtime/relay/foley/hit_health.wav")],
+	"melee_hit": [preload("res://assets/runtime/relay/foley/melee_hit.wav")],
+	"melee_swing": [preload("res://assets/runtime/relay/foley/melee_swing.wav")],
+	"shot_heavy": [
+		preload("res://assets/runtime/relay/foley/shot_heavy_0.wav"),
+		preload("res://assets/runtime/relay/foley/shot_heavy_1.wav"),
+		preload("res://assets/runtime/relay/foley/shot_heavy_2.wav")
+	],
+	"shot_rifle": [
+		preload("res://assets/runtime/relay/foley/shot_rifle_0.wav"),
+		preload("res://assets/runtime/relay/foley/shot_rifle_1.wav"),
+		preload("res://assets/runtime/relay/foley/shot_rifle_2.wav")
+	],
+	"shot_smg": [
+		preload("res://assets/runtime/relay/foley/shot_smg_0.wav"),
+		preload("res://assets/runtime/relay/foley/shot_smg_1.wav"),
+		preload("res://assets/runtime/relay/foley/shot_smg_2.wav")
+	],
+	"weapon_switch": [preload("res://assets/runtime/relay/foley/weapon_switch.wav")],
+}
+var rotations := {}
 var fade:=0.0
 
 func _ready():
@@ -13,6 +51,23 @@ func _ready():
 	background_enabled=true
 	super._ready()
 	sfx.cache["ui_confirm"] = preload("res://assets/runtime/music/switch.wav")
+	for event in FOLEY:
+		if event != "charge_loop": sfx.cache[event] = FOLEY[event].front()
+	var bed: AudioStreamWAV = FOLEY.charge_loop.front().duplicate()
+	bed.loop_mode = AudioStreamWAV.LOOP_FORWARD
+	bed.loop_end = bed.data.size() / 2
+	sfx.loop.stream = bed
+
+func receive_event(event: String, point: Vector2, spatial: bool, source_id: String) -> void:
+	if suspended: return
+	if not FOLEY.has(event) or FOLEY[event].size() == 1:
+		super.receive_event(event, point, spatial, source_id)
+		return
+	# Round robin only after an audible event. Never consume simulation RNG.
+	var index: int = rotations.get(event,0)
+	sfx.cache[event] = FOLEY[event][index]
+	if sfx.emit_event(event,point,spatial,index,source_id):
+		rotations[event] = (index+1) % FOLEY[event].size()
 
 func _process(_delta:float):
 	var should_pause := context != "menu" and get_tree().paused
@@ -45,5 +100,6 @@ func play_context(next:String):
 
 func shutdown_audio():
 	super.shutdown_audio()
+	rotations.clear()
 	context=""
 	fade=0.
