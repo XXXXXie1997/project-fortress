@@ -9,8 +9,6 @@ var player:=Vector2.ZERO
 var center:=Vector2.ZERO
 var focus:=Vector2.ZERO
 var direction:=Vector2.ZERO
-var hiker:=preload("res://scripts/relay/hiker.gd").new()
-var compare:=false
 var debug_grid:=false
 var manual:=true
 var walls:Array[Rect2]=[
@@ -24,9 +22,6 @@ func _ready():
 	view.render_target_update_mode=SubViewport.UPDATE_ALWAYS
 	add_child(view)
 	view.add_child(stage)
-	stage.add_child(hiker)
-	hiker.build(stage.parts)
-	hiker.rotation.y=PI*.25
 	surface.texture=view.get_texture()
 	surface.texture_filter=CanvasItem.TEXTURE_FILTER_NEAREST
 	surface.centered=false
@@ -42,7 +37,7 @@ func fit():
 func _unhandled_key_input(event:InputEvent):
 	if not event.is_pressed() or event.is_echo():return
 	if event.keycode in [KEY_1,KEY_2,KEY_3]:stage.use_light(event.keycode-KEY_1)
-	if event.keycode==KEY_V:compare=not compare
+	if event.keycode==KEY_V:stage.use_pixel=not stage.use_pixel
 	if event.keycode==KEY_G:debug_grid=not debug_grid
 	if event.keycode==KEY_HOME:player=Vector2.ZERO;focus=player
 
@@ -77,12 +72,6 @@ func update_world(dt):
 	focus=focus.lerp(player,1.-exp(-dt*10.))
 	center=(focus/2).round()*2.
 	stage.update_frame(player,center,direction,dt)
-	stage.hero.visible=not compare
-	if compare:stage.silhouette.visible=false
-	hiker.visible=compare
-	hiker.position=stage.hero.position
-	if compare:
-		hiker.aim(projection.world_to_logical(direction),direction.length(),dt)
 	queue_redraw()
 
 func pointer_cell(mouse:Vector2)->Vector2i:
