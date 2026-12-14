@@ -118,10 +118,6 @@ func site():
 		batch("Cache",x,18.82)
 		batch("Cache",x+1.03,18.79,.95)
 		batch("Cache",x+.51,18.78,.81,.11,.83)
-	for x in [1.,7.,13.,19.]:
-		batch("Flood",x,17.72)
-		if x<19.:cable(Vector3(x,3.41,17.72),Vector3(x+6.,3.41,17.72))
-		lamp(Vector3(x,2.77,16.93),"ffd695",3.4,5.5)
 	add_child(walls)
 	perimeter()
 	var center=flat(projection.logical_to_world(Perimeter.GATE))
@@ -183,7 +179,17 @@ func perimeter():
 	var right:=edge.end.x/48.+.05
 	var top:=edge.position.y/48.+.26
 	var prev:=Vector3.ZERO
-	for z in [top+3.29,7.75,12.42,17.52]:
+	var bottom:=edge.end.y/48.-.28
+	for x in range(int(edge.position.x/48.)+1,int(right)-2,6):
+		unique("Flood",x,bottom).reparent(walls)
+		var spot:=Vector3(x,3.41,bottom)
+		if prev!=Vector3.ZERO:wall_wire(prev,spot)
+		prev=spot
+		lamp(Vector3(x,2.77,bottom-.79),"ffd695",3.4,5.5)
+		wall_lamps.append(lights[-1])
+		lights[-1].reparent(walls)
+	prev=Vector3.ZERO
+	for z in [top+3.29,7.75,12.42,bottom-.2]:
 		var pole:=unique("Flood",right,z,.96)
 		pole.rotation.y=-PI*.5
 		pole.reparent(walls)
@@ -295,8 +301,9 @@ func update_yard(dt: float):
 	for fade in fades:
 		var wall:MeshInstance3D=fade[0]
 		var relative:Vector2=fade[1]-pos
-		var across:bool=absf(relative.x)<67. and relative.y> -8. and relative.y<120.
-		wall.transparency=.79 if across else 0.
+		var tall:bool=wall.mesh==parts.Flood
+		var across:bool=absf(relative.x)<67. and relative.y> -8. and relative.y<(231. if tall else 120.)
+		wall.transparency=(.975 if tall else .86) if across else 0.
 	var alive:={}
 	for unit in arena.fixtures:
 		if not is_instance_valid(unit) or unit.retired:continue
