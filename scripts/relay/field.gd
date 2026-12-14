@@ -113,18 +113,37 @@ func road(i:int):
 	var vertical:=r.size.y>r.size.x
 	var along:=Vector2.DOWN if vertical else Vector2.RIGHT
 	var across:=Vector2.RIGHT if vertical else Vector2.DOWN
-	var angle:=-PI*.5 if vertical else 0.
 	var length:=r.size.dot(along)
-	var width:=r.size.dot(across)
+	# The depot and garage occupy part of an old street. End the surface and
+	# its shoulder dressing at the actual building edge, leaving navigation intact.
+	var start:=0.
+	var cuts:Array[Rect2]=[]
+	for plot in plots:
+		if plot.intersects(r):cuts.append(r.intersection(plot))
+	cuts.sort_custom(func(a,b):return a.position.dot(along)<b.position.dot(along))
+	for gap in cuts:
+		var edge:float=(gap.position-r.position).dot(along)
+		if edge>start:road_section(i,r.position+along*start,edge-start,r.size.dot(across),vertical)
+		var near:float=(gap.position-r.position).dot(across)
+		var far:float=(r.end-gap.end).dot(across)
+		if near>0.:road_section(i,r.position+along*edge,gap.size.dot(along),near,vertical,false)
+		if far>0.:road_section(i,r.position+along*edge+across*(r.size.dot(across)-far),gap.size.dot(along),far,vertical,false)
+		start=maxf(start,edge+gap.size.dot(along))
+	if start<length:road_section(i,r.position+along*start,length-start,r.size.dot(across),vertical)
+
+func road_section(i:int,origin:Vector2,length:float,width:float,vertical:bool,markings:=true):
+	var along:=Vector2.DOWN if vertical else Vector2.RIGHT
+	var across:=Vector2.RIGHT if vertical else Vector2.DOWN
+	var angle:=-PI*.5 if vertical else 0.
 	var height:=.024+.003*i
 	for segment in ceili(length*.5):
 		var step:=2.*segment
 		var span:=minf(2.,length-step)
-		var pos:=r.position+along*step
+		var pos:=origin+along*step
 		var tile:=Transform3D(Basis.IDENTITY.scaled(Vector3(width*.5,1.,span*.5) if vertical else Vector3(span*.5,1.,width*.5)),Vector3(pos.x,height,pos.y))
 		if not batches.has("Road"):batches.Road=[]
 		batches.Road.append(tile)
-		if belongs(pos+along+across*width*.5,roads,.45,i):continue
+		if not markings or belongs(pos+along+across*width*.5,roads,.45,i):continue
 		if segment%3!=0:
 			var p:=pos+across*(width*.5-.09)
 			batch("Dash",p.x,p.y,minf(span*.76,1.),angle,height)

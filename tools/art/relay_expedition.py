@@ -244,6 +244,7 @@ def terminals():
     finish("Evac")
 
 
-shells("suburbs")
-terminals()
-export("relay_expedition","expedition")
+if __name__ == "__main__":
+    shells("suburbs")
+    terminals()
+    export("relay_expedition","expedition")

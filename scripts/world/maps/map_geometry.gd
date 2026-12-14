@@ -13,7 +13,7 @@ var ground_layer:Node2D
 func rect(a:Array)->Rect2:return Rect2(a[0],a[1],a[2],a[3])
 func _ready():
  y_sort_enabled=true
- presentation=arena.get_meta("expedition_view",null) if arena.has_meta("expedition_view") and content.id=="suburbs" else null
+ presentation=arena.get_meta("expedition_view",null) if arena.has_meta("expedition_view") else null
  ground_layer=preload("res://scripts/world/maps/static_map_ground.gd").new()
  ground_layer.content=content;ground_layer.projection=projection
  ground_layer.show_behind_parent=true;ground_layer.z_index=-1
@@ -77,7 +77,7 @@ func _process(_dt):
   for id in boxes:
    if not box_visuals.has(id):
     var point:=Vector2(boxes[id].position[0],boxes[id].position[1])
-    var model:="satchel" if id.begins_with("death_") else ("cache" if id in ["key_cache","supply_vault","station_parts"] else "crate")
+    var model:="satchel" if id.begins_with("death_") else ("cache" if id in ["key_cache","supply_vault","station_parts"] or (presentation!=null and id in ["locker_key","sealed_rack","apartment_key","radio_vault","clinic_supplies"]) else "crate")
     box_visuals[id]=scenery.add_prop(model,point)
    box_visuals[id].visible=scenery.visible_at(box_visuals[id].position)
   for id in box_visuals.keys():

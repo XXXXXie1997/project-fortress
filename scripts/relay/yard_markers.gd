@@ -123,7 +123,7 @@ func free_bar(top:Vector2,bodies:Array[Rect2],taken:Array[Rect2])->Vector2:
 			return at
 	return top
 
-func combat_marks():
+func combat_marks(protect_bodies:=false):
 	var zoom:float=arena.player.camera.zoom.x/factor
 	var canvas:Transform2D=arena.get_canvas_transform()
 	var alive:=0
@@ -154,6 +154,7 @@ func combat_marks():
 		if winding:
 			draw_arc(at,(actor.spec.radius+8)*zoom,0.,TAU,26,Screen.AMBER,3.)
 		obstacles.append(bar.grow(6))
+	if protect_bodies:obstacles.append_array(bodies)
 	if arena.get("running")==true:
 		var box:=Rect2(378,22,524,40)
 		draw_rect(box,shade)

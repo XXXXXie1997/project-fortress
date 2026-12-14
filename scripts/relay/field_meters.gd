@@ -15,6 +15,7 @@ func _ready():
 		if node.get_script()==preload("res://scripts/ui/action_shortcuts.gd"):replaced.append(node)
 	for node in replaced:node.modulate.a=0.
 	hud.quest_list.set_meta("minimal_hud",true)
+	if hud.has_meta("field_meters"):message=arena.message
 	hud.set_meta("field_meters",get_instance_id())
 	_process(0.)
 

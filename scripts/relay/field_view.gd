@@ -8,7 +8,7 @@ var geometry
 var arena
 var layer:=CanvasLayer.new()
 var view:=SubViewport.new()
-var stage:=Area.new()
+var stage:Area
 var surface:=TextureRect.new()
 var props:={}
 var landmarks:={}
@@ -26,6 +26,7 @@ func setup(map:Node2D):
 	layer.add_child(view)
 	resize()
 	get_window().size_changed.connect(resize)
+	stage=Area.new() if geometry.content.id=="suburbs" else preload("res://scripts/relay/district_field.gd").new()
 	stage.arena=arena
 	stage.geometry=geometry
 	view.add_child(stage)
