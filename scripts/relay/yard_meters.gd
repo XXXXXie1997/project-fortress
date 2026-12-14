@@ -183,7 +183,7 @@ func equipment():
 	if cap>0 or charging:
 		caption(Vector2(163,679),"[ R ] 停止" if charging else "[ R ] 充电",Paper,16,false,120.,HORIZONTAL_ALIGNMENT_RIGHT)
 
-func strip():
+func strip(field:=false):
 	for i in 6:
 		var x=455+i*62
 		var current:Label=hud.quick_slots[i]
@@ -197,7 +197,7 @@ func strip():
 			draw_rect(Rect2(x+22,668,12,2),Border)
 	plate(853,656,403,40)
 	var x:=863.
-	for text in ["Tab  背包","P  玩家","B  经营","J  任务","T  天赋"]:
+	for text in ["Tab  背包","P  玩家","M  地图" if field else "B  经营","J  任务","T  天赋"]:
 		caption(Vector2(x,682),text,Dim,15,false)
 		x+=99. if text.begins_with("Tab") else 74.
 

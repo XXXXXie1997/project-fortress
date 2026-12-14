@@ -1,0 +1,66 @@
+extends "res://scripts/relay/yard_markers.gd"
+const Names={"starter_cache":"路边物资箱","road_parts":"公路零件箱","cottage_box":"民宅储物箱",
+	"key_cache":"工具箱","supply_vault":"补给站保险箱","station_parts":"电站零件箱",
+	"garden_seeds":"花园种子箱","farm_shed":"农舍储物箱"}
+
+func _draw():
+	if not is_instance_valid(arena) or not arena.ready_world or arena.session_context.shell.interface_open() or arena.hud.menu.visible:return
+	obstacles.assign([Rect2(576,265,128,118),Rect2(995,17,267,262)])
+	tactical_marks()
+	combat_marks()
+	if not arena.session_context.shell.near_candidate().is_empty():return
+	var which:Dictionary=arena.nearby()
+	if which.is_empty():return
+	var title:String=which.label
+	if which.kind=="box":
+		var fallback:="遗物袋" if which.id.begins_with("death_") else ("遗留物" if which.id.begins_with("loot_") else "物资箱")
+		title="搜刮  "+Names.get(which.id,fallback)
+	elif which.kind=="spawn":title+="  ·  出发点"
+	var width:=ceilf(face.get_string_size(title,HORIZONTAL_ALIGNMENT_LEFT,-1,text_size).x)+92.
+	var pos:Vector2=arena.player.get_global_transform_with_canvas().origin/factor
+	var origin:=(pos+Vector2(-width*.5,38)).clamp(Vector2(310,149),Vector2(966-width,549)).round()
+	draw_rect(Rect2(origin,Vector2(width,40)),shade)
+	draw_rect(Rect2(origin+Vector2(7,6),Vector2(32,28)),Screen.ICE)
+	draw_string(face,origin+Vector2(7,26),"F",HORIZONTAL_ALIGNMENT_CENTER,32,text_size,shade)
+	draw_string(face,origin+Vector2(54,26),title,HORIZONTAL_ALIGNMENT_LEFT,-1,text_size,pale)
+
+func tactical_marks():
+	var player=arena.player
+	if not player.visual.has_meta("hd_actor") or not is_instance_valid(player.tactical):return
+	var tool=player.tactical
+	var canvas:Transform2D=arena.get_canvas_transform()
+	if tool.light.enabled:light_falloff(player,canvas)
+	if tool.enabled and tool.mode==1 and tool.battery().get("energy",0)>0:
+		var start:Vector2=player.visual.muzzle_position(player.visual.aim)
+		var end:Vector2=start+player.visual.aim*600.
+		var hit:=preload("res://scripts/combat/body_geometry.gd").ray(player,start,end,1+8+256)
+		if not hit.is_empty():end=hit.position
+		draw_line(canvas*start/factor,canvas*end/factor,Color("d95448ae"),1.6)
+	if tool.flight>0:
+		var t:float=1.-tool.flight/.5
+		var location:Vector2=tool.flight_start.lerp(tool.destination,t)+Vector2.UP*100.*sin(t*PI)
+		draw_circle(canvas*location/factor,5.,Screen.AMBER)
+	if tool.pulse>0:
+		var at:Vector2=canvas*tool.destination/factor
+		var radius:float=120.*player.camera.zoom.x/factor
+		draw_circle(at,radius,Color(1.,.41,.1,tool.pulse*1.1))
+		draw_arc(at,radius*(1.-tool.pulse),0.,TAU,32,Screen.AMBER,2.)
+
+
+func light_falloff(player,canvas:Transform2D):
+	# The floor glow follows the original cone in 2D, including its clipped edges.
+	var pos:Vector2=player.global_position
+	var aim:Vector2=pos.direction_to(player.get_global_mouse_position())
+	var space:=get_world_2d().direct_space_state
+	var bundle:=PackedVector2Array()
+	var start:=canvas*pos/factor
+	for i in range(25):
+		var end:=pos+aim.rotated(-.35+i*.7/24.)*280.
+		var hit:=space.intersect_ray(PhysicsRayQueryParameters2D.create(pos,end,1))
+		if not hit.is_empty():end=hit.position
+		bundle.append(canvas*end/factor)
+	for band in range(4,0,-1):
+		var cone:=PackedVector2Array([start])
+		for p in bundle:cone.append(start.lerp(p,.25*band))
+		if start.distance_squared_to(cone[12])>2.:
+			draw_colored_polygon(cone,Color(1.,.86,.54,.037))

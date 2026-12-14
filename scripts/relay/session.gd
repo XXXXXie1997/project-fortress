@@ -20,7 +20,9 @@ func _ready() -> void:
 	super._ready()
 	world_host.child_entered_tree.connect(func(world:Node):
 		if world is BaseArena:
-			world.draw_environment = false)
+			world.draw_environment = false
+		elif "logical_catalog" in world:
+			world.set_meta("expedition_view",preload("res://scripts/relay/field_view.gd")))
 	var original: Node = audio_manager
 	audio_manager = Score.new()
 	audio_manager.levels = original.levels.duplicate()
@@ -67,6 +69,11 @@ func mount_current() -> void:
 func add_illustration(texture: Texture2D, extent: Vector2) -> void:
 	if is_instance_valid(arena) and arena.has_node("Compound") and extent==Vector2(72,72):
 		arena.management.facility_layout.art(rows,"hero" if overlay_mode=="player" else "visitor",false,128)
+		return
+	if extent==Vector2(72,72) and is_instance_valid(arena) and is_instance_valid(arena.get("geometry")) and arena.geometry.presentation!=null:
+		var layout=preload("res://scripts/relay/blueprints.gd").new()
+		layout.stage=arena.geometry.scenery.stage
+		layout.art(rows,"hero" if overlay_mode=="player" else "visitor",false,128)
 		return
 	super.add_illustration(texture,extent)
 

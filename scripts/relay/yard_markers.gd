@@ -104,10 +104,36 @@ func mark(unit):
 func hovered(unit) -> bool:
 	return unit.logical_rect.has_point(arena.grid.world_to_logical(arena.get_global_mouse_position()))
 
+func free_bar(top:Vector2,bodies:Array[Rect2],taken:Array[Rect2])->Vector2:
+	for offset in [0.,-15.,-30.,-45.,-60.,-75.]:
+		var at:=top+Vector2(0,offset)
+		var area:=Rect2(at-Vector2(0,5),Vector2(44,11))
+		var overlaps:=false
+		for body in bodies:
+			if body.intersects(area):
+				overlaps=true
+				break
+		if overlaps:continue
+		for previous in taken:
+			if previous.intersects(area):
+				overlaps=true
+				break
+		if not overlaps and at.y>8.:
+			taken.append(area)
+			return at
+	return top
+
 func combat_marks():
 	var zoom:float=arena.player.camera.zoom.x/factor
 	var canvas:Transform2D=arena.get_canvas_transform()
 	var alive:=0
+	var bodies:Array[Rect2]=[]
+	var bars:Array[Rect2]=[]
+	for actor in arena.targets:
+		if not is_instance_valid(actor) or not actor.visible or not actor.art_visual.visible:continue
+		var base:Vector2=canvas*actor.global_position/factor
+		var size_px:=Vector2(58,110) if actor.kind=="boss" else Vector2(38,82)
+		bodies.append(Rect2(base-Vector2(size_px.x*.5,size_px.y)*zoom,size_px*zoom))
 	for actor in arena.targets:
 		if not is_instance_valid(actor) or not actor.visible or not actor.art_visual.visible:continue
 		var d:Dictionary=actor.record()
@@ -117,6 +143,7 @@ func combat_marks():
 		if not Rect2(-64,-32,1408,880).has_point(at):continue
 		var winding:bool=d.attack_left>0 or d.call_left>0
 		var top:=at-Vector2(22.,(118. if actor.kind=="boss" else 89.)*zoom)
+		top=free_bar(top,bodies,bars)
 		var bar:=Rect2(top,Vector2(44,4))
 		draw_rect(bar.grow(2),shade)
 		draw_rect(Rect2(top,Vector2(44.*d.vitals.hp/actor.spec.hp,4)),Screen.AMBER if winding else Color("df796a"))
@@ -127,7 +154,7 @@ func combat_marks():
 		if winding:
 			draw_arc(at,(actor.spec.radius+8)*zoom,0.,TAU,26,Screen.AMBER,3.)
 		obstacles.append(bar.grow(6))
-	if arena.running:
+	if arena.get("running")==true:
 		var box:=Rect2(378,22,524,40)
 		draw_rect(box,shade)
 		draw_rect(Rect2(box.position,Vector2(3,40)),Screen.AMBER)

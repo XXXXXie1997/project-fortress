@@ -8,10 +8,12 @@ var doors:Dictionary={}
 var tiles:Dictionary={}
 var box_visuals:Dictionary={}
 var scenery:Node2D
+var presentation:Script
 var ground_layer:Node2D
 func rect(a:Array)->Rect2:return Rect2(a[0],a[1],a[2],a[3])
 func _ready():
  y_sort_enabled=true
+ presentation=arena.get_meta("expedition_view",null) if arena.has_meta("expedition_view") and content.id=="suburbs" else null
  ground_layer=preload("res://scripts/world/maps/static_map_ground.gd").new()
  ground_layer.content=content;ground_layer.projection=projection
  ground_layer.show_behind_parent=true;ground_layer.z_index=-1
@@ -24,14 +26,21 @@ func _ready():
   var r:=rect(room.rect);var d:=rect(room.door)
   for edge in [Rect2(r.position,Vector2(r.size.x,24)),Rect2(r.position,Vector2(24,r.size.y)),Rect2(r.end-Vector2(24,r.size.y),Vector2(24,r.size.y)),Rect2(r.position.x,r.end.y-24,d.position.x-r.position.x,24),Rect2(d.end.x,r.end.y-24,r.end.x-d.end.x,24)]:solid(edge)
   if room.locked and not arena.state.world.exploration.doors.has(content.id+':'+room.id):doors[room.id]=solid(d,false,Color('c7a865'))
-  if content.id=='suburbs':continue
+  if presentation!=null or content.id=='suburbs':continue
   var roof:=StructureArt.roof(projection,r,content.id);add_child(roof)
   roofs.append({'rect':r,'node':roof})
  for r in content.barriers:solid(rect(r),true,Color('535f5b'))
  for p in content.trees:
   var pos:=Vector2(p[0],p[1]);var body:=solid(Rect2(pos-Vector2(8,8),Vector2(16,16)),false,Color('685343'))
-  if content.id=='suburbs':continue
+  if presentation!=null or content.id=='suburbs':continue
   var tree:=Sprite2D.new();tree.texture=preload('res://scripts/art/art104_nature.gd').texture('tree',content.id,int(pos.x/48+pos.y/48)%4);tree.position=projection.logical_to_world(pos)-body.position;tree.offset=Vector2(0,-24);tree.scale=Vector2(3,3);tree.texture_filter=CanvasItem.TEXTURE_FILTER_NEAREST;body.add_child(tree)
+ if presentation!=null:
+  ground_layer.hide()
+  scenery=presentation.new()
+  add_child(scenery)
+  scenery.setup(self)
+  scenery.add_landmarks()
+  return
  scenery=preload('res://scripts/world/maps/suburbs_world.gd').new() if content.id=='suburbs' else preload('res://scripts/world/maps/suburbs_hd.gd').new()
  add_child(scenery);scenery.geometry=self
  if content.id=='suburbs':scenery.setup(self)
@@ -54,7 +63,7 @@ func solid(r:Rect2,low:=false,color:=Color('68736f'))->StaticBody2D:
  top.polygon=raised;top.color=color;body.add_child(top)
  if not low:
   var occ:=LightOccluder2D.new();var outline:=OccluderPolygon2D.new();outline.polygon=local;occ.occluder=outline;body.add_child(occ)
- if content.id=='suburbs':
+ if presentation!=null or content.id=='suburbs':
   for surface in body.get_children():
    if surface is Polygon2D:surface.hide()
  add_child(body);return body

@@ -1,0 +1,27 @@
+shader_type spatial;
+render_mode diffuse_burley, specular_schlick_ggx;
+uniform vec4 actors[12];
+uniform int actor_count;
+varying vec3 world;
+
+void vertex() {
+	world = (MODEL_MATRIX * vec4(VERTEX, 1.0)).xyz;
+}
+
+void fragment() {
+	// The same 96 x 48 projection as MapGeometry. Leave the floor intact.
+	if (world.y > 0.18) {
+		float cell = fract(dot(floor(world * 8.0), vec3(0.339, 0.573, 0.723)));
+		for (int i = 0; i < actor_count; i++) {
+			vec3 rel = world - actors[i].xyz;
+			vec2 d = vec2(48.0 * (rel.x - rel.z), 24.0 * (rel.x + rel.z) - 58.78775 * rel.y);
+			d.y -= clamp(d.y, -actors[i].w, -1.0);
+			float margin = i == 0 ? 32.0 : actors[i].w * 0.29;
+			if (rel.x + rel.z > -0.12 && length(d) < margin + cell * 13.0) {
+				discard;
+			}
+		}
+	}
+	ALBEDO = COLOR.rgb;
+	ROUGHNESS = 0.88;
+}

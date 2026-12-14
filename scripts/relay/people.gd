@@ -29,18 +29,22 @@ func setup(world):
 	library.free()
 	var hero=stage.hero
 	for child in stage.arena.get_children():
-		if child.get_script()!=preload("res://scripts/game/session/survivor_encounter.gd"):continue
-		child.modulate.a=0.
-		var guest=Figure.new()
-		stage.add_child(guest)
-		guest.build(stage.parts,"Visitor")
-		guest.scale=Vector3.ONE*.81
-		visitors.append([child,guest])
+		if child.get_script()==preload("res://scripts/game/session/survivor_encounter.gd"):
+			add_visitor(child)
 	carried=hero.piece(stage.parts.Carry0,Vector3.ZERO)
 	cell=hero.piece(stage.parts.PowerCell,Vector3.ZERO)
 	socket=hero.piece(stage.parts.Sensor,Vector3.ZERO)
 	last_pos=stage.arena.player.position
 	health=stage.arena.state.player.vitals.hp
+
+func add_visitor(child:Node):
+	if not is_instance_valid(child) or child.is_queued_for_deletion():return
+	child.modulate.a=0.
+	var guest=Figure.new()
+	stage.add_child(guest)
+	guest.build(stage.parts,"Visitor")
+	guest.scale=Vector3.ONE*.81
+	visitors.append([child,guest])
 
 func direction(vector:Vector2)->Vector2:
 	return stage.projection.world_to_logical(vector+stage.projection.origin)
@@ -185,8 +189,10 @@ func sync_fallen(alive:Dictionary):
 			v.fig.rotation.x=1.54
 			v.fig.scale.y*=.74
 			v.shadow.position=v.fig.position-Vector3.UP*.14
-		views[key].fig.visible=source.is_visible_in_tree()
-		views[key].shadow.visible=source.is_visible_in_tree()
+		var visible_here:bool=source.is_visible_in_tree()
+		if "geometry" in stage:visible_here=visible_here and stage.geometry.scenery.visible_at(source.global_position)
+		views[key].fig.visible=visible_here
+		views[key].shadow.visible=visible_here
 
 func sync(dt:float):
 	update_hero(dt)
