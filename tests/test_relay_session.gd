@@ -1,0 +1,66 @@
+extends SceneTree
+## Exercise the new entry without touching the player's saves.
+const Session = preload("res://scenes/relay/main.tscn")
+const Coordinator = preload("res://scripts/game/session/session_coordinator.gd")
+
+func _initialize() -> void:
+	call_deferred("run")
+
+func run() -> void:
+	var shell = Session.instantiate()
+	root.add_child(shell)
+	shell.tutorial_enabled = false
+	var store := SaveService.new("user://relay-test-%d" % Time.get_ticks_usec())
+	shell.coordinator.saver = store
+	var fixture = Coordinator.new(store.root)
+	fixture.slot = "slot_2"
+	assert(fixture.create_world(101).ok)
+	fixture.state.session.probe = "expected"
+	assert(fixture.shutdown().ok)
+	assert(fixture.shutdown().ok)
+
+	var path := store.root.path_join("slot_2/latest.json")
+	var file := FileAccess.open(path, FileAccess.WRITE)
+	file.store_string("{}")
+	file.close()
+	var before := FileAccess.get_sha256(path)
+	shell.refresh_slots()
+	shell.select_slot(1)
+	assert(shell.slot_info[1].recovered and shell.coordinator.slot == "slot_1")
+	shell.confirm_new()
+	shell.cancel_overlay()
+	assert(FileAccess.get_sha256(path) == before)
+	assert(shell.selected_slot == "slot_2" and shell.coordinator.slot == "slot_1")
+
+	# A save arriving after an empty-slot confirmation must never be replaced.
+	shell.select_slot(2)
+	shell.confirm_new()
+	fixture.slot = "slot_3"
+	assert(fixture.create_world(102).ok)
+	var other := store.root.path_join("slot_3/latest.json")
+	var digest := FileAccess.get_sha256(other)
+	var confirm: Button
+	for control in shell.rows.get_children():
+		if control is Button and control.accessibility_name == "确认新建": confirm = control
+	assert(confirm != null)
+	confirm.pressed.emit()
+	assert(shell.overlay_mode == "start" and shell.coordinator.state.is_empty())
+	assert(FileAccess.get_sha256(other) == digest)
+
+	shell.select_slot(1)
+	shell.continue_selected()
+	while shell.mount_queued or shell.mounting: await process_frame
+	assert(is_instance_valid(shell.arena))
+	assert(shell.coordinator.slot == "slot_2")
+	assert(shell.coordinator.state.session.probe == "expected")
+	assert(shell.coordinator.shutdown().ok)
+	var restored := store.load_snapshot("slot_2")
+	assert(restored.ok and not restored.get("recovered",false))
+	assert(restored.state.session.probe == "expected")
+	var found := false
+	for name in DirAccess.get_files_at(path.get_base_dir()):
+		if name.begins_with("latest.json.damaged-"):
+			found = FileAccess.get_sha256(path.get_base_dir().path_join(name)) == before
+	assert(found)
+	print("RELAY_RECOVERY_AND_STALE_OVERWRITE_PASS")
+	shell.request_exit()

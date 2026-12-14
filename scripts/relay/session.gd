@@ -1,0 +1,539 @@
+extends "res://scripts/game/session/session_shell.gd"
+const Screen = preload("res://scripts/relay/screen.gd")
+var curtain := Screen.new()
+var slot_buttons: Array[Button] = []
+var slot_details: Label
+var resume_button: Button
+var new_button: Button
+var retry_button: Button
+var slot_info: Array[Dictionary] = []
+var pause_origin := false
+var phase_note: Label
+var note_time := 0.0
+var writing := false
+
+const Score = preload("res://scripts/relay/score.gd")
+
+func _ready() -> void:
+	add_child(preload("res://scripts/ui/pixel_layout.gd").new())
+	super._ready()
+	var original: Node = audio_manager
+	audio_manager = Score.new()
+	audio_manager.levels = original.levels.duplicate()
+	remove_child(original)
+	original.queue_free()
+	add_child(audio_manager)
+	audio_manager.play_context("menu")
+	Screen.style_button(save_notice.get_child(1), false, true)
+	phase_note = Screen.line(overlay,"",Screen.PAPER,19)
+	phase_note.add_theme_stylebox_override("normal", Screen.flat(Screen.INK,Screen.AMBER,16))
+	phase_note.horizontal_alignment = HORIZONTAL_ALIGNMENT_CENTER
+	phase_note.vertical_alignment = VERTICAL_ALIGNMENT_CENTER
+	phase_note.mouse_filter = Control.MOUSE_FILTER_IGNORE
+	phase_note.hide()
+
+func update_audio_context() -> void:
+	if curtain.title_scene and panel.visible: return
+	super.update_audio_context()
+
+func _process(delta: float) -> void:
+	super._process(delta)
+	curtain.scale = panel.scale
+	note_time = maxf(0.,note_time - delta)
+	phase_note.visible = note_time > 0. and not interface_open() and not save_notice.visible
+	if phase_note.visible:
+		phase_note.scale = panel.scale
+		phase_note.size = Vector2(510,44)
+		phase_note.position = Vector2(385,92) * panel.scale.x
+	var anchor := Vector2(82,285) if overlay_mode == "start" else ((curtain.size-panel.size)*0.5).round()
+	panel.position = anchor * panel.scale.x
+
+func _overlay_visibility() -> void:
+	curtain.visible = panel.visible
+	super._overlay_visibility()
+
+func _input(event: InputEvent):
+	if exiting:
+		get_viewport().set_input_as_handled()
+		return
+	if event is InputEventMouseButton and event.button_index == MOUSE_BUTTON_LEFT and event.pressed:
+		if is_instance_valid(arena) and is_instance_valid(arena.player):
+			if panel.visible or (phases.visible and phases.get_global_rect().has_point(event.position)) or (save_notice.visible and save_notice.get_global_rect().has_point(event.position)):
+				arena.player.progression_pointer_guard = true
+	super._input(event)
+
+func refresh_phase_controls() -> void:
+	super.refresh_phase_controls()
+	phases.reset_size()
+
+func show_base_containers() -> void:
+	super.show_base_containers()
+	limit_list()
+
+func show_night_loot() -> void:
+	super.show_night_loot()
+	limit_list()
+
+func cancel_overlay() -> void:
+	if writing or exiting: return
+	match overlay_mode:
+		"confirm": show_start()
+		"exit": show_pause()
+		"settings": return_from_settings()
+		_: super.cancel_overlay()
+
+func report(result: Dictionary) -> void:
+	if not panel.visible and not mount_queued and not mounting and not coordinator.state.is_empty():
+		var base: Dictionary = coordinator.state.base
+		note_time = 2.6
+		if result.get("ok",false):
+			phase_note.text = "第 %d 天 · 已进入黄昏" % coordinator.state.day if coordinator.state.phase == "dusk" and phase_signature.contains("morning") else "护盾能量  %.0f / %.0f" % [base.shield.energy, base.shield.capacity]
+		elif base.shield.energy >= base.shield.capacity:
+			phase_note.text = "护盾已充满"
+		elif base.energy_store.energy <= 0:
+			phase_note.text = "基地储能已耗尽，无法补充护盾"
+		else:
+			phase_note.text = "当前阶段无法执行此操作"
+		return
+	if not is_instance_valid(status): return
+	if result.get("ok",false):
+		status.text = "进度已保存" if overlay_mode == "pause" else "操作完成"
+		if overlay_mode == "pause": save_notice.hide()
+		return
+	var reason := str(result.get("reason",result.get("error","")))
+	var messages := {
+		"busy":"进度正在写入，请稍后重试。",
+		"busy_or_no_world":"当前进度尚未准备好。",
+		"wave_plan":"守夜队列加载失败，请重试。",
+		"no_world":"当前没有可保存的进度。",
+		"invalid_target":"存档栏位无效，请重新选择。"
+	}
+	if reason.begins_with("load_failed"):
+		refresh_slots()
+		status.text = "读取存档失败。请重试或选择其他栏位。"
+	elif save_notice.visible:
+		status.text = "写入失败。请检查存档目录与可用空间，再重试保存。"
+	else:
+		status.text = messages.get(reason,"未满足操作条件。" if reason.is_empty() else "操作未完成 · " + reason)
+
+func slot_version(slot: String) -> Array:
+	var path: String = coordinator.saver.root.path_join(slot).path_join("latest.json")
+	return [slot, FileAccess.get_sha256(path) if FileAccess.file_exists(path) else null,
+		FileAccess.get_sha256(path+".bak") if FileAccess.file_exists(path+".bak") else null]
+
+func commit_selection(new_game: bool, version: Array) -> void:
+	if mount_queued or mounting or exiting or writing: return
+	var saver: SaveService = coordinator.saver
+	var info := Screen.slot_info(saver, selected_slot, coordinator.services.exploration.maps)
+	if version != slot_version(selected_slot) or (not info.ok and not (info.empty and new_game)):
+		show_start()
+		status.text = "存档已变化，请重新选择。"
+		return
+	if info.get("recovered",false) and version[1] != null:
+		# A corrupt primary would block the next atomic write. Preserve it only
+		# after explicit consent and fresh validation of the fallback snapshot.
+		var path := saver.root.path_join(selected_slot).path_join("latest.json")
+		var target := path + ".damaged-" + str(Time.get_ticks_usec())
+		if (saver.worker != null or saver.pending.has(selected_slot + "/latest")
+				or str(version[1]).is_empty() or FileAccess.file_exists(target)
+				or DirAccess.rename_absolute(path,target) != OK):
+			status.text = "无法保留损坏文件。请检查目录权限并重试。"
+			return
+	report(load_selected(new_game))
+
+func continue_selected() -> void:
+	var previous := slot_info[int(selected_slot.trim_prefix("slot_")) - 1]
+	commit_selection(false, previous.version)
+
+func show_loading_error_menu() -> void:
+	# A failed mount never owned a playable world. Do not capture its partial state.
+	coordinator.capture_runtime = Callable()
+	coordinator.state = {}
+	if is_instance_valid(arena):
+		world_host.remove_child(arena)
+		arena.queue_free()
+		arena = null
+	show_start()
+
+func clear(title: String, width := 540) -> void:
+	panel.theme = preload("res://scripts/ui/keeper_theme.gd").get_theme()
+	panel.texture_filter = CanvasItem.TEXTURE_FILTER_NEAREST
+	curtain.show_logo = overlay_mode == "start"
+	var menu_help := overlay_mode == "settings" or (overlay_mode == "tutorial" and tutorial_return == "settings")
+	curtain.title_scene = curtain.show_logo or overlay_mode == "confirm" or (menu_help and not pause_origin)
+	curtain.refresh()
+	panel.add_theme_stylebox_override("panel",StyleBoxEmpty.new() if curtain.show_logo else Screen.frame())
+	for child in rows.get_children():
+		rows.remove_child(child)
+		child.queue_free()
+	rows.add_theme_constant_override("separation",10)
+	panel.custom_minimum_size = Vector2(width,0)
+	panel.size = panel.custom_minimum_size
+	preload("res://scripts/ui/panel_transition.gd").reveal(panel)
+	if is_instance_valid(arena) and is_instance_valid(arena.player): arena.player.progression_ui_blocked = true
+	if not title.is_empty():
+		var heading := Screen.line(rows,title,Screen.PAPER,26)
+		heading.add_theme_font_override("font",Screen.headline())
+		heading.custom_minimum_size.y = 52
+		heading.autowrap_mode = TextServer.AUTOWRAP_WORD_SMART
+
+func button(label: String, action: Callable, primary := false) -> Button:
+	var control := Button.new()
+	control.text = label
+	Screen.style_button(control,primary)
+	control.pressed.connect(menu_click)
+	control.pressed.connect(action)
+	rows.add_child(control)
+	return control
+
+func menu_click() -> void:
+	if is_instance_valid(audio_manager) and not exiting:
+		audio_manager.click()
+
+func message_line() -> void:
+	status = Screen.line(rows,"",Screen.AMBER,17)
+	status.autowrap_mode = TextServer.AUTOWRAP_WORD_SMART
+	status.custom_minimum_size.y = 24
+
+func show_start() -> void:
+	if not curtain.is_inside_tree():
+		overlay.add_child(curtain)
+		overlay.move_child(curtain,0)
+	if audio_manager is Score:
+		audio_manager.resume_audio()
+		audio_manager.play_context("menu")
+	overlay_mode = "start"
+	get_tree().paused = true
+	pause_origin = false
+	clear("",352)
+	var slots := HBoxContainer.new()
+	slots.add_theme_constant_override("separation",8)
+	rows.add_child(slots)
+	slot_buttons.clear()
+	var group := ButtonGroup.new()
+	for n in 3:
+		var pick := Button.new()
+		pick.text = "存档  0%d" % (n+1)
+		pick.toggle_mode = true
+		pick.button_group = group
+		pick.size_flags_horizontal = Control.SIZE_EXPAND_FILL
+		Screen.style_button(pick,false,true)
+		pick.add_theme_stylebox_override("pressed",Screen.flat(Screen.ICE,Screen.PAPER,6,SIDE_BOTTOM))
+		pick.add_theme_stylebox_override("hover_pressed",Screen.flat(Screen.PAPER,Screen.ICE,6,SIDE_BOTTOM))
+		pick.add_theme_color_override("font_hover_pressed_color",Screen.INK)
+		pick.pressed.connect(menu_click)
+		pick.pressed.connect(select_slot.bind(n))
+		slots.add_child(pick)
+		slot_buttons.append(pick)
+	slot_details = Screen.line(rows,"",Screen.ICE)
+	slot_details.custom_minimum_size.y = 44
+	resume_button = button("继续游戏",continue_selected,true)
+	resume_button.accessibility_name = "继续当前栏位"
+	new_button = button("新游戏",confirm_new)
+	new_button.accessibility_name = "开始新过程"
+	retry_button = button("重新读取栏位", refresh_slots)
+	button("设置与帮助",show_settings)
+	button("退出游戏",request_exit)
+	message_line()
+	refresh_slots()
+	call_deferred("check_profile",coordinator.saver)
+
+func check_profile(previous:SaveService) -> void:
+	if previous != coordinator.saver:refresh_slots()
+
+func refresh_slots() -> void:
+	if overlay_mode != "start":return
+	slot_info.clear()
+	for n in 3:
+		var info := Screen.slot_info(coordinator.saver,"slot_%d" % (n+1),coordinator.services.exploration.maps)
+		info.version = slot_version("slot_%d" % (n+1))
+		slot_info.append(info)
+		slot_buttons[n].tooltip_text = info.text
+	select_slot(clampi(int(selected_slot.trim_prefix("slot_")) - 1, 0, 2))
+
+func select_slot(index:int) -> void:
+	selected_slot = "slot_%d" % (index+1)
+	slot_buttons[index].set_pressed_no_signal(true)
+	var info := slot_info[index]
+	slot_details.text = info.text
+	resume_button.text = "从备份继续" if info.get("recovered",false) else "继续游戏"
+	retry_button.visible = not info.ok and not info.empty
+	resume_button.visible = not info.empty
+	resume_button.disabled = not info.ok
+	new_button.disabled = not info.ok and not info.empty
+	Screen.style_button(new_button,info.empty)
+	status.text = "原文件损坏时将单独保留。" if info.get("recovered",false) else ""
+	if retry_button.visible:
+		retry_button.grab_focus()
+	else:
+		(new_button if info.empty else resume_button).grab_focus()
+
+func confirm_new() -> void:
+	overlay_mode = "confirm"
+	var info := Screen.slot_info(coordinator.saver,selected_slot,coordinator.services.exploration.maps)
+	clear("存档  0%s   /   新游戏" % selected_slot.trim_prefix("slot_"))
+	if info.empty:
+		Screen.line(rows,"第 1 天   /   清晨   /   避难所",Screen.ICE)
+		Screen.line(rows,"白天搜集物资，夜里守住基地。\n去任务终端接收第一条线索。",Screen.PAPER)
+	elif info.ok:
+		Screen.line(rows,info.text,Screen.ICE)
+		Screen.line(rows,"新游戏会覆盖此存档，无法撤销。",Screen.AMBER)
+	else:
+		Screen.line(rows,info.text,Screen.AMBER)
+	if info.ok or info.empty:
+		var confirm := button("开始生存" if info.empty else "覆盖存档并开始",commit_selection.bind(true,slot_version(selected_slot)),info.empty)
+		confirm.accessibility_name = "确认新建"
+		if info.empty:confirm.grab_focus()
+	var cancel := button("取消",show_start)
+	if not info.empty:cancel.grab_focus()
+	message_line()
+
+func save_session() -> void:
+	if writing or exiting: return
+	writing = true
+	status.text = "正在保存…"
+	for child in rows.get_children():
+		if child is Button: child.disabled = true
+	await get_tree().process_frame
+	await get_tree().process_frame
+	writing = false
+	if exiting: return
+	for child in rows.get_children():
+		if child is Button: child.disabled = false
+	report(coordinator.shutdown())
+
+func request_exit() -> void:
+	if exiting: return
+	exiting = true
+	var previous_mode := world_host.process_mode
+	world_host.process_mode = Node.PROCESS_MODE_DISABLED
+	var saved: Dictionary = coordinator.shutdown()
+	if not saved.ok:
+		exiting = false
+		world_host.process_mode = previous_mode
+		show_pause()
+		_save_error(saved)
+		return
+
+	# The mixer drains independently of simulation time, including during pause.
+	audio_manager.shutdown_audio()
+	world_host.queue_free()
+	audio_manager.queue_free()
+	get_tree().paused = true
+	phases.hide()
+	save_notice.hide()
+	overlay_mode = "closing"
+	clear("进度已保存" if not coordinator.state.is_empty() else "正在退出",448)
+	var deadline := Time.get_ticks_msec() + 170
+	while Time.get_ticks_msec() < deadline:
+		await get_tree().process_frame
+	get_tree().quit()
+
+func confirm_exit() -> void:
+	overlay_mode = "exit"
+	clear("保存并退出游戏", 480)
+	Screen.line(rows,"进度将写入存档 0%s。" % coordinator.slot.trim_prefix("slot_"),Screen.ICE)
+	button("确认保存并退出", request_exit)
+	button("取消", show_pause).grab_focus()
+	message_line()
+
+func show_pause() -> void:
+	overlay_mode = "pause"
+	get_tree().paused = true
+	clear("已暂停    /    第 %d 天" % coordinator.state.get("day",1),448)
+	button("继续游戏", func(): preload("res://scripts/ui/panel_transition.gd").dismiss(panel); get_tree().paused = false,true)
+	button("保存进度", save_session)
+	button("设置与帮助", show_settings)
+	button("保存并退出", confirm_exit)
+	message_line()
+
+func add_settings_controls() -> void:
+	var options := VBoxContainer.new()
+	rows.add_child(options)
+	var sprint := CheckButton.new()
+	sprint.text = "Shift 冲刺 · 按一下切换"
+	sprint.button_pressed = bool(preferences.get_value("controls","sprint_toggle",false))
+	options.add_child(sprint)
+	sprint.toggled.connect(func(enabled):
+		preferences.set_value("controls","sprint_toggle",enabled)
+		if is_instance_valid(arena): arena.hud.sprint_toggle=enabled
+		save_preferences())
+	for key in ["music", "effects"]:
+		var caption := Label.new()
+		var channel: String = "动作音效" if key == "effects" else "背景音乐"
+		caption.text = "%s    %d%%" % [channel, roundi(audio_manager.levels[key]*100)]
+		options.add_child(caption)
+		var slider := HSlider.new()
+		slider.custom_minimum_size.y=32
+		slider.max_value=1
+		slider.step=0.05
+		slider.value=audio_manager.levels[key]
+		slider.accessibility_name=channel
+		options.add_child(slider)
+		slider.value_changed.connect(func(value):
+			caption.text="%s    %d%%" % [channel,roundi(value*100)]
+			audio_manager.levels[key]=value
+			audio_manager.apply_levels()
+			preferences.set_value("audio",key,value)
+			save_preferences())
+
+func phase_button(label: String, action: Callable) -> void:
+	if phases.get_child_count()==0:
+		var heading := Screen.line(phases,label,Screen.AMBER,17)
+		heading.horizontal_alignment = HORIZONTAL_ALIGNMENT_CENTER
+		heading.custom_minimum_size.y = 32
+		return
+	phase_actions.append(action)
+	var pick := Button.new()
+	pick.text = label
+	Screen.style_button(pick,false,true)
+	pick.alignment = HORIZONTAL_ALIGNMENT_LEFT
+	for style in ["normal","hover","pressed"]:
+		pick.get_theme_stylebox(style).content_margin_left = 52
+	pick.focus_mode = Control.FOCUS_NONE
+	var keycap := Screen.line(pick,"F%d" % phase_actions.size(),Screen.ICE,16)
+	keycap.position = Vector2(12,4)
+	keycap.mouse_filter = Control.MOUSE_FILTER_IGNORE
+	pick.pressed.connect(action)
+	phases.add_child(pick)
+
+func show_departures(night: bool) -> void:
+	overlay_mode = "stage"
+	clear("夜间探索" if night else "白天出发",616)
+	var state:Dictionary = coordinator.state
+	var weapon:Dictionary = arena.player.item()
+	var energy := 0.0
+	for item in coordinator.services.inventory.items_in(state,"bag"):
+		if item.get("is_battery",false):energy += item.energy
+	var gear := preload("res://scripts/content/catalog.gd").item_name(weapon.definition_id) if not weapon.is_empty() else "空槽位"
+	if weapon.get("capacity",0)>0:
+		gear += "  %.0f / %.0f" % [weapon.energy,weapon.capacity]
+	Screen.line(rows,"%s      随身电池  %.0f" % [gear,energy],Screen.ICE)
+	if weapon.is_empty():
+		Screen.line(rows,"当前槽位为空，可用 Q / E 切换。",Screen.AMBER)
+	elif weapon.get("capacity",0)>0 and weapon.energy<=0:
+		var advice := "电容已空。取消出发后按 R 充电，或靠近能源站。" if energy>0 else "电容和电池都已耗尽。可先去能源站充电。"
+		Screen.line(rows,advice,Screen.AMBER)
+	if state.quests.active.is_empty() and state.quests.completed.is_empty():
+		Screen.line(rows,"还没接主线。可先到任务终端按 F 接取。",Screen.AMBER)
+	Screen.line(rows,"选择起点    /    撤离后结算当晚" if night else "选择起点    /    撤离后进入黄昏",Screen.PAPER)
+	var list := ScrollContainer.new()
+	list.follow_focus = true
+	list.horizontal_scroll_mode = ScrollContainer.SCROLL_MODE_DISABLED
+	var places := VBoxContainer.new()
+	places.size_flags_horizontal = Control.SIZE_EXPAND_FILL
+	list.add_child(places)
+	rows.add_child(list)
+	for id: String in state.world.exploration.unlocked:
+		var map: Dictionary = coordinator.services.exploration.maps[id]
+		for point: String in state.world.exploration.spawns[id]:
+			var pick := button("%s   /   %s" % [map.title, map.points[point].get("label", point)], func():
+				if night: confirm_night("explore", id, point)
+				elif coordinator.depart(id, point).ok: queue_mount()
+				else: report({"reason":"此地点暂时不可用"}))
+			pick.reparent(places,false)
+	list.custom_minimum_size.y = minf(252,places.get_child_count()*52)
+	button("取消", func(): preload("res://scripts/ui/panel_transition.gd").dismiss(panel))
+	message_line()
+
+func confirm_night(mode: String, map_id := "", point := "") -> void:
+	overlay_mode = "stage"
+	clear("自动守夜    /    " + ("休息" if mode=="rest" else "夜探"),586)
+	var snapshot: Dictionary = coordinator.services.cycle.defense.capture(coordinator.state, coordinator.services.cycle.threat.strength(coordinator.state), "preview")
+	var assessment: Dictionary = coordinator.services.cycle.defense.evaluate(snapshot)
+	var rating:String = {"weak":"劣势","advantage":"优势","critical":"临界"}.get(assessment.rating,"临界")
+	Screen.line(rows,"基地战力  %.1f      怪潮战力  %.1f      %s" % [assessment.power,snapshot.enemy_power,rating],Screen.AMBER if rating=="劣势" else Screen.ICE,21)
+	Screen.line(rows,"基地储能  %.0f      护盾  %.0f / %.0f" % [snapshot.base.energy_store.energy,snapshot.base.shield.energy,snapshot.base.shield.capacity],Screen.PAPER)
+	if mode=="explore":Screen.line(rows,"夜探带回的物资赶不上今晚的防守。",Screen.PAPER)
+	if rating=="劣势":Screen.line(rows,"自动防守可能失守。你也可以返回亲自守夜。",Screen.AMBER)
+	button("确认行动", func():
+		var result: Dictionary = coordinator.begin_night(mode, true, map_id, point)
+		if result.ok and mode == "rest": result = coordinator.finish_night()
+		if result.ok: queue_mount()
+		else: report(result))
+	button("取消", func(): preload("res://scripts/ui/panel_transition.gd").dismiss(panel))
+	message_line()
+
+func limit_list() -> void:
+	if rows.get_child_count() <= 8:return
+	var items := rows.get_children().slice(1)
+	var scroll := ScrollContainer.new()
+	scroll.custom_minimum_size.y = 390
+	scroll.follow_focus = true
+	scroll.horizontal_scroll_mode = ScrollContainer.SCROLL_MODE_DISABLED
+	rows.add_child(scroll)
+	var list := VBoxContainer.new()
+	list.size_flags_horizontal = Control.SIZE_EXPAND_FILL
+	scroll.add_child(list)
+	for item in items:item.reparent(list,false)
+
+func return_from_settings() -> void:
+	if pause_origin:show_pause()
+	else:show_start()
+
+func show_settings() -> void:
+	if overlay_mode!="tutorial":pause_origin = overlay_mode=="pause"
+	get_tree().paused = true
+	overlay_mode = "settings"
+	clear("设置与帮助")
+	add_settings_controls()
+	button("回看分页教学", func(): tutorial_return = "settings"; show_tutorial(0))
+	button("重置教学完成记录", func(): report(coordinator.saver.reset_tutorial()))
+	button("返回",return_from_settings)
+	message_line()
+
+func show_tutorial(page: int) -> void:
+	get_tree().paused = true
+	overlay_mode = "tutorial"
+	tutorial_page = page
+	var config: Dictionary = preload("res://scripts/content/catalog.gd").read("scripts/relay/tutorial.json")
+	var entry: Dictionary = config.pages[page]
+	clear("0%d   /   0%d      %s" % [page+1,config.pages.size(),entry.title],760)
+	var strip := HBoxContainer.new()
+	strip.add_theme_constant_override("separation",8)
+	rows.add_child(strip)
+	for hint in entry.hints:
+		var tile := PanelContainer.new()
+		tile.size_flags_horizontal = Control.SIZE_EXPAND_FILL
+		tile.add_theme_stylebox_override("panel",Screen.flat(Color("182f3c"),Screen.ICE,12,SIDE_BOTTOM))
+		strip.add_child(tile)
+		var copy := VBoxContainer.new()
+		copy.alignment = BoxContainer.ALIGNMENT_CENTER
+		copy.custom_minimum_size.y = 110
+		tile.add_child(copy)
+		Screen.line(copy,hint[0],Screen.ICE,23).horizontal_alignment = HORIZONTAL_ALIGNMENT_CENTER
+		Screen.line(copy,hint[1],Screen.PAPER,18).horizontal_alignment = HORIZONTAL_ALIGNMENT_CENTER
+	var body := Screen.line(rows,entry.body,Screen.PAPER,19)
+	body.autowrap_mode = TextServer.AUTOWRAP_WORD_SMART
+	body.custom_minimum_size.y = 148
+	var nav := HBoxContainer.new()
+	nav.add_theme_constant_override("separation",12)
+	rows.add_child(nav)
+	if page > 0:
+		var previous := button("上一页",show_tutorial.bind(page-1))
+		previous.reparent(nav,false)
+		previous.size_flags_horizontal = Control.SIZE_EXPAND_FILL
+	var next: Button
+	if page+1 < config.pages.size():
+		next = button("下一页",show_tutorial.bind(page+1),true)
+	else:
+		next = button("开始游玩" if tutorial_return == "game" else "完成教学",finish_tutorial,true)
+	next.reparent(nav,false)
+	next.size_flags_horizontal = Control.SIZE_EXPAND_FILL
+	next.grab_focus()
+	message_line()
+
+func mount_error(reason: String) -> void:
+	overlay_mode = "error"
+	mounting = false
+	coordinator.capture_runtime = Callable()
+	if is_instance_valid(arena):
+		world_host.remove_child(arena)
+		arena.queue_free()
+		arena = null
+	get_tree().paused = true
+	clear("场景加载失败")
+	button("重试加载当前进度", queue_mount)
+	button("返回开始菜单", show_loading_error_menu)
+	message_line()
+	status.text = reason
