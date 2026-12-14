@@ -12,7 +12,8 @@ func _ready():
 	stage=preload("res://scripts/relay/yard.gd").new()
 	surface=TextureRect.new()
 	process_priority=89
-	view.size=Vector2i(640,360)
+	update_resolution()
+	get_window().size_changed.connect(update_resolution)
 	view.own_world_3d=true
 	view.render_target_update_mode=SubViewport.UPDATE_ALWAYS
 	add_child(view)
@@ -36,6 +37,13 @@ func _ready():
 	add_child(meters)
 	arena.player.visual.modulate.a=0.
 	_process(0.)
+
+func update_resolution():
+	# The previous 360p pass reduced a 59-voxel actor to about 40 samples.
+	# Keep regular windows at native resolution, with a bounded 1080p internal pass.
+	var window:=Vector2(get_window().size)
+	var ratio:=minf(1.,minf(1920./maxf(1.,window.x),1080./maxf(1.,window.y)))
+	view.size=Vector2i((window*ratio).round()).maxi(2)
 
 func _process(dt):
 	surface.size=get_viewport().get_visible_rect().size

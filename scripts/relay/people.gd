@@ -33,8 +33,7 @@ func setup(world):
 		child.modulate.a=0.
 		var guest=Figure.new()
 		stage.add_child(guest)
-		guest.build({"HikerBody":stage.parts.HikerBody,"HikerHood":stage.parts.WardenHood,
-			"HikerLeg":stage.parts.HikerLeg,"HikerArm":stage.parts.WardenArm})
+		guest.build(stage.parts,"Visitor")
 		guest.scale=Vector3.ONE*.81
 		visitors.append([child,guest])
 	carried=hero.piece(stage.parts.Carry0,Vector3.ZERO)
@@ -57,7 +56,6 @@ func update_hero(dt:float):
 	if motion.length_squared()>40000:velocity=Vector2.ZERO
 	var face:=direction(visual.aim).normalized()
 	stride=move_toward(stride,minf(1.46,velocity.length()/180.),dt*12.)
-	hero.aim(face,stride,dt)
 	var hp:float=arena.state.player.vitals.hp
 	if hp<health:hit=1.
 	health=hp
@@ -67,12 +65,9 @@ func update_hero(dt:float):
 	hit=move_toward(hit,0.,dt*5.)
 	roll=move_toward(roll,1. if visual.dodging else 0.,dt*12.)
 	var forward:=direction(velocity).normalized()
-	var swing:=sin(float(hero.phase))*stride
-	for i in 2:
-		var side:=swing*(i*2-1)
-		hero.legs[i].rotation=Vector3(.46*side*face.dot(forward),0.,.39*side*face.cross(forward))
-	var lift:float=hero.body.position.y-roll*.22
-	hero.body.position.y=lift
+	var travel:=Vector2(-face.cross(forward),face.dot(forward))
+	hero.aim(face,stride,dt,travel,roll*.22)
+	var lift:float=hero.body.position.y
 	hero.body.rotation.x=roll*.41-hit*.19
 	hero.body.position.z=-sin(hero.body.rotation.x)*.59
 	hero.head.position.y=1.142+lift
@@ -86,27 +81,32 @@ func update_hero(dt:float):
 	if gear<0:return
 	carried.mesh=stage.parts["Carry"+str(gear)]
 	var close:=gear>=3
-	var ready:=.67 if visual.charging else (1.08 if close else 1.31)
 	var kick:=recoil*(1.29 if close else .139)
-	for i in 2:
-		hero.arms[i].position.y=1.056+lift
-		hero.arms[i].rotation=Vector3(-ready+kick+roll*.48,(-1 if i else 1)*.33,0.)
-		if close and i==0:hero.arms[i].rotation=Vector3(swing*.24,0.,0.)
-	var hand:Vector3=hero.arms[1].transform*Vector3(0,-.423,.05)
-	carried.position=hand+Vector3(-.025,.06,.025)
-	carried.rotation=Vector3((.52 if visual.charging else -.05)-kick,(-.8 if visual.charging else -.085),0.)
-	cell.position=hero.arms[0].transform*Vector3(0,-.44,.09)
-	socket.position=carried.transform*Vector3(.01,.107,.21)
+	pose_gear(hero,carried,close,kick,roll,visual.charging)
+	if cell.visible:
+		cell.position=Vector3(-.124,.879+lift,.288)
+		hero.grasp(0,cell.position+Vector3(-.019,-.054,0))
+	socket.position=carried.transform*Vector3(0,.108,.166)
 	socket.rotation=carried.rotation
+
+func pose_gear(fig,item:MeshInstance3D,close:bool,kick:=0.,dodge:=0.,charging:=false):
+	var lift:float=fig.body.position.y
+	if close:
+		item.position=Vector3(.218-.21*kick,.901+lift+.066*kick,.31+.06*kick)
+		item.rotation=Vector3(-.27-kick*.42,.23-kick,.1)
+		fig.grasp(1,item.position)
+	else:
+		var resting:=1. if charging else dodge
+		item.position=Vector3(.043,.975+lift-.124*resting,.248-.31*kick)
+		item.rotation=Vector3(.48*resting-.05-kick,-.093-.66*resting,0.)
+		fig.grasp(1,item.transform*Vector3(.016,-.066,-.013))
+		if not charging:fig.grasp(0,item.transform*Vector3(-.056,-.059,.094))
 
 func create(actor,infected:bool)->Dictionary:
 	var role:String=Roles[actor.kind] if infected else "Warden"
 	var fig=Figure.new()
-	var parts:={}
-	for limb in ["Body","Hood","Arm","Leg"]:
-		parts["Hiker"+limb]=stage.parts.get(role+limb,stage.parts["Hiker"+limb])
 	stage.add_child(fig)
-	fig.build(parts)
+	fig.build(stage.parts,role)
 	fig.scale=Builds[actor.kind] if infected else Vector3.ONE*.82
 	fig.phase=fmod(float(actor.get_instance_id()%79),TAU)
 	var shade:=MeshInstance3D.new()
@@ -149,8 +149,9 @@ func sync_actor(actor,infected:bool,dt:float,alive:Dictionary):
 		var gear:Dictionary=stage.arena.state.items.get(actor.data().get("weapon_instance",""),{})
 		var index:int=Gear.get(gear.get("definition_id",""),-1)
 		v.prop.visible=index>=0
-		if index>=0:v.prop.mesh=stage.parts["Carry"+str(index)]
-		for i in 2:fig.arms[i].rotation=Vector3(-1.23,(-1 if i else 1)*.36,0.)
+		if index>=0:
+			v.prop.mesh=stage.parts["Carry"+str(index)]
+			pose_gear(fig,v.prop,index>=3)
 		return
 	var winding:bool=visual.action=="windup"
 	var strike:bool=visual.action=="strike"

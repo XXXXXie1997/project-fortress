@@ -51,17 +51,19 @@ func plate(parent:Control,extent:Vector2)->VBoxContainer:
 
 func art(container:Control, kind:String, ruined:=false, display_height:=193):
 	var view:=SubViewport.new()
-	view.size=Vector2i(296,143)
+	var portrait:=kind in ["hero","visitor"]
+	view.size=Vector2i(320,320) if portrait else Vector2i(296,143)
 	view.transparent_bg=true
 	view.own_world_3d=true
 	view.render_target_update_mode=SubViewport.UPDATE_ONCE
 	container.add_child(view)
 	var cam:=Camera3D.new()
 	cam.projection=Camera3D.PROJECTION_ORTHOGONAL
-	cam.size=1.89 if kind in ["hero","visitor"] else 3.82 if kind=="quest" else 3.32
+	cam.size=1.51 if portrait else 3.82 if kind=="quest" else 3.32
 	var focus:=Vector3.UP*(1.18 if kind=="quest" else (.75 if kind not in ["turret","farm"] else .46))
+	if portrait:focus.y=.65
 	view.add_child(cam)
-	cam.position=focus+stage.EYE*10.
+	cam.position=focus+(Vector3(.91,.41,1.) if portrait else stage.EYE)*10.
 	cam.look_at(focus)
 	var sun:=DirectionalLight3D.new()
 	sun.rotation_degrees=Vector3(-42, -42, 0)
@@ -76,11 +78,10 @@ func art(container:Control, kind:String, ruined:=false, display_height:=193):
 	light.environment=env
 	view.add_child(light)
 	var model:=MeshInstance3D.new()
-	if kind in ["hero","visitor"]:
+	if portrait:
 		var figure=preload("res://scripts/relay/hiker.gd").new()
 		view.add_child(figure)
-		figure.build(stage.parts if kind=="hero" else {"HikerBody":stage.parts.HikerBody,"HikerHood":stage.parts.WardenHood,
-			"HikerLeg":stage.parts.HikerLeg,"HikerArm":stage.parts.WardenArm})
+		figure.build(stage.parts,"Hiker" if kind=="hero" else "Visitor")
 		figure.rotation.y=.33
 		model.free()
 	else:
