@@ -105,7 +105,7 @@ func _process(_dt):
  transform=Transform2D(Vector2(hud_scale,0),Vector2(0,hud_scale),Vector2.ZERO)
  health_bar.size=Vector2(228,18)
  health_bar.max_value=arena.state.player.vitals.max_hp;health_bar.value=arena.state.player.vitals.hp
- if is_instance_valid(task_tracker):
+ if is_instance_valid(task_tracker) and not task_tracker.get_meta('minimal_hud',false):
   var tracked:=QuestPresentation.tracker(arena.state,quest_service)
   if task_tracker.text!=tracked:task_tracker.text=tracked
   label.text='HP %.0f / %.0f'%[arena.state.player.vitals.hp,arena.state.player.vitals.max_hp]

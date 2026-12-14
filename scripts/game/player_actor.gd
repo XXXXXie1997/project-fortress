@@ -3,6 +3,7 @@ var growth_bridge:=preload('res://scripts/progression/effect_bridge.gd').new()
 var progression_panel:CanvasLayer
 var progression_ui_blocked:=false
 var progression_pointer_guard:=false
+var handling # Installed by the alternate presentation only.
 var arena:Node2D
 var camera:=Camera2D.new()
 var visual:Node2D
@@ -37,6 +38,9 @@ func _unhandled_input(event):
  if progression_ui_blocked:return
  var s:Dictionary=arena.state.player.combat
  if arena.hud!=null and (arena.hud.opened or (arena.hud.inventory_panel!=null and arena.hud.inventory_panel.visible)):return
+ if handling!=null:
+  if handling.focus_lost:return
+  handling.command(event)
  if event.is_action_pressed('weapon_next') or event.is_action_pressed('weapon_previous'):
   clear_charge_selection()
   var previous_id:String=item().get('id','')
@@ -69,6 +73,7 @@ func _physics_process(dt):
  if inventory_movement_locked:move=Vector2.ZERO
  var aim:Vector2=aim_origin().direction_to(get_global_mouse_position())
  var ui_open:bool=progression_ui_blocked or progression_pointer_guard or (arena.hud!=null and (arena.hud.opened or (arena.hud.inventory_panel!=null and arena.hud.inventory_panel.visible)))
+ if handling!=null:ui_open=handling.gate(ui_open)
  ActionRules.tick(s,dt,effective_config(),Input.is_action_pressed('aim') and not ui_open,(sprint_latched if arena.hud.sprint_toggle else Input.is_action_pressed('sprint')),move!=Vector2.ZERO,false,stamina_factor)
  velocity=move*180.0*ActionRules.movement_factor(s,effective_config())*burden.speed_factor
  if s.dodge_left>0 and not inventory_movement_locked:velocity=Vector2(s.dodge_direction[0],s.dodge_direction[1])*500*burden.speed_factor
@@ -83,8 +88,11 @@ func _physics_process(dt):
    footstep_distance=fmod(footstep_distance,48.0);arena.emit_sfx('footstep',global_position)
  var camera_rules=preload('res://scripts/game/aim_camera_rules.gd')
  var view_zoom:float=camera_rules.zoom_for(arena.weapons.get(item().get('definition_id',''),{}),s.aiming)
- camera.zoom=Vector2.ONE*view_zoom
- camera.position=camera_rules.camera_offset(get_viewport().get_mouse_position(),get_viewport_rect().size,view_zoom,s.aiming)
+ if handling!=null:
+  handling.frame(dt,s.aiming,view_zoom,ui_open)
+ else:
+  camera.zoom=Vector2.ONE*view_zoom
+  camera.position=camera_rules.camera_offset(get_viewport().get_mouse_position(),get_viewport_rect().size,view_zoom,s.aiming)
  camera.force_update_scroll()
  aim=aim_origin().direction_to(get_global_mouse_position())
  var weapon:Dictionary=item()
@@ -174,7 +182,7 @@ func _draw():
  if arena.state.player.combat.melee and cooldown>0 and arena.weapons.get(item().get('definition_id',''),{}).get('kind','')=='melee':
   var angle:float=(get_global_mouse_position()-global_position).angle()
   draw_arc(Vector2.ZERO,90,angle-0.8,angle+0.8,16,Color(0.7,0.95,1,0.4),4)
- if not visual.has_meta("hd_actor"):
+ if handling==null and not visual.has_meta("hd_actor"):
   var s:Dictionary=arena.state.player.combat
   draw_arc(get_local_mouse_position()+Vector2(0,10),12,0,PI*s.stamina/effective_config().max_stamina,24,Color.RED if s.exhausted else Color.YELLOW,2)
 
@@ -192,7 +200,10 @@ func receive_attack(attack:Dictionary,direction:Vector2=Vector2.ZERO,self_hit:bo
  if arena.has_method('show_blood'):arena.show_blood(result.hp_loss,global_position,direction)
  if result.hp_loss>0:arena.emit_sfx('hit_health',global_position)
  elif result.armor_loss>0:arena.emit_sfx('hit_armor',global_position)
- if result.hp_loss>0 or result.armor_loss>0:DamageRules.interrupt_heals(heals)
+ if result.hp_loss>0 or result.armor_loss>0:
+  var prior:=heals.size()
+  DamageRules.interrupt_heals(heals)
+  if handling!=null:handling.struck(heals.size()<prior)
  if result.knockback>0:velocity+=direction*result.knockback;move_and_slide()
  return result
 

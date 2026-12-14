@@ -3,6 +3,7 @@ var grid:=GridProjection.new(48.0,Vector2(96,48),Vector2.ZERO)
 const Perimeter = preload("res://scripts/base/base_geometry.gd")
 var perimeter_walls: Array[StaticBody2D] = []
 var perimeter_signature := ""
+var draw_environment := true
 var base_navigation:=AStar2D.new()
 var nav_timer:=0.0
 var gate_logical:=Vector2(1152,470)
@@ -227,7 +228,7 @@ func wall(rect:Rect2,low:bool=false)->StaticBody2D:
  # Keep the long collision intact; sort visual strips locally rather than at the wall midpoint.
  var horizontal:=rect.size.x>rect.size.y
  var length:float=rect.size.x if horizontal else rect.size.y
- for offset in range(0,int(length),48):
+ for offset in range(0,int(length) if draw_environment else 0,48):
   var part:=Rect2(rect.position+(Vector2(offset,0) if horizontal else Vector2(0,offset)),Vector2(minf(48,length-offset),rect.size.y) if horizontal else Vector2(rect.size.x,minf(48,length-offset)))
   var visual:=Polygon2D.new();visual.position=grid.logical_to_world(part.get_center());visual.color=Color('465360')
   var strip:=PackedVector2Array()
@@ -240,6 +241,7 @@ func placement_polygon(cell:Vector2i,type:String)->PackedVector2Array:
  return grid.rect_polygon(Rect2(Vector2(cell)*48,Vector2(size[0],size[1])*48))
 func mouse_build_cell()->Vector2i:return grid.world_to_cell(get_global_mouse_position())
 func _draw():
+ if not draw_environment:return
  var area:=Perimeter.bounds_rect(state.base.get('bounds',[0,0,24,18]))
  # Preserve the existing rendered footprint; the gameplay grid remains logical only.
  area.size.x+=480

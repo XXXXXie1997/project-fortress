@@ -34,9 +34,11 @@ func _input(event):
 func _unhandled_input(event):
 	if management==null or management.is_modal_open() or management.inventory_panel.visible:return
 	if event is InputEventMouseButton and event.button_index==MOUSE_BUTTON_LEFT and event.pressed:
-		hud.opened=true
 		var cell:=grid.world_to_cell(get_canvas_transform().affine_inverse()*event.position)
+		# In the alternate view a field click must never latch the UI pointer guard.
+		if management.facility_layout==null:hud.opened=true
 		if not placing_type.is_empty():
+			hud.opened=true
 			var size:Array=building.config.types[placing_type].size
 			var polygon:=grid.rect_polygon(Rect2(Vector2(cell)*48,Vector2(size[0],size[1])*48))
 			var visible_footprint:=true
@@ -54,7 +56,12 @@ func _unhandled_input(event):
 			for id:String in state.base.buildings:
 				var b:Dictionary=state.base.buildings[id]
 				var size:Array=building.config.types[b.type].size
-				if Rect2i(b.cell[0],b.cell[1],size[0],size[1]).has_point(cell):management.inspect(id);break
+				if Rect2i(b.cell[0],b.cell[1],size[0],size[1]).has_point(cell):
+					hud.opened=true
+					management.inspect(id)
+					get_viewport().set_input_as_handled()
+					return
+			if management.facility_layout!=null:return
 		get_viewport().set_input_as_handled()
 func _process(dt):
 	super._process(dt)
@@ -86,7 +93,7 @@ func sync_layout() -> void:
 	queue_redraw()
 func _draw():
 	super._draw()
-	if management==null or placing_type.is_empty():return
+	if not draw_environment or management==null or placing_type.is_empty():return
 	var cell:=grid.world_to_cell(get_global_mouse_position())
 	var size:Array=building.config.types[placing_type].size
 	var poly:=grid.rect_polygon(Rect2(Vector2(cell)*48,Vector2(size[0],size[1])*48))

@@ -12,11 +12,15 @@ var phase_note: Label
 var note_time := 0.0
 var writing := false
 
+const BaseArena = preload("res://scripts/base/actors/base_arena.gd")
 const Score = preload("res://scripts/relay/score.gd")
 
 func _ready() -> void:
 	add_child(preload("res://scripts/ui/pixel_layout.gd").new())
 	super._ready()
+	world_host.child_entered_tree.connect(func(world:Node):
+		if world is BaseArena:
+			world.draw_environment = false)
 	var original: Node = audio_manager
 	audio_manager = Score.new()
 	audio_manager.levels = original.levels.duplicate()
@@ -32,8 +36,47 @@ func _ready() -> void:
 	phase_note.mouse_filter = Control.MOUSE_FILTER_IGNORE
 	phase_note.hide()
 
+func mount_current() -> void:
+	note_time = 0.
+	curtain.loss_frame = null
+	if coordinator.state.get("cycle",{}).get("failed",false) and is_instance_valid(arena) and arena.is_inside_tree() and arena.has_node("Compound") and DisplayServer.get_name() != "headless":
+		var image: Image = arena.get_node("Compound").view.get_texture().get_image()
+		if image != null and not image.is_empty(): curtain.loss_frame = ImageTexture.create_from_image(image)
+	await super.mount_current()
+	if exiting or mount_queued or mounting or not is_instance_valid(arena): return
+	# Failure replaces the arena with an overlay. Deferred deletion leaves the old
+	# reference valid until the end of this frame, but it must never own another view.
+	if not arena.is_inside_tree() or arena.is_queued_for_deletion(): return
+	if not arena.session_context.ready or not is_instance_valid(arena.player): return
+	var actor = arena.player
+	if actor.handling != null: return
+	var layer := CanvasLayer.new()
+	layer.layer = 2
+	actor.add_child(layer)
+	var view := preload("res://scripts/relay/handling.gd").new()
+	view.actor = actor
+	view.session = self
+	actor.handling = view
+	layer.add_child(view)
+	if coordinator.state.session.location == "base":
+		var yard := preload("res://scripts/relay/yard_view.gd").new()
+		yard.name = "Compound"
+		yard.arena = arena
+		arena.add_child(yard)
+
+func add_illustration(texture: Texture2D, extent: Vector2) -> void:
+	if is_instance_valid(arena) and arena.has_node("Compound") and extent==Vector2(72,72):
+		arena.management.facility_layout.art(rows,"hero" if overlay_mode=="player" else "visitor",false,128)
+		return
+	super.add_illustration(texture,extent)
+
 func update_audio_context() -> void:
 	if curtain.title_scene and panel.visible: return
+	if coordinator.state.session.location == "base" and coordinator.state.phase == "night" and is_instance_valid(arena) and arena is BaseArena and arena.is_inside_tree() and arena.running:
+		audio_manager.set_charge(bool(coordinator.state.player.combat.charging),get_tree().paused)
+		audio_manager.sfx.set_listener(arena.player.global_position)
+		audio_manager.play_context("battle")
+		return
 	super.update_audio_context()
 
 func _process(delta: float) -> void:
@@ -49,6 +92,8 @@ func _process(delta: float) -> void:
 	panel.position = anchor * panel.scale.x
 
 func _overlay_visibility() -> void:
+	if is_instance_valid(arena) and is_instance_valid(arena.player) and arena.player.handling != null:
+		arena.player.handling.capture_pointer()
 	curtain.visible = panel.visible
 	super._overlay_visibility()
 

@@ -1,0 +1,111 @@
+extends SceneTree
+## Regression test for the alternate base. Use a separate store and the actual input map.
+const Session = preload("res://scenes/relay/main.tscn")
+const Handling = preload("res://scripts/relay/handling.gd")
+var shell
+var arena
+var player
+
+func _initialize():
+	call_deferred("run")
+
+func steps(n: int):
+	for i in n: await physics_frame
+
+func settle():
+	while shell.arena == null or shell.mounting or shell.mount_queued: await process_frame
+	arena = shell.arena
+	player = arena.player
+	await steps(5)
+
+func pointer(button: MouseButton, pressed: bool, point: Vector2):
+	var e := InputEventMouseButton.new()
+	e.button_index = button
+	e.pressed = pressed
+	e.position = root.get_stretch_transform() * point
+	e.global_position = e.position
+	Input.parse_input_event(e)
+	Input.flush_buffered_events()
+	await steps(3)
+
+func check_view():
+	var stage = arena.get_node("Compound").stage
+	assert(not arena.draw_environment and not stage.pixel.visible and not stage.silhouette.visible)
+	assert(stage.models.size() == arena.fixtures.size())
+	assert(stage.hero.visible and player.visual.modulate.a == 0.)
+	for unit in arena.fixtures:
+		assert(unit.modulate.a == 0.)
+		var model = stage.models[unit.get_instance_id()].mesh
+		assert(model.position.distance_to(stage.flat(unit.position)) < .001)
+	var size := root.get_visible_rect().size
+	for pt in [Vector2.ZERO, size, size*.5, size*-.4, size*3.]:
+		var delta: Vector2 = pt - size*.5
+		var lead := Handling.lead(pt,size)
+		assert(lead.dot(delta) >= 0. and lead.length() <= delta.length()+.1)
+		assert(absf(lead.cross(delta.normalized())) < .1)
+		assert(absf(lead.x) <= size.x*.371 and absf(lead.y) <= size.y*.371)
+	var store: Dictionary = arena.state.base.energy_store
+	var amount: float = store.energy
+	store.energy = 0.
+	await process_frame
+	await process_frame
+	assert(stage.power_level == 0)
+	for lamp in stage.lights:
+		if lamp != stage.energy_lamp: assert(lamp.light_energy == 0.)
+	store.energy = amount
+	await process_frame
+	await process_frame
+	assert(stage.power_level > 0)
+	for lamp in stage.lights:
+		if lamp != stage.energy_lamp: assert(lamp.light_energy > 0.)
+
+func check_input():
+	var size := root.get_visible_rect().size
+	var center := size * Vector2(.59,.5)
+	var item: Dictionary = player.item()
+	item.energy = 35.
+	var before: float = item.energy
+	await pointer(MOUSE_BUTTON_LEFT,true,center)
+	await pointer(MOUSE_BUTTON_LEFT,false,center)
+	assert(item.energy < before and not arena.management.root_panel.visible)
+	await steps(24)
+	before = item.energy
+	arena.management.show_buildings()
+	await steps(5)
+	await pointer(MOUSE_BUTTON_LEFT,true,size*.02)
+	arena.management.root_panel.hide()
+	await steps(18)
+	assert(item.energy == before)
+	await pointer(MOUSE_BUTTON_LEFT,false,center)
+	await pointer(MOUSE_BUTTON_RIGHT,true,center)
+	await steps(15)
+	assert(arena.state.player.combat.aiming and player.handling.amount == 1.)
+	shell.show_pause()
+	await process_frame
+	shell.cancel_overlay()
+	await steps(6)
+	assert(not arena.state.player.combat.aiming and player.camera.position.is_zero_approx())
+	await pointer(MOUSE_BUTTON_RIGHT,false,center)
+	await pointer(MOUSE_BUTTON_LEFT,true,center)
+	await pointer(MOUSE_BUTTON_LEFT,false,center)
+	assert(item.energy < before)
+
+func run():
+	shell = Session.instantiate()
+	root.add_child(shell)
+	shell.tutorial_enabled = false
+	var c = shell.coordinator
+	c.saver = SaveService.new("user://relay-yard-%d" % Time.get_ticks_usec())
+	assert(c.create_world(115).ok)
+	await settle()
+	await check_view()
+	await check_input()
+	var pos: Vector2 = player.position
+	var energy: float = player.item().energy
+	assert(c.shutdown().ok)
+	assert(c.restore().ok)
+	await settle()
+	assert(player.position.distance_to(pos) < .01 and is_equal_approx(energy,player.item().energy))
+	await check_view()
+	print("RELAY_YARD_INPUT_RESTORE_PASS")
+	shell.request_exit()

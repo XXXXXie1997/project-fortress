@@ -12,6 +12,7 @@ var scroll: ScrollContainer
 var message: Label
 var resource_status: Label
 var inventory_energy: Label
+var facility_layout
 var presentation_obscured := false
 var feedback_obscured := false
 var activity_label: Label
@@ -84,6 +85,7 @@ func report(ok: bool, success: String, failure: String = "操作被拒绝：请�
 	message.add_theme_color_override("font_color",Kit.ACCENT if ok else Kit.WARNING)
 	if ok and services.has("farming"): services.farming.collect_ready(state)
 	if ok:world_changed.emit()
+	if facility_layout!=null:facility_layout.reported(self)
 func show_buildings() -> void:
 	preload("res://scripts/ui/panel_transition.gd").reveal(root_panel);clear("基地建设")
 	for type: String in ["generator","turret","farm"]:
@@ -313,6 +315,7 @@ func _process(_dt: float) -> void:
 	inventory_energy.text="\ue000 %.0f / %.0f" % [state.base.energy_store.energy,state.base.energy_store.capacity]
 	resource_status.visible=not presentation_obscured and not inventory_panel.visible and not root_panel.visible
 	message.visible=not presentation_obscured and not feedback_obscured and not inventory_panel.visible
+	if facility_layout!=null:facility_layout.update_feedback(self,_dt)
 
 func presentation_open() -> bool:
 	return root_panel.visible or inventory_panel.visible or is_modal_open()
@@ -410,4 +413,5 @@ func cancel_block_reason(id:String) -> String:
 	return "无法取消：仓库放不下未产部分退料，请先腾出物品空间。"
 
 func _arrange_reference(title:String):
+	if facility_layout!=null and facility_layout.arrange(self,title):return
 	preload("res://scripts/ui/reference_layout.gd").management(content,title)

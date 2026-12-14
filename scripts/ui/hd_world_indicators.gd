@@ -32,6 +32,7 @@ func _draw() -> void:
 		if record.attack_left>0 or record.call_left>0:
 			draw_arc(anchor+Vector2(0,-6),4.,0.,TAU,12,Color.ORANGE,2.)
 	var player:Node2D=arena.player
+	if player.get("handling") != null:return
 	var state: Dictionary=arena.state.player.combat
 	var cursor:=get_local_mouse_position()+Vector2.DOWN*8
 	draw_arc(cursor,9.,0,PI*state.stamina/player.effective_config().max_stamina,24,Color.RED if state.exhausted else Color.YELLOW,1.5)

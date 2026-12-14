@@ -1,0 +1,168 @@
+extends Control
+## Screen-space names stay above the roof while their anchors follow the physical fixture.
+const Screen=preload("res://scripts/relay/screen.gd")
+const Text={"warehouse":"仓库能源站","quest":"任务终端","technology":"科技终端","workstation":"工作站","trade":"贸易站","generator":"发电厂","turret":"炮塔","farm":"农田","shield":"护盾门"}
+const Elevation={"warehouse":120,"quest":192,"technology":148,"workstation":119,"trade":109,"generator":154,"turret":103,"farm":65,"shield":144}
+var arena
+var stage
+var preview
+var factor:=1.
+var obstacles:Array[Rect2]=[]
+var text_size:=16
+var face:Font
+var shade:=Color("0b171de8")
+var pale:=Color("ddd3b8")
+
+func _ready():
+	mouse_filter=Control.MOUSE_FILTER_IGNORE
+	face=Screen.headline()
+
+func _process(_dt):
+	factor=preload("res://scripts/ui/pixel_layout.gd").ui_scale(get_viewport_rect().size)
+	scale=Vector2.ONE*factor
+	size=get_viewport_rect().size/factor
+	text_size=maxi(16,ceili(10./factor))
+	queue_redraw()
+
+func mark(unit):
+	var kind:String=unit.kind
+	var pos:Vector2=(arena.get_canvas_transform()*unit.position)/factor
+	var local:Vector2=arena.player.position-unit.position
+	var gate:=kind=="shield"
+	var is_quest:=kind=="quest"
+	if arena.running and (gate or is_quest or (not hovered(unit) and local.length()>175.)):return
+	var primary:=is_quest or gate or kind=="warehouse"
+	var zoom:float=arena.player.camera.zoom.x/factor
+	var indicator:=pos-Vector2(0,Elevation[kind]*zoom)
+	var visible_here:=Rect2(0,0,1280,720).has_point(indicator)
+	if gate and not Rect2(48,32,1184,626).has_point(pos) and not arena.running:return
+	if not primary and not visible_here and local.length()>128.:return
+	if not primary and local.length()>350 and not hovered(unit):return
+	var caption:String=Text[kind]
+	var d:Dictionary=unit.data()
+	if local.length()<100. and kind in ["quest","technology"] and d.durability>0:caption="[ F ]  "+caption
+	if kind=="warehouse" and local.length()<80. and d.durability>0:
+		caption="无线充能范围内" if arena.state.base.energy_store.energy>0 else "仓库能源站  ·  储能耗尽"
+	var hue:=Screen.AMBER if is_quest else (Screen.ICE if gate or kind=="warehouse" else pale)
+	if gate:
+		caption+="  %d / %d"%[int(d.energy),int(d.capacity)]
+		if d.energy<=0:hue=Color("e1a471")
+	elif d.durability<=0:
+		caption+="  ·  废墟"
+		hue=Color("ee8e6d")
+	elif kind=="turret" and arena.running:
+		var cap:Dictionary=d.get("capacitor",{})
+		caption+="  ·  "+"%d"%int(cap.get("energy",0))
+		if cap.get("charging",false):caption+=" / 充能" if arena.station_active() and arena.state.base.energy_store.energy>0 else " / 无电"
+	elif hovered(unit):
+		caption+="  Ⅰ" if d.level==1 else ("  Ⅱ" if d.level==2 else "  Ⅲ")
+	elif kind=="farm":
+		for b in d.get("batches",[]):
+			if not b.harvest.is_empty():
+				caption+="  ·  待入库"
+				break
+	var extent:=Vector2(ceilf(face.get_string_size(caption,HORIZONTAL_ALIGNMENT_LEFT,-1,text_size).x)+31.,32.)
+	var center:=indicator
+	if not visible_here or indicator.y < 25:
+		if not primary and local.length()>128.:return
+		var ray:=pos-Vector2(640,360)
+		var reach:=maxf(absf(ray.x)/531.,absf(ray.y)/314.)
+		if reach>0:center=Vector2(640,360)+ray/reach
+	var start:Vector2=(center-extent*.5).clamp(Vector2(25,20),Vector2(1255,700)-extent).round()
+	var slot:=Rect2()
+	for offset in [Vector2.ZERO,Vector2.UP*40,Vector2.DOWN*40,Vector2.LEFT*extent.x,
+			Vector2.RIGHT*extent.x,Vector2(-extent.x,-40),Vector2(extent.x,-40),
+			Vector2(-extent.x,40),Vector2(extent.x,40),Vector2(0,80),Vector2(-extent.x,80)]:
+		var candidate:=Rect2(start+offset,extent)
+		if not Rect2(10,10,1260,700).encloses(candidate):continue
+		var blocked:=false
+		for rect in obstacles:
+			if rect.grow(5).intersects(candidate):
+				blocked=true
+				break
+		if not blocked:
+			slot=candidate
+			break
+	if not slot.has_area():return
+	obstacles.append(slot)
+	if not visible_here or indicator.y<25 or absf(slot.position.x-start.x)>8.:
+		var direction:=(pos-slot.get_center()).normalized()
+		var mid:=slot.get_center()
+		var tip:=mid+direction*(minf(extent.x*.5/maxf(absf(direction.x),.001),16./maxf(absf(direction.y),.001))+9.)
+		var side:=direction.orthogonal()*5.
+		draw_colored_polygon(PackedVector2Array([tip,tip-direction*9.-side,tip-direction*9.+side]),hue)
+	else:
+		var bottom:=slot.get_center()+Vector2.DOWN*16
+		draw_line(bottom,bottom+Vector2.DOWN*9,Color(shade),3)
+		draw_line(bottom,bottom+Vector2.DOWN*9,hue,1)
+	draw_rect(slot,shade)
+	draw_rect(Rect2(slot.position,Vector2(3,extent.y)),hue)
+	draw_string(face,slot.position+Vector2(15,22),caption,HORIZONTAL_ALIGNMENT_LEFT,-1,text_size,hue)
+	if not gate and d.durability>0 and d.durability<d.maximum:
+		draw_rect(Rect2(slot.position+Vector2(0,extent.y),Vector2(extent.x*d.durability/d.maximum,3)),Color("c98750"))
+
+func hovered(unit) -> bool:
+	return unit.logical_rect.has_point(arena.grid.world_to_logical(arena.get_global_mouse_position()))
+
+func combat_marks():
+	var zoom:float=arena.player.camera.zoom.x/factor
+	var canvas:Transform2D=arena.get_canvas_transform()
+	var alive:=0
+	for actor in arena.targets:
+		if not is_instance_valid(actor) or not actor.visible or not actor.art_visual.visible:continue
+		var d:Dictionary=actor.record()
+		if d.vitals.hp<=0:continue
+		alive+=1
+		var at:Vector2=canvas*actor.global_position/factor
+		if not Rect2(-64,-32,1408,880).has_point(at):continue
+		var winding:bool=d.attack_left>0 or d.call_left>0
+		var top:=at-Vector2(22.,(118. if actor.kind=="boss" else 89.)*zoom)
+		var bar:=Rect2(top,Vector2(44,4))
+		draw_rect(bar.grow(2),shade)
+		draw_rect(Rect2(top,Vector2(44.*d.vitals.hp/actor.spec.hp,4)),Screen.AMBER if winding else Color("df796a"))
+		if actor.spec.armor>0:
+			draw_rect(Rect2(top-Vector2(0,5),Vector2(44.*d.armor.durability/actor.spec.armor,3)),Screen.ICE)
+		if not d.alerted and d.meter>0:
+			draw_arc(at,(actor.spec.radius+5)*zoom,-PI*.5,-PI*.5+TAU*d.meter,24,Screen.AMBER,2.)
+		if winding:
+			draw_arc(at,(actor.spec.radius+8)*zoom,0.,TAU,26,Screen.AMBER,3.)
+		obstacles.append(bar.grow(6))
+	if arena.running:
+		var box:=Rect2(378,22,524,40)
+		draw_rect(box,shade)
+		draw_rect(Rect2(box.position,Vector2(3,40)),Screen.AMBER)
+		var shield:Dictionary=arena.state.base.shield
+		var counter:="守夜    /    场内 %d    ·    待入场 %d    /    护盾  %d / %d"%[alive,arena.queue.size(),shield.energy,shield.capacity]
+		draw_string(face,Vector2(378,48),counter,HORIZONTAL_ALIGNMENT_CENTER,524,text_size,pale)
+		obstacles.append(box)
+	for pair in stage.people.visitors:
+		if not is_instance_valid(pair[0]) or not pair[1].visible:continue
+		var visitor=pair[0]
+		var pos:Vector2=canvas*visitor.position/factor
+		var close:bool=visitor.label.text.contains("[F]")
+		if not Rect2(0,0,1280,720).has_point(pos):continue
+		var box:=Rect2((pos-Vector2(81,110*zoom)).clamp(Vector2(16,78),Vector2(1100,581)),Vector2(162,32))
+		for obstacle in obstacles:
+			if obstacle.intersects(box):box.position.y=obstacle.position.y-40
+		draw_rect(box,shade)
+		draw_string(face,box.position+Vector2.DOWN*22,"[ F ]  交谈" if close else visitor.label.text,HORIZONTAL_ALIGNMENT_CENTER,162,text_size,Screen.ICE)
+		obstacles.append(box)
+
+func _draw():
+	if not is_instance_valid(arena) or arena.session_context.shell.interface_open():return
+	if not arena.placing_type.is_empty():
+		preview.draw(self)
+		return
+	obstacles.assign([Rect2(12,10,282,288),Rect2(990,10,282,194 if arena.state.quests.active.is_empty() else 241+28*arena.state.quests.active.size()),Rect2(10,514,298,197),
+		Rect2(428,595,423,120),Rect2(870,646,400,67),Rect2(566,262,148,123)])
+	var phases:Control=arena.session_context.shell.phases
+	if phases.visible:
+		obstacles.append(Rect2(phases.position/factor-Vector2(23,16),phases.size+Vector2(42,33)))
+	var shell=arena.session_context.shell
+	if shell.phase_note.visible:obstacles.append(Rect2(385,92,510,44))
+	if arena.hud.loss_warning.visible:obstacles.append(Rect2(328,89,624,86))
+	combat_marks()
+	for first in [true,false]:
+		for unit in arena.fixtures:
+			if not is_instance_valid(unit) or unit.retired:continue
+			if (unit.kind in ["quest","warehouse","shield"])==first:mark(unit)

@@ -7,6 +7,7 @@ const ICE:=Color("80e0dd")
 const INK:=Color("0b1722")
 var title_scene:=true
 var show_logo:=true
+var loss_frame:Texture2D
 var clock:=0.
 var shade:=GradientTexture1D.new()
 static var heavy:FontVariation
@@ -71,6 +72,8 @@ func _draw():
 			draw_circle(beacon,float(i*2),Color(1,.21,.04,flash*.095))
 		draw_circle(beacon,3.,Color(1,.4,.17,.6+flash*.4))
 	if not show_logo:
+		if loss_frame != null and not title_scene:
+			draw_texture_rect(loss_frame,bounds,false,Color("e3b097"))
 		draw_rect(bounds,Color("040b13bb"))
 		return
 	var face=headline()
