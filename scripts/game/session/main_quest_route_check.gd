@@ -8,6 +8,16 @@ func action(name:String):
 	for i in 3:await physics_frame
 func click(prefix:String)->void:
 	for i in 3:await process_frame
+	# The original menu renders phase actions as labels with F-key shortcuts.
+	if prefix in ["白天出发","自动休息"] and find_button(shell,prefix)==null:
+		assert(shell.phases.is_visible_in_tree(),prefix)
+		for down in [true,false]:
+			var key:=InputEventKey.new()
+			key.physical_keycode=KEY_F1 if prefix=="白天出发" else KEY_F2
+			key.pressed=down
+			root.push_input(key,true)
+			await process_frame
+		return
 	var control:=find_button(shell,prefix);assert(control!=null,prefix)
 	var node:Node=control.get_parent()
 	while node!=null:
@@ -40,16 +50,33 @@ func objective():
 	await action("interact")
 func deposit_scrap():
 	await action("inventory")
-	var panel=shell.arena.hud.inventory_panel
-	var scrap:Dictionary={}
-	for item in shell.coordinator.services.inventory.items_in(shell.coordinator.state,"bag"):
-		if item.definition_id=="scrap":scrap=item;break
-	assert(not scrap.is_empty())
-	var point:Vector2=panel.grid.global_position+panel.item_rect(scrap,"bag",false).get_center()
-	for double in [false,true]:
-		for down in [true,false]:
-			var event:=InputEventMouseButton.new();event.button_index=MOUSE_BUTTON_LEFT;event.position=point;event.global_position=point;event.pressed=down;event.double_click=double and down;Input.parse_input_event(event)
-			await process_frame
+	var panel:InventoryPanel=shell.arena.hud.inventory_panel
+	var inventory:InventoryService=shell.coordinator.services.inventory
+	var state:Dictionary=shell.coordinator.state
+	assert(panel.is_visible_in_tree() and panel.remote_location()=="warehouse")
+	for item in inventory.items_in(state,"bag"):
+		if inventory.count(state,"scrap","warehouse")>=5:break
+		if item.definition_id!="scrap":continue
+		var before:=inventory.count(state,"scrap","warehouse")
+		var quantity:int=item.quantity
+		var center:=panel.item_rect(item,"bag",false).get_center()
+		var point:=panel.grid.get_global_transform_with_canvas()*center
+		assert(root.get_visible_rect().has_point(point),"Scrap outside viewport: %s"%point)
+		var motion:=InputEventMouseMotion.new()
+		motion.position=point
+		root.push_input(motion,true)
+		await process_frame
+		for double in [false,true]:
+			for down in [true,false]:
+				var event:=InputEventMouseButton.new()
+				event.button_index=MOUSE_BUTTON_LEFT
+				event.position=point
+				event.global_position=point
+				event.pressed=down
+				event.double_click=double and down
+				root.push_input(event,true)
+				await process_frame
+		assert(inventory.count(state,"scrap","warehouse")==before+quantity,"Scrap transfer failed")
 	await action("cancel")
 	assert(shell.coordinator.services.inventory.count(shell.coordinator.state,"scrap","warehouse")>=5)
 func extract():

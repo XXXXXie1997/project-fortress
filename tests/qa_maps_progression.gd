@@ -21,6 +21,11 @@ func run():
  await wait_frames(220)
  var got=a.exploration.take_all(a.state,'key_cache');ck(got.size()==1,'actual time reveals key and take once')
  a.hud.inventory_panel.close_panel()
+ # Finish the inventory fade before the next world interaction.
+ for frame in 60:
+  if not a.hud.inventory_panel.visible:break
+  await process_frame
+ ck(not a.hud.inventory_panel.visible,'key inventory closed before door interaction')
  a.player.position=a.projection.logical_to_world(Vector2(1680,650));await press_f()
  ck(a.state.world.exploration.doors.has('suburbs:supply'),'key opens permanent door')
  ck(a.inventory.items_in(a.state,keybox.container_id).is_empty(),'key box empty after pickup')
