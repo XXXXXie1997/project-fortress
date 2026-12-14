@@ -59,6 +59,43 @@ func check_view():
 	for lamp in stage.lights:
 		if lamp != stage.energy_lamp: assert(lamp.light_energy > 0.)
 
+func charge_key():
+	for down in [true,false]:
+		var e:=InputEventKey.new()
+		e.keycode=KEY_R
+		e.physical_keycode=KEY_R
+		e.pressed=down
+		root.push_input(e,true)
+
+func check_charge():
+	var item: Dictionary = player.item()
+	var energy: float = item.energy
+	var combat: Dictionary = arena.state.player.combat
+	charge_key()
+	assert(combat.charging)
+	charge_key()
+	assert(not combat.charging)
+	await steps(3)
+	print("SAME_FRAME ",player.handling.feedback," energy=",item.energy)
+	assert(player.handling.feedback=="充电停止" and item.energy==energy)
+	var stored:={}
+	for id in arena.state.items:
+		var battery: Dictionary = arena.state.items[id]
+		if battery.container_id=="bag" and battery.get("is_battery",false):
+			stored[id]=battery.energy
+			battery.energy=0.
+	assert(not stored.is_empty())
+	charge_key()
+	await steps(3)
+	assert(not combat.charging and player.handling.feedback=="没有可用的电池")
+	for id in stored: arena.state.items[id].energy=stored[id]
+	charge_key()
+	await steps(4)
+	assert(combat.charging and item.energy>energy and player.handling.feedback=="充电中")
+	charge_key()
+	await steps(3)
+	assert(not combat.charging and player.handling.feedback=="充电停止")
+
 func check_input():
 	var size := root.get_visible_rect().size
 	var center := size * Vector2(.59,.5)
@@ -99,6 +136,7 @@ func run():
 	assert(c.create_world(115).ok)
 	await settle()
 	await check_view()
+	await check_charge()
 	await check_input()
 	var pos: Vector2 = player.position
 	var energy: float = player.item().energy

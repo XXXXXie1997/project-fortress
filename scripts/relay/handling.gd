@@ -97,6 +97,8 @@ func command(event: InputEvent) -> void:
 	elif event.is_action_pressed("tactical") and actor.tactical.battery().is_empty():
 		hint("未安装装置",true)
 	elif event.is_action_pressed("charge"):
+		# Multiple presses can arrive before the physics step resolves the last request.
+		charge_attempt = false
 		if state.charging: hint("充电停止")
 		elif actor.item().is_empty(): hint("当前槽位为空",true)
 		elif actor.item().capacity <= 0: hint("当前装备无需充电")
