@@ -3,7 +3,9 @@ extends RefCounted
 const Sheet = preload("res://assets/runtime/relay/works.png")
 const Cells = ["expand","service","warehouse","move","repair","upgrade","salvage","bench",
 	"plans","plant","trade","return","power","guard","build","collect",
-	"install","uninstall","pick","approve","cancel","buy","sell","receipt"]
+	"install","uninstall","pick","approve","cancel","buy","sell","receipt",
+	"depart","dusk","manual","rest","explore","relics","shield","loot",
+	"wave","station","resident","damage","latest","morning","new","plus"]
 static var cache := {}
 
 static func icon(key:String) -> AtlasTexture:

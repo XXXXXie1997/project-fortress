@@ -163,6 +163,7 @@ func show_profile():
 
 func refresh_phase_controls() -> void:
 	super.refresh_phase_controls()
+	phases.custom_minimum_size.x = 248
 	phases.reset_size()
 
 func show_base_containers() -> void:
@@ -486,6 +487,10 @@ func add_settings_controls() -> void:
 			preferences.set_value("audio",key,value)
 			save_preferences())
 
+const PhaseArt := {"白天出发":"depart","留在基地至黄昏":"dusk","亲自守夜":"manual",
+	"自动休息":"rest","夜间探索":"explore","遗物与地面箱":"relics",
+	"补充基地护盾":"shield","领取守夜战利品":"loot"}
+
 func phase_button(label: String, action: Callable) -> void:
 	if phases.get_child_count()==0:
 		var heading := Screen.line(phases,label,Screen.AMBER,17)
@@ -496,6 +501,7 @@ func phase_button(label: String, action: Callable) -> void:
 	var pick := Button.new()
 	pick.text = label
 	Screen.style_button(pick,false,true)
+	if label in PhaseArt: preload("res://scripts/relay/works.gd").decorate(pick,PhaseArt[label])
 	pick.alignment = HORIZONTAL_ALIGNMENT_LEFT
 	for style in ["normal","hover","pressed"]:
 		pick.get_theme_stylebox(style).content_margin_left = 52
@@ -547,20 +553,10 @@ func show_departures(night: bool) -> void:
 
 func confirm_night(mode: String, map_id := "", point := "") -> void:
 	overlay_mode = "stage"
-	clear("自动守夜    /    " + ("休息" if mode=="rest" else "夜探"),586)
-	var snapshot: Dictionary = coordinator.services.cycle.defense.capture(coordinator.state, coordinator.services.cycle.threat.strength(coordinator.state), "preview")
-	var assessment: Dictionary = coordinator.services.cycle.defense.evaluate(snapshot)
-	var rating:String = {"weak":"劣势","advantage":"优势","critical":"临界"}.get(assessment.rating,"临界")
-	Screen.line(rows,"基地战力  %.1f      怪潮战力  %.1f      %s" % [assessment.power,snapshot.enemy_power,rating],Screen.AMBER if rating=="劣势" else Screen.ICE,21)
-	Screen.line(rows,"基地储能  %.0f      护盾  %.0f / %.0f" % [snapshot.base.energy_store.energy,snapshot.base.shield.energy,snapshot.base.shield.capacity],Screen.PAPER)
-	if mode=="explore":Screen.line(rows,"夜探带回的物资赶不上今晚的防守。",Screen.PAPER)
-	if rating=="劣势":Screen.line(rows,"自动防守可能失守。你也可以返回亲自守夜。",Screen.AMBER)
-	button("确认行动", func():
-		var result: Dictionary = coordinator.begin_night(mode, true, map_id, point)
-		if result.ok and mode == "rest": result = coordinator.finish_night()
-		if result.ok: queue_mount()
-		else: report(result))
-	button("取消", func(): preload("res://scripts/ui/panel_transition.gd").dismiss(panel))
+	clear("黄昏    /    守夜评估",1002)
+	var preview := preload("res://scripts/relay/dusk.gd").new()
+	rows.add_child(preview)
+	preview.setup(self,mode,map_id,point)
 	message_line()
 
 func limit_list() -> void:

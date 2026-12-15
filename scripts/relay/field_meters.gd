@@ -78,4 +78,7 @@ func _draw():
 	tracker()
 	if remaining>0. and not message.is_empty():
 		plate(350,29,580,42)
-		caption(Vector2(358,57),message,Gold,17,true,564,HORIZONTAL_ALIGNMENT_CENTER)
+		var notice:=message
+		if message.begins_with("异常广播已触发"):
+			notice="电台里传来急促的呼救，远处有动静。"
+		caption(Vector2(358,57),notice,Gold,17,true,564,HORIZONTAL_ALIGNMENT_CENTER)

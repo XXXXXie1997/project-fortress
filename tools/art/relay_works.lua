@@ -1,6 +1,6 @@
--- Aseprite 1.3: 32 px construction and workshop controls, one layer per tile.
+-- Aseprite 1.3: 32 px construction, workshop and night controls, one layer per tile.
 local base=PROJECT_ROOT or app.fs.joinPath(app.fs.filePath(app.scriptPath),"../..")
-local sheet=Sprite(256,96,ColorMode.RGB)
+local sheet=Sprite(256,160,ColorMode.RGB)
 local c={}
 for k,h in pairs({
  k="07121a",d="162935",s="324858",m="536f7c",l="8ba7ab",i="c7d5c5",w="fff4d6",
@@ -301,6 +301,210 @@ plate(7,21,19,6,"l","w","s");b(9,23,14,2,"i")
 line(15,21,19,25,"d",4);line(19,25,28,14,"d",4)
 line(15,20,19,24,"b",2);line(19,24,28,13,"f",2)
 finish(23,"receipt")
+
+-- 24 Follow the broken lane into the sunrise.
+disk(16,12,8,"o");disk(16,12,7,"y");disk(16,12,5,"p")
+b(5,12,9,1,"w");b(18,10,10,1,"a")
+for i=0,6 do
+ b(3+i*4,16-i%3*2,4,9,"s");b(3+i*4,15-i%3*2,4,2,"m")
+end
+b(3,18,26,7,"g");b(5,20,5,1,"h");b(19,21,9,1,"h")
+for i=0,10 do
+ local x=16-i+(i<4 and i//2 or 2)
+ b(x,17+i,3+2*i,1,"i");b(x+1,17+i,1+2*i,1,"s")
+ if i==1 or i==4 or i>7 then b(17,17+i,1+i//6,1,"y") end
+end
+b(5,7,2,17,"d");b(5,8,1,16,"l");plate(3,8,10,6,"u","b","t")
+line(6,10,10,10,"f");p(9,9,"f");p(9,11,"f")
+finish(24,"depart")
+
+-- 25 A silhouette of the district against the last light.
+disk(16,14,11,"r");disk(16,14,10,"o");disk(16,14,8,"a")
+disk(16,15,6,"y");disk(16,16,4,"w")
+b(6,9,9,1,"y");b(19,12,9,1,"p");b(9,17,14,1,"a")
+for i,h in ipairs({11,8,3,4,8,14,9}) do
+ local x=4*i-1
+ b(x,24-h,4,h,"d");b(x,23-h,4,1,"m");b(x+3,24-h,1,h,"s")
+ b(x+1,26-h,1,2,i%2==0 and "y" or "s")
+end
+b(23,5,1,6,"d");p(23,4,"x");b(3,24,26,3,"s")
+b(7,24,15,1,"o");b(12,24,7,1,"y");b(15,26,6,1,"a");b(10,28,5,1,"m")
+finish(25,"dusk")
+
+-- 26 Searchlight above a braced watchtower.
+for i=0,12 do b(16+i,11-i//3,1,2+i*2//3,i>8 and "o" or "y") end
+for _,x in ipairs({7,16}) do plate(x,16,3,12,"m","i","d") end
+line(9,17,16,26,"s",3);line(9,17,16,26,"l")
+line(16,17,9,26,"d",3);line(16,17,9,26,"m")
+b(7,5,1,6,"i");b(7,4,6,3,"x");b(10,6,4,2,"q")
+plate(5,9,16,9,"s","l","d");b(7,11,12,4,"k")
+for i=0,2 do b(8+i*4,12,3,2,"a");b(8+i*4,12,2,1,"w") end
+plate(4,16,18,3,"m","i","d");plate(4,8,18,3,"t","b","d")
+disk(20,12,3,"d");disk(20,12,2,"y");disk(20,12,1,"w")
+plate(4,26,18,3,"s","m","d")
+for x=20,26,3 do plate(x,22+x%2,3,6,"u","b","d") end
+finish(26,"manual")
+
+local function crescent(x,y,r)
+ disk(x,y,r,"m");disk(x,y,r-1,"p");disk(x-1,y,r-2,"w")
+ for j=-r,r do for i=-r,r do
+  if (i-r//2)^2+(j+r//2)^2<=(r-1)^2 then im:putPixel(x+i,y+j,0) end
+ end end
+end
+local function star(x,y)
+ b(x,y-1,1,3,"l");b(x-1,y,3,1,"l");p(x,y,"w")
+end
+-- 27 Camp cot, folded blanket and a moon.
+crescent(20,9,6);star(11,7);star(27,12);p(7,9,"y")
+plate(3,12,4,15,"m","i","s");plate(26,17,3,10,"m","i","s")
+plate(6,16,20,7,"l","w","s");plate(6,14,8,5,"i","w","m")
+plate(13,16,13,7,"u","b","t");b(15,17,8,1,"v");b(16,16,2,6,"b")
+plate(3,22,26,3,"m","l","d");bolt(4,23);bolt(26,23)
+finish(27,"rest")
+
+-- 28 Hand lantern with a loop, a brass cage, amber glass and feet.
+crescent(9,10,7);star(23,5);star(5,20)
+disk(18,11,5,"m");disk(18,11,4,"i");disk(18,11,3,"d")
+plate(15,10,7,4,"m","i","s");plate(11,12,15,4,"u","b","d")
+plate(11,16,15,10,"o","a","r");b(14,16,9,9,"a");b(15,17,6,7,"y")
+b(17,18,3,6,"p");b(17,20,2,3,"w")
+line(12,15,14,25,"l");line(24,15,22,25,"m")
+plate(10,24,17,3,"u","b","t");plate(11,27,15,2,"s","m","d")
+p(13,14,"w");p(23,14,"w");b(18,25,3,2,"a")
+finish(28,"explore")
+
+-- 29 Recovered belongings, with a worn name tag.
+plate(10,5,12,7,"o","y","r");b(12,7,8,4,"k")
+plate(4,9,24,17,"o","y","r");b(5,12,22,5,"a")
+for _,x in ipairs({6,23}) do
+ plate(x,9,3,17,"s","l","d");bolt(x,11);bolt(x,22)
+end
+b(4,16,24,2,"r");plate(13,14,6,6,"m","i","d");b(15,16,2,3,"k")
+line(20,8,26,15,"i");line(26,15,24,21,"l")
+plate(18,19,9,10,"i","w","m");b(21,20,2,1,"d")
+b(20,23,5,1,"s");b(20,25,3,1,"m")
+finish(29,"relics")
+
+-- 30 Laminated energy shield.
+for y=0,24 do
+ local r=math.min(11,2+y*2,1+(24-y)*3//2)
+ b(16-r,4+y,r*2+1,1,y<10 and "f" or "v")
+ if r>3 then
+  b(18-r,4+y,r*2-3,1,"t");b(19-r,4+y,r-2,1,"u")
+ end
+end
+line(18,9,13,16,"d",4);line(13,16,20,16,"d",4);line(20,16,15,23,"d",4)
+line(18,8,13,15,"y",3);line(13,15,20,15,"y",3);line(20,15,15,22,"a",3)
+line(18,8,13,15,"w");b(13,15,8,1,"p");line(20,15,15,22,"y")
+finish(30,"shield")
+
+-- 31 Open stores. A glint over the lid and metal corners.
+plate(5,8,22,12,"g","j","d");plate(8,10,16,8,"s","m","d")
+for i=0,3 do plate(7+i*5,13-i%2*2,4,7,i%2==0 and "o" or "a","p","r") end
+plate(4,17,24,10,"h","j","g");b(5,20,22,6,"g");b(5,20,22,1,"d")
+for _,x in ipairs({5,23}) do plate(x,17,4,10,"m","i","s");bolt(x+1,23) end
+plate(13,18,6,6,"o","p","r");b(15,19,2,3,"y")
+star(7,5);star(27,12);disk(20,7,2,"y");b(20,3,1,9,"w");b(16,7,9,1,"w")
+finish(31,"loot")
+
+-- 32 Three shapes cutting across the red horizon.
+disk(16,15,12,"r");disk(16,15,11,"q");disk(16,15,9,"x");b(5,12,22,1,"z")
+for _,v in ipairs({{8,16},{24,15},{16,12}}) do
+ local x,y=v[1],v[2]
+ disk(x,y,4,"d");b(x-2,y+1,5,5,"d");b(x-2,y-4,4,1,"m")
+ b(x-3,y-3,1,4,"s");b(x-2,y,2,1,"z");b(x+1,y,2,1,"x")
+ line(x-5,y+7,x-2,y+5,"s",2);line(x+5,y+7,x+2,y+5,"s",2)
+ b(x-4,y+7,9,21-y,"d");b(x-2,y+5,5,4,"d")
+end
+b(4,26,24,2,"k");b(11,28,10,1,"q")
+finish(32,"wave")
+
+-- 33 Transfer station and pulsing signal.
+disk(15,10,3,"u");disk(15,10,2,"b");p(15,9,"w")
+for _,sign in ipairs({-1,1}) do
+ for r=6,10,4 do
+  for y=-r+3,r-3 do
+   local x=15+sign*math.floor(math.sqrt(r*r-y*y)+.5)
+   p(x,y+10,"b");p(x+sign,y+10,"u")
+  end
+ end
+ line(15+sign,14,15+sign*6,27,"s",3);line(15+sign,14,15+sign*6,27,"i")
+ line(15+sign*3,18,15-sign*4,24,"m")
+end
+plate(5,25,20,4,"m","i","d");plate(18,19,10,9,"o","y","r")
+b(22,20,2,7,"p");b(20,22,6,2,"w")
+finish(33,"station")
+
+-- 34 Work coats, raised collars and a shoulder patch.
+for _,v in ipairs({{22,10,"m","s"},{12,12,"v","u"}}) do
+ local x,y=v[1],v[2]
+ disk(x,y,5,"d");b(x-3,y,7,6,"o");b(x-2,y,6,5,"z");b(x-1,y+1,2,1,"p")
+ b(x-4,y-4,8,4,v[4]);b(x-3,y-5,6,2,v[3])
+ b(x-5,y-1,11,2,"d");b(x-3,y-1,9,1,"l")
+ b(x-5,y+6,11,8,v[4]);b(x-7,y+8,15,7,v[4])
+ b(x-6,y+7,13,2,v[3]);b(x-2,y+6,6,3,"s")
+ line(x-3,y+5,x+1,y+10,"i");line(x+4,y+5,x+1,y+10,"l")
+ b(x+1,y+10,1,5,"d");b(x-6,y+11,3,2,"y")
+end
+finish(34,"resident")
+
+-- 35 Crooked roof, split facade and fallen bricks.
+plate(6,12,19,14,"m","i","d");b(8,15,5,5,"d");b(9,16,3,3,"o")
+b(18,16,5,10,"s");b(19,17,3,9,"d")
+plate(20,5,4,9,"s","m","d")
+line(4,13,14,5,"r",4);line(14,5,26,14,"r",4)
+line(4,12,14,4,"x",2);line(14,4,26,13,"x",2)
+line(18,6,13,13,"k",3);line(13,13,17,15,"k",3);line(17,15,12,23,"k",3)
+line(17,7,12,13,"i");line(16,15,11,23,"l")
+for i=0,3 do plate(3+i*6,24+i%2*2,6,3,"s","l","d") end
+finish(35,"damage")
+
+-- 36 Recorder cassette with a recessed steel shutter.
+plate(5,4,22,24,"u","b","d");plate(8,4,15,9,"l","w","s")
+b(18,5,3,6,"d");b(19,5,1,6,"m")
+plate(8,15,16,13,"i","w","m");b(9,17,13,2,"o")
+b(10,21,10,1,"m");b(10,23,7,1,"m")
+bolt(6,25);bolt(24,25);disk(24,22,6,"d");disk(24,22,5,"v");disk(24,22,4,"t")
+line(24,19,24,22,"w");line(24,22,27,23,"w")
+finish(36,"latest")
+
+-- 37 Alarm clock, amber hands, return to daybreak.
+for _,x in ipairs({9,23}) do
+ disk(x,9,5,"o");disk(x,8,4,"y");b(x-2,5,4,1,"w")
+ line(x,24,x-1,28,"m",3)
+end
+disk(16,17,11,"s");disk(16,16,10,"i");disk(16,16,9,"u");disk(16,16,8,"d")
+for i=0,11 do
+ local a=i*math.pi/6
+ p(math.floor(16.5+math.cos(a)*7),math.floor(16.5+math.sin(a)*7),i%3==0 and "w" or "m")
+end
+line(16,16,16,11,"y",2);line(16,16,21,18,"w");disk(16,16,1,"a")
+b(14,3,5,2,"m");b(15,3,3,1,"w")
+finish(37,"morning")
+
+-- 38 A shoot breaking through the old foundation.
+disk(17,13,10,"o");disk(17,13,9,"a");disk(17,13,7,"y");disk(17,13,5,"p")
+b(4,15,24,2,"s");b(7,17,19,4,"m");b(12,16,11,1,"y")
+for i=0,3 do plate(3+i*6,22+i%2,7,5,"s","l","d") end
+line(15,24,17,13,"g",3);line(16,23,17,14,"j")
+for i=0,7 do
+ local w=math.min(i+1,9-i)
+ b(17+i,13-i//2-w,w+1,w+2,"g");b(18+i,13-i//2-w,w,w,"h")
+ b(14-i,18-i//2-w,w,w+1,"g");b(14-i,17-i//2-w,w,w,"h")
+end
+line(17,14,25,8,"j");line(16,18,8,13,"j")
+finish(38,"new")
+
+-- 39 A packed bag with an extra transfer seal.
+plate(10,4,10,6,"m","i","d");b(12,6,6,3,"k")
+plate(4,13,23,14,"o","a","r");plate(6,8,18,20,"g","h","d")
+plate(6,8,18,9,"h","j","g");plate(8,17,14,9,"u","b","t")
+for _,x in ipairs({9,18}) do
+ b(x,9,3,12,"d");b(x,9,1,9,"m");plate(x-1,14,5,4,"o","p","r")
+end
+disk(23,22,7,"k");disk(23,22,6,"v");disk(23,22,5,"t")
+b(22,18,3,9,"b");b(19,21,9,3,"b");b(22,18,1,8,"w");b(19,21,8,1,"f")
+finish(39,"plus")
 
 sheet:deleteLayer(sheet.layers[1])
 local src=app.fs.joinPath(base,"assets/source/relay/works.aseprite")

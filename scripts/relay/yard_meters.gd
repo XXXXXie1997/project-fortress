@@ -19,7 +19,9 @@ var regular:Font
 var strong:Font
 var tasks:=[]
 var last_tasks:=[]
-var defense:=""
+const Dusk=preload("res://scripts/relay/dusk.gd")
+const Works=preload("res://scripts/relay/works.gd")
+var defense:={}
 var assessment_left:=0.
 const Quests=preload("res://scripts/ui/progression/quest_presentation.gd")
 
@@ -97,13 +99,11 @@ func _process(_delta):
 	refresh_tasks()
 	assessment_left-=_delta
 	if arena.state.phase!="dusk":
-		defense=""
+		defense.clear()
 		assessment_left=0.
 	elif assessment_left<=0.:
 		var cycle=arena.session_context.coordinator.services.cycle
-		var snapshot:Dictionary=cycle.defense.capture(arena.state,cycle.threat.strength(arena.state),"preview")
-		var score:Dictionary=cycle.defense.evaluate(snapshot)
-		defense="防守 %.1f    /    怪潮 %.1f"%[score.power,snapshot.enemy_power]
+		defense=Dusk.assess(arena.state,cycle)
 		assessment_left=.5
 	queue_redraw()
 
@@ -151,11 +151,25 @@ func vitals():
 		caption(Vector2(148,179),str(ceili(armor.durability)),Red if armor.durability<=0 else Paper,16,true,118.,HORIZONTAL_ALIGNMENT_RIGHT)
 	if not arena.player.heals.is_empty():notes.append("正在治疗")
 	if arena.state.player.combat.exhausted:notes.append("力竭    等待体力恢复")
-	if not defense.is_empty():notes.append(defense)
 	if not notes.is_empty():
 		plate(24,207,258,13+28*notes.size())
 		for i in notes.size():
 			caption(Vector2(39,235+i*28),notes[i],Gold,16,true)
+
+	if not defense.is_empty():
+		var y:=207+(21+notes.size()*28 if not notes.is_empty() else 0)
+		var signs:=Dusk.signs(defense).split("    /    ",false)
+		var tint:=Dusk.tone(defense)
+		plate(24,y,258,108+27*signs.size())
+		draw_texture(Works.icon("manual"),Vector2(35,y+5))
+		caption(Vector2(74,y+28),"自动防守",Paper,17,true)
+		caption(Vector2(185,y+28),defense.label,tint,19,true,81,HORIZONTAL_ALIGNMENT_RIGHT)
+		draw_rect(Rect2(40,y+40,226,1),Border)
+		caption(Vector2(40,y+65),"战力 "+Dusk.number(defense.power),Paper,16,true)
+		caption(Vector2(150,y+65),"怪潮 "+Dusk.number(defense.enemy),Gold,16,true,116,HORIZONTAL_ALIGNMENT_RIGHT)
+		caption(Vector2(40,y+92),defense.reason,tint,16)
+		for i in signs.size():
+			caption(Vector2(40,y+119+27*i),signs[i],Gold)
 
 func equipment():
 	var gear: Dictionary=arena.player.item()
@@ -237,7 +251,7 @@ func minimap():
 		if Rect2(1036,30,214,120).has_point(where):draw_circle(where,3.,Red)
 	draw_rect(Rect2(1045,151,196,1),Border)
 	caption(Vector2(1049,176),"幸存者基地",Paper,16,true)
-	caption(Vector2(1183,176),"07",Gold,16,true,55.,HORIZONTAL_ALIGNMENT_RIGHT)
+	caption(Vector2(1150,176),"第%d天"%arena.state.day,Gold,16,true,88.,HORIZONTAL_ALIGNMENT_RIGHT)
 
 func _draw():
 	if not is_instance_valid(arena) or arena.session_context.shell.interface_open():return
