@@ -16,6 +16,10 @@ var showing_contact := false
 const BaseArena = preload("res://scripts/base/actors/base_arena.gd")
 const Score = preload("res://scripts/relay/score.gd")
 
+# The first title refresh already reads all three slots, including fallback copies.
+func _create_coordinator() -> Coordinator:
+	return Coordinator.new("user://relay/saves")
+
 func _ready() -> void:
 	set_meta("inventory_view",preload("res://scripts/relay/pack.gd"))
 	add_child(preload("res://scripts/ui/pixel_layout.gd").new())

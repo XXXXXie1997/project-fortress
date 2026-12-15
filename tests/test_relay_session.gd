@@ -7,8 +7,14 @@ func _initialize() -> void:
 	call_deferred("run")
 
 func run() -> void:
+	var legacy = preload("res://scenes/game/session/session_shell.tscn").instantiate()
+	var legacy_root:String = legacy._create_coordinator().saver.root
+	assert(legacy_root == ProjectSettings.globalize_path("user://saves"))
+	legacy.free()
 	var shell = Session.instantiate()
 	root.add_child(shell)
+	assert(shell.coordinator.saver.root == ProjectSettings.globalize_path("user://relay/saves"))
+	assert(shell.coordinator.saver.root != legacy_root)
 	shell.tutorial_enabled = false
 	var store := SaveService.new("user://relay-test-%d" % Time.get_ticks_usec())
 	shell.coordinator.saver = store

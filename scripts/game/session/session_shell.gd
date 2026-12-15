@@ -28,10 +28,13 @@ var tutorial_page := 0
 var tutorial_return := "game"
 var exiting := false
 
+func _create_coordinator() -> Coordinator:
+	return Coordinator.new()
+
 func _ready() -> void:
 	process_mode = Node.PROCESS_MODE_ALWAYS
 	InputBindings.install()
-	coordinator = Coordinator.new()
+	coordinator = _create_coordinator()
 	audio_manager = preload("res://scripts/game/session/session_audio.gd").new()
 	add_child(audio_manager)
 	preferences.load("user://session-settings.cfg")
