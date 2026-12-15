@@ -150,9 +150,12 @@ func blood_layer():
 func show_blood(hp_loss:float,point:Vector2,direction:Vector2=Vector2.ZERO):
  if hp_loss>0:blood_layer().show_hit(hp_loss,point,direction)
 func restore_blood_corpse(definition:Dictionary):
- var p:Array=definition.get('ai',{}).get('position',definition.position)
+ # Field kills already record the final position for loot. The last AI
+ # tick can be older. Base defense instead keeps the position in its AI record.
+ var p:Array=definition.position if definition.get('dead',false) else definition.get('ai',{}).get('position',definition.position)
  blood_layer().restore_dead(str(definition.id),Vector2(p[0],p[1]),definition.type)
 func clear_map_effects():
+ if is_instance_valid(player) and player.handling!=null:player.handling.impacts.clear()
  if is_instance_valid(blood_visual):blood_visual.clear_effects()
  # Projectiles from either team have map-local lifetimes, not exploration data.
  for effect in get_tree().get_nodes_in_group('combat_map_transients'):
@@ -166,6 +169,7 @@ func hit(target:Node2D,damage:float,attack:Dictionary={},direction:Vector2=Vecto
  var packet:Dictionary=attack.duplicate();packet.damage=damage
  var result:Dictionary=DamageRules.hit(record.vitals,record.action,record.armor,packet,config,'enemy')
  if result.hp_loss>0 or result.armor_loss>0:emit_sfx('melee_hit' if packet.get('sfx_melee',false) else 'hit_enemy',target.position,true,target.enemy_id)
+ if player.handling!=null:player.handling.impacts.hit(target,result)
  show_blood(result.hp_loss,target.position,direction)
  var source:Array=packet.get('source_position',[player.position.x,player.position.y])
  target.struck(Vector2(source[0],source[1]));target.push+=direction.normalized()*result.knockback

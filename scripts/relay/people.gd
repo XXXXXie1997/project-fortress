@@ -8,6 +8,7 @@ const Builds={"basic":Vector3(.87,.91,.89),"fast":Vector3(.71,.85,.8),"armored":
 	"ranged":Vector3(.94,.9,.93),"boss":Vector3(1.47,1.26,1.37)}
 const Gear={"rifle_basic":0,"rifle_advanced":0,"scatter_basic":1,"scatter_advanced":1,"sniper_basic":2,
 	"sniper_advanced":2,"knife_basic":3,"knife_advanced":3,"energy_blade":4,"energy_blade_advanced":4,"trade_blade":5}
+var traces=preload("res://scripts/relay/traces.gd").new()
 var views:={}
 var visitors:=[]
 var carried:MeshInstance3D
@@ -364,6 +365,7 @@ func sync(dt:float):
 		for actor in stage.arena.residents:sync_actor(actor,false,dt,alive)
 	for actor in stage.arena.targets:sync_actor(actor,true,dt,alive)
 	sync_fallen(alive)
+	traces.sync(stage)
 	for key in views.keys():
 		if not alive.has(key):
 			views[key].fig.queue_free()

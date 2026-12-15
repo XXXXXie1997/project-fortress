@@ -83,7 +83,7 @@ func polygon(center:Vector2,radius:float)->PackedVector2Array:
   points.append(to_local(result.position if not result.is_empty() else end))
  return points
 func _draw():
- if actor==null:return
+ if actor==null or actor.handling!=null:return
  if actor.arena.has_method('combat_map_ready') and not actor.arena.combat_map_ready():return
  if enabled and not battery().is_empty():
   var start:=to_local(actor.global_position)

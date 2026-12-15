@@ -289,11 +289,19 @@ func update_field(dt:float):
 	beam.visible=is_instance_valid(player.tactical) and player.tactical.light.enabled
 	if beam.visible:
 		var aim:Vector2=pos.direction_to(player.get_global_mouse_position())
-		var reach:=flat(pos+aim*280.)-flat(pos)
+		# The roof cutaway can hide an opaque wall mesh. Use the same
+		# obstruction as the floor light, even while that wall is invisible.
+		var end:=pos+aim*280.
+		var query:=PhysicsRayQueryParameters2D.create(pos,end,1)
+		var hit:Dictionary=player.get_world_2d().direct_space_state.intersect_ray(query)
+		if not hit.is_empty():end=hit.position
+		var reach:=flat(end)-flat(pos)
+		if reach.length_squared()<.04:
+			beam.hide()
+			return
 		var dir:=reach.normalized()
-		var gap:=.6
-		if not arena.clear_line(pos,pos+aim*48.,1):gap=0.
+		var gap:=minf(.6,reach.length()*.32)
 		beam.position=hero.position+Vector3.UP*1.26+dir*gap
-		beam.spot_range=maxf(1.,reach.length()-.38)
+		beam.spot_range=maxf(.2,reach.length()-gap+.17)
 		beam.spot_angle=clampf(115./beam.spot_range,15.,32.)
 		beam.look_at(beam.position+dir-Vector3.UP*.32)

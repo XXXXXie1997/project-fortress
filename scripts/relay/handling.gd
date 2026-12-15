@@ -25,6 +25,8 @@ var notice_left := 0.0
 var warning := false
 var recoil := 0.0
 var damage_flash := 0.0
+var damage_color := ALERT
+var impacts=preload("res://scripts/relay/impacts.gd").new()
 var last_charge := false
 var last_cooldown := 0.0
 var was_down := false
@@ -160,11 +162,13 @@ func command(event: InputEvent) -> void:
 	elif event.is_action_pressed("sprint") and state.exhausted:
 		hint("力竭，等待体力恢复",true)
 
-func struck(interrupted: bool) -> void:
+func struck(interrupted:bool, hp_lost:bool) -> void:
+	damage_color = ALERT if hp_lost else Screen.ICE
 	damage_flash = .2
 	if interrupted: hint("治疗中断",true)
 
 func _physics_process(dt: float) -> void:
+	if not impacts.events.is_empty():impacts.tick(dt)
 	sync_actions(dt,held or focus_lost or session.interface_open())
 
 func sync_actions(dt: float, blocked: bool) -> void:
@@ -241,7 +245,7 @@ func _draw() -> void:
 		draw_line(arc_pos+Vector2(-7,5),arc_pos+Vector2(7,5),INK,6.)
 		draw_line(arc_pos+Vector2(-7,5),arc_pos+Vector2(7,5),ALERT,3.)
 	if damage_flash > 0:
-		draw_arc(foot+Vector2.UP*27,34,0.,TAU,32,Color(ALERT,damage_flash*3.),2.)
+		draw_arc(foot+Vector2.UP*27,34,0.,TAU,32,Color(damage_color,damage_flash*3.),2.)
 	if notice_left <= 0: return
 	var font := Screen.headline()
 	var text_size := maxi(17,ceili(10./factor))

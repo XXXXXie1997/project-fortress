@@ -55,6 +55,11 @@ func run():
  a._physics_process(0.0)
  assert(not a.running and a.blood_visual.stains.is_empty() and a.blood_visual.corpses.is_empty())
  audio_player.shutdown_audio();audio_player.queue_free();a.queue_free();await process_frame;await process_frame
+ # Audio is mixed on real time, even under accelerated physics.
+ var until:=Time.get_ticks_msec()+170
+ while Time.get_ticks_msec()<until:
+  OS.delay_msec(3)
+  await process_frame
  print('PASS base damage / single sound / armor-only / blocked / repeat death / resident / player / 100 bound / state equality / wave cleanup; audio backend accepted=',audio_ok)
  quit()
 

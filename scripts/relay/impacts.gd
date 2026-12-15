@@ -1,0 +1,127 @@
+extends RefCounted
+## Short-lived, world-anchored results. Never read a target's new position after the hit.
+const Gear=preload("res://scripts/relay/supplies.gd")
+const Icons=preload("res://scripts/relay/signals.gd")
+const Ink=Color("0a1017")
+const Life=Color("ff9076")
+const Armor=Color("92dcff")
+const Heal=Color("94ebb2")
+const LIFETIME=.72
+const LIMIT=128
+var events:Array[Dictionary]=[]
+var bounds:Array[Rect2]=[]
+
+func clear():
+	events.clear()
+	bounds.clear()
+
+func tick(dt:float):
+	for i in range(events.size()-1,-1,-1):
+		events[i].age+=dt
+		if events[i].age>=LIFETIME:events.remove_at(i)
+	if events.is_empty():bounds.clear()
+
+static func number(value:float)->String:
+	if value>0. and value<.1:return "<0.1"
+	return String.num(value,1).trim_suffix(".0")
+
+func add(point:Vector2,kind:String,amount:float,own:bool):
+	if events.size()>=LIMIT:events.pop_front()
+	events.append({"point":point,"age":0.,"kind":kind,"amount":amount,"own":own,"lane":-1})
+
+func hit(target,result:Dictionary,own:=false):
+	if not own and (not target.is_visible_in_tree() or not is_instance_valid(target.art_visual) or not target.art_visual.visible):return
+	var point:Vector2=target.global_position
+	if result.hp_loss>0.:add(point,"hp",result.hp_loss,own)
+	if result.armor_loss>0.:add(point,"armor",result.armor_loss,own)
+	if result.hp_loss==0. and result.armor_loss==0.:
+		add(point,"blocked" if result.blocked else "zero",0.,own)
+
+func restored(point:Vector2,amount:float):
+	if amount<=0.:return
+	# Continuous regeneration: keep one live total rather than one label per tick.
+	for e in events:
+		if e.kind=="heal" and e.age<.1:
+			e.amount+=amount
+			e.point=point
+			e.age=0.
+			return
+	add(point,"heal",amount,true)
+
+func slot(event:Dictionary,center:Vector2,extent:Vector2,reserved:Array[Rect2])->Rect2:
+	# Prefer the original lane while moving. Try either shoulder, then above the bar.
+	var right:=1. if center.x>=640. else -1.
+	var x:float=(extent.x*.5+32.)*right
+	var y:=extent.y+3.
+	var candidates:=[Vector2(x,0),Vector2(-x,0),Vector2(x,-y),Vector2(-x,-y),
+		Vector2(0,-3*y),Vector2(0,-4*y),Vector2(x,y),Vector2(-x,y),Vector2(x,-2*y),
+		Vector2(-x,-2*y),Vector2(x,-3*y),Vector2(-x,-3*y),Vector2(0,3*y),
+		Vector2(0,2*y),Vector2(x,2*y),Vector2(-x,2*y),Vector2(0,-5*y),Vector2(0,4*y)]
+	for i in range(-1,candidates.size()):
+		var lane:int=event.lane if i==-1 else i
+		if lane<0 or (i>=0 and lane==event.lane):continue
+		var origin:Vector2=(center+candidates[lane]-extent*.5).round()
+		var box:=Rect2(origin,extent)
+		if not Rect2(8,10,1264,698).encloses(box):continue
+		var free:=true
+		for other in reserved:
+			if box.intersects(other):
+				free=false
+				break
+		if free:
+			event.lane=lane
+			return box
+	return Rect2()
+
+func draw(canvas,zoom:float,bodies:Array[Rect2]):
+	bounds.clear()
+	if events.is_empty():return
+	var arena=canvas.arena
+	var reserved:Array[Rect2]=canvas.obstacles.duplicate()
+	reserved.append_array(bodies)
+	var view:Transform2D=arena.get_canvas_transform()
+	var font:Font=canvas.face
+	var px:=maxi(19,canvas.text_size)
+	for event in events:
+		var foot:Vector2=view*event.point/canvas.factor
+		if not Rect2(0,0,1280,720).has_point(foot):continue
+		if not event.own:
+			if not arena.clear_line(arena.player.global_position,event.point,1) or arena.perceived_brightness(event.point)<=.12:continue
+			if "geometry" in canvas.stage and not canvas.stage.geometry.scenery.visible_at(event.point):continue
+		var text:=number(event.amount)
+		var icon:Texture2D
+		var tint:=Life
+		match event.kind:
+			"hp":
+				icon=Gear.icon("hud_heart")
+				if event.own:text="-"+text
+			"armor":
+				icon=Icons.icon("armor")
+				tint=Armor
+				if event.own:text="-"+text
+			"heal":
+				icon=Icons.icon("heal")
+				text="+"+text
+				tint=Heal
+			"blocked":
+				icon=Icons.icon("shield")
+				tint=Armor
+			"zero":
+				text="×"
+				tint=Color("c8ced3")
+		var leading:=25. if icon else 0.
+		var extent:=Vector2(leading+6.+ceilf(font.get_string_size(text,HORIZONTAL_ALIGNMENT_LEFT,-1,px).x),26.)
+		var origin:=foot-Vector2(0.,56.*zoom+23.*ease(event.age/LIFETIME,.48))
+		var box:=slot(event,origin,extent,reserved)
+		if not box.has_area():continue
+		bounds.append(box)
+		reserved.append(box.grow(1.))
+		canvas.obstacles.append(box)
+		var alpha:=clampf((LIFETIME-event.age)*6.,0.,1.)
+		if icon:
+			var pos:=box.position+Vector2(1,1)
+			canvas.draw_texture(icon,pos+Vector2(0,2),Color(Ink,alpha))
+			canvas.draw_texture(icon,pos,Color(Color.WHITE,alpha))
+		var at:=box.position+Vector2(leading+2,20)
+		canvas.draw_string_outline(font,at,text,HORIZONTAL_ALIGNMENT_LEFT,-1,px,5,Color(Ink,alpha))
+		canvas.draw_string(font,at,text,HORIZONTAL_ALIGNMENT_LEFT,-1,px,Color(tint,alpha))

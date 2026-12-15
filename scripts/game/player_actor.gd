@@ -113,7 +113,10 @@ func _physics_process(dt):
    s.charging=false;clear_charge_selection()
  ChargingService.wireless(arena.state,dt,15,global_position.distance_to(arena.station)<80,wireless_station_active(),false)
  ChargingService.drain_passives(arena.state,dt,effective_config().extra_drain,false)
- DamageRules.tick_heals(arena.state.player.vitals,heals,dt)
+ if not heals.is_empty():
+  var before_heal:float=arena.state.player.vitals.hp
+  DamageRules.tick_heals(arena.state.player.vitals,heals,dt)
+  if handling!=null:handling.impacts.restored(global_position,arena.state.player.vitals.hp-before_heal)
  cooldown=maxf(0,cooldown-dt)
  bloom=WeaponRules.recover_bloom(bloom,effective_config().weapons.rifle,dt)
  if Input.is_action_pressed('fire') and not ui_open and cooldown<=0 and ActionRules.can_attack(s) and not weapon.is_empty():
@@ -203,13 +206,14 @@ func receive_attack(attack:Dictionary,direction:Vector2=Vector2.ZERO,self_hit:bo
  var state:Dictionary=arena.state
  var armor:Dictionary=state.items.get(state.player.equipment.armor,{})
  var result:Dictionary=DamageRules.hit(state.player.vitals,state.player.combat,armor,attack,effective_config(),'player',self_hit)
+ if handling!=null:handling.impacts.hit(self,result,true)
  if arena.has_method('show_blood'):arena.show_blood(result.hp_loss,global_position,direction)
  if result.hp_loss>0:arena.emit_sfx('hit_health',global_position)
  elif result.armor_loss>0:arena.emit_sfx('hit_armor',global_position)
  if result.hp_loss>0 or result.armor_loss>0:
   var prior:=heals.size()
   DamageRules.interrupt_heals(heals)
-  if handling!=null:handling.struck(heals.size()<prior)
+  if handling!=null:handling.struck(heals.size()<prior,result.hp_loss>0.)
  if result.knockback>0:velocity+=direction*result.knockback;move_and_slide()
  return result
 

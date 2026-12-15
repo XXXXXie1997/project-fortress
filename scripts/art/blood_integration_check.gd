@@ -50,7 +50,14 @@ func run():
   if destination=='suburbs':
    var before:String=WorldState.encode(a.state)
    a.spawn_enemy(a.state.expedition.maps.suburbs.enemies[id]);assert(WorldState.encode(a.state)==before)
- assert(a.blood_visual.corpses.size()==1 and a.targets.is_empty())
+ # Rebuild now restores every other live inhabitant along with the dead ID.
+ var pending:Dictionary=a.state.expedition.maps.suburbs.enemies.duplicate()
+ assert(a.blood_visual.corpses.keys()==[id] and pending[id].dead)
+ pending.erase(id)
+ for actor in a.targets:
+  assert(pending.has(actor.enemy_id) and not pending[actor.enemy_id].get('dead',false))
+  pending.erase(actor.enemy_id)
+ assert(pending.is_empty())
  a.player.position=p+Vector2(60,80);await capture('roundtrip')
  # Passive blood underneath existing roof; occluded from outside, visible inside.
  var room:Dictionary=a.logical_catalog.suburbs.rooms[0]

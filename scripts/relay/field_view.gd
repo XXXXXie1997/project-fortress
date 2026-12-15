@@ -3,7 +3,7 @@ extends Node2D
 const Area=preload("res://scripts/relay/field.gd")
 const Anchor=preload("res://scripts/art/hd_rig_actor.gd")
 const Icons={"spawn":"Camp","extraction":"Evac","travel":"Relay","exit":"Sign",
-	"objective":"Record","event":"Distress","cache":"Strongbox","crate":"Salvage","satchel":"Satchel"}
+	"objective":"Record","event":"Distress","cache":"Strongbox","crate":"Salvage","satchel":"Satchel","loot":"Satchel"}
 var geometry
 var arena
 var layer:=CanvasLayer.new()
@@ -74,6 +74,7 @@ func add_prop(id:String,point:Vector2)->Node2D:
 	var pt:=stage.flat(point)
 	var obj:=stage.unique(Icons[id],pt.x,pt.z)
 	obj.position.y=.047
+	if id=="loot":obj.scale=Vector3.ONE*.55
 	if id=="spawn":
 		obj.position-=Vector3(1.39,0,1.39)
 	if id in ["spawn","exit","travel"]:stage.hide_when_near(obj)

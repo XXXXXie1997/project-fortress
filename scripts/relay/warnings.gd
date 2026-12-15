@@ -25,21 +25,42 @@ static func facing(actor,record:Dictionary)->Vector2:
 			if point.size()>=2:return actor.position.direction_to(Vector2(point[0],point[1]))
 	return actor.art_visual.facing
 
+# A few pixels over another label can conceal a timer completely. Exhaust the
+# nearby free positions before allowing any overlap, even around a doorway.
 func place(desired:Vector2,extent:Vector2,bodies:Array[Rect2],taken:Array[Rect2])->Rect2:
 	var best:=Rect2()
 	var low:=INF
 	var step:=extent.y+4.
-	for offset in [Vector2.ZERO,Vector2(0,-step),Vector2(0,-2*step),Vector2(-44,-step),Vector2(44,-step),
-			Vector2(0,-3*step),Vector2(-62,0),Vector2(62,0),Vector2(0,-4*step),Vector2(-64,-3*step),Vector2(64,-3*step)]:
-		var origin:Vector2=(desired+offset).clamp(Screen.position,Screen.end-extent).round()
-		var area:=Rect2(origin,extent)
-		var score:=origin.distance_to(desired)
-		for other in bodies:score+=area.intersection(other).get_area()*10.
-		for other in taken:score+=area.intersection(other).get_area()*30.
-		if score<low:
-			best=area
-			low=score
-		if score==0.:break
+	var side:=extent.x+5.
+	var offsets:=[Vector2.ZERO,Vector2(0,-step),Vector2(0,-2*step),Vector2(-side,0),Vector2(side,0),
+		Vector2(-side,-step),Vector2(side,-step),Vector2(0,-3*step),Vector2(-side,-2*step),
+		Vector2(side,-2*step),Vector2(0,-4*step),Vector2(-side,-3*step),Vector2(side,-3*step)]
+	for tier in 2:
+		if tier==1:
+			if low<10000.:break
+			offsets.clear()
+			for row in range(6):
+				for column in [-2,2,-1,1,0]:
+					offsets.append(Vector2(column*side,-(row+3)*step))
+		for offset in offsets:
+			var origin:Vector2=(desired+offset).clamp(Screen.position,Screen.end-extent).round()
+			var area:=Rect2(origin,extent)
+			var score:=origin.distance_to(desired)
+			if score>=low:continue
+			for other in taken:
+				if area.intersects(other):
+					score+=100000.+area.intersection(other).get_area()
+					if score>=low:break
+			if score>=low:continue
+			if not bodies.is_empty() and area.intersects(bodies[0]):score+=10000.
+			for other in bodies:
+				if area.intersects(other):
+					score+=area.intersection(other).get_area()
+					if score>=low:break
+			if score<low:
+				best=area
+				low=score
+			if score==0.:break
 	taken.append(best.grow(2.))
 	return best
 

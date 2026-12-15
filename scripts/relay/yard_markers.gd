@@ -245,6 +245,11 @@ func combat_marks(protect_bodies:=false,separate_prompt:=false):
 		draw_texture(Works.icon("resident"),box.position+Vector2(3,0))
 		draw_string(face,box.position+Vector2(36,22),caption,HORIZONTAL_ALIGNMENT_CENTER,width-42,text_size,Screen.ICE)
 		obstacles.append(box)
+	var handling=arena.player.handling
+	if handling!=null and not handling.impacts.events.is_empty():
+		if handling.notice_left>0.:
+			obstacles.append(Rect2(handling.notice_position(hero,256.),Vector2(256,36)))
+		handling.impacts.draw(self,zoom,bodies)
 
 func _draw():
 	pins.clear()
@@ -263,8 +268,64 @@ func _draw():
 	if shell.save_notice.visible:obstacles.append(Rect2(372,12,536,54))
 	if shell.phase_note.visible:obstacles.append(Rect2(shell.phase_note.position/factor,Vector2(510,44)))
 	if arena.hud.loss_warning.visible:obstacles.append(Rect2(328,76,624,56))
+	tactical_marks()
 	combat_marks()
 	for first in [true,false]:
 		for unit in arena.fixtures:
 			if not is_instance_valid(unit) or unit.retired:continue
 			if (unit.kind in ["quest","warehouse","shield"])==first:mark(unit)
+
+func tactical_marks():
+	var player=arena.player
+	if not is_instance_valid(player.tactical) or not arena.combat_map_ready():return
+	var tool=player.tactical
+	var canvas:Transform2D=arena.get_canvas_transform()
+	if tool.light.enabled:light_falloff(player,canvas)
+	if tool.enabled and tool.mode==1 and tool.battery().get("energy",0)>0:
+		var start:Vector2=player.visual.muzzle_position(player.visual.aim)
+		var end:Vector2=start+player.visual.aim*600.
+		var hit:=preload("res://scripts/combat/body_geometry.gd").ray(player,start,end,1+8+256)
+		if not hit.is_empty():end=hit.position
+		draw_line(canvas*start/factor,canvas*end/factor,Color("d95448ae"),1.6)
+	if tool.enabled and tool.mode==2 and not tool.battery().is_empty():
+		# Both footprints use the simulation's existing clipped polygon in tool space.
+		footprint(tool,tool.landing,120.,Color("f8b257"),.07)
+		footprint(tool,tool.landing,55.,Color("ed7644"),.14)
+	if tool.flight>0:
+		var t:float=1.-tool.flight/.5
+		var location:Vector2=tool.flight_start.lerp(tool.destination,t)+Vector2.UP*100.*sin(t*PI)
+		var where:Vector2=(canvas*location/factor).round()
+		draw_rect(Rect2(where-Vector2(5,5),Vector2(10,10)),shade)
+		draw_rect(Rect2(where-Vector2(3,3),Vector2(6,6)),Screen.AMBER)
+	if tool.pulse>0:
+		footprint(tool,tool.destination,120.,Color("ff953e"),tool.pulse*.95,tool.pulse*4.)
+
+func footprint(tool,point:Vector2,radius:float,color:Color,fill:float,edge:=.75):
+	var shape:PackedVector2Array=tool.get_global_transform_with_canvas()*tool.polygon(point,radius)
+	var center:Vector2=arena.get_canvas_transform()*point/factor
+	var valid:=false
+	for i in shape.size():
+		shape[i]/=factor
+		if shape[i].distance_squared_to(center)>4.:valid=true
+	if not valid:return
+	draw_colored_polygon(shape,Color(color,fill))
+	shape.append(shape[0])
+	draw_polyline(shape,Color(color,edge),1.7)
+
+func light_falloff(player,canvas:Transform2D):
+	# The floor glow follows the original cone in 2D, including its clipped edges.
+	var pos:Vector2=player.global_position
+	var aim:Vector2=pos.direction_to(player.get_global_mouse_position())
+	var space:=get_world_2d().direct_space_state
+	var bundle:=PackedVector2Array()
+	var start:=canvas*pos/factor
+	for i in range(25):
+		var end:=pos+aim.rotated(-.35+i*.7/24.)*280.
+		var hit:=space.intersect_ray(PhysicsRayQueryParameters2D.create(pos,end,1))
+		if not hit.is_empty():end=hit.position
+		bundle.append(canvas*end/factor)
+	for band in range(4,0,-1):
+		var cone:=PackedVector2Array([start])
+		for p in bundle:cone.append(start.lerp(p,.25*band))
+		if start.distance_squared_to(cone[12])>2.:
+			draw_colored_polygon(cone,Color(1.,.86,.54,.037))
