@@ -10,6 +10,8 @@ const LIFETIME=.72
 const LIMIT=128
 var events:Array[Dictionary]=[]
 var bounds:Array[Rect2]=[]
+var occupied=preload("res://scripts/relay/coverage.gd").new()
+var crowded:=false
 
 func clear():
 	events.clear()
@@ -63,6 +65,11 @@ func slot(event:Dictionary,center:Vector2,extent:Vector2,reserved:Array[Rect2])-
 		var origin:Vector2=(center+candidates[lane]-extent*.5).round()
 		var box:=Rect2(origin,extent)
 		if not Rect2(8,10,1264,698).encloses(box):continue
+		if crowded:
+			if occupied.overlaps(box):continue
+			occupied.reserve(box)
+			event.lane=lane
+			return box
 		var free:=true
 		for other in reserved:
 			if box.intersects(other):
@@ -79,6 +86,10 @@ func draw(canvas,zoom:float,bodies:Array[Rect2]):
 	var arena=canvas.arena
 	var reserved:Array[Rect2]=canvas.obstacles.duplicate()
 	reserved.append_array(bodies)
+	crowded=bodies.size()>24 or events.size()>32
+	if crowded:
+		occupied.clear()
+		for region in reserved:occupied.reserve(region)
 	var view:Transform2D=arena.get_canvas_transform()
 	var font:Font=canvas.face
 	var px:=maxi(19,canvas.text_size)

@@ -4,6 +4,8 @@ var placing_type := ""
 var moving_id := ""
 var layout_signature := ""
 var warehouse_signature := ""
+var warehouse_revision:=0
+var warehouse_snapshot:Array=[]
 func _ready():
 	if not session_context.is_empty():
 		await preload('res://scripts/game/session/world_mount.gd').mount(self,'management')
@@ -67,10 +69,14 @@ func _process(dt):
 	super._process(dt)
 	if management==null:return
 	hud.opened=management.root_panel.visible or management.inventory_panel.visible or not placing_type.is_empty()
-	var stock_signature:=JSON.stringify(inventory.items_in(state,"warehouse"))
-	if stock_signature!=warehouse_signature:
+	# Equal, nested item records need neither a JSON conversion nor a clone.
+	# Keep a deep snapshot only after a change, including any automatic harvest.
+	var stock:=inventory.items_in(state,"warehouse")
+	if warehouse_revision==0 or stock!=warehouse_snapshot:
 		management.services.farming.collect_ready(state)
-		warehouse_signature=JSON.stringify(inventory.items_in(state,"warehouse"))
+		warehouse_snapshot=inventory.items_in(state,"warehouse").duplicate(true)
+		warehouse_revision+=1
+		warehouse_signature=str(warehouse_revision)
 	sync_layout()
 	queue_redraw()
 func sync_layout() -> void:

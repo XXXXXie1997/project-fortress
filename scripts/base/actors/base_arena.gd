@@ -16,7 +16,10 @@ var spawn_timer:=0.0
 var cycle:DayCycle
 var building:BuildingService
 var elapsed:=0.0
-var frame_samples:Array=[]
+var record_timing:bool='--base-stress' in OS.get_cmdline_user_args()
+var navigation_layout:Array=[]
+var routes:Dictionary={}
+var goals:Dictionary={}
 var peak_enemies:=0
 var physics_usec:Array=[]
 var frame_usec:Array=[]
@@ -112,12 +115,14 @@ func _unhandled_input(event):
  if event is InputEventKey and event.pressed and event.keycode==KEY_ENTER:start_wave()
  if event is InputEventKey and event.pressed and event.keycode==KEY_C and not running:EnergyService.transfer(state.base.energy_store,state.base.shield,100)
 func _physics_process(dt):
- var tick_start:=Time.get_ticks_usec()
+ var tick_start:=Time.get_ticks_usec() if record_timing else 0
  if cycle==null:return
  sync_perimeter()
- elapsed+=dt;frame_samples.append(dt)
+ elapsed+=dt
  nav_timer-=dt
- if nav_timer<=0:rebuild_base_navigation();nav_timer=1.0
+ if nav_timer<=0:
+  if navigation_obstacles()!=navigation_layout:rebuild_base_navigation()
+  nav_timer=1.0
  buckets.clear()
  for enemy in targets:
   if enemy.record().vitals.hp<=0:continue
@@ -147,8 +152,8 @@ func _physics_process(dt):
     if state.player.vitals.hp<=0:player.set_physics_process(false)
     status_label.text='守夜结算：'+str(result.held)
     if not session_context.is_empty():session_context.shell.queue_mount()
- physics_usec.append(Time.get_ticks_usec()-tick_start)
- if '--base-stress' in OS.get_cmdline_user_args() and elapsed>15:
+ if record_timing:physics_usec.append(Time.get_ticks_usec()-tick_start)
+ if record_timing and elapsed>15:
   frame_usec.sort();physics_usec.sort();print('BASE_STRESS peak=',peak_enemies,' rendered_fps=',Engine.get_frames_per_second(),' coordinator_p95_us=',physics_usec[int(physics_usec.size()*0.95)],' frame_p95_us=',frame_usec[int(frame_usec.size()*0.95)],' gpu=',RenderingServer.get_video_adapter_name());get_tree().quit()
  if '--base-capture' in OS.get_cmdline_user_args() and elapsed>8:
   set_physics_process(false)
@@ -190,10 +195,11 @@ func hit(target:Node2D,damage:float,attack:Dictionary={},direction:Vector2=Vecto
 func combat_context()->String:return 'base'
 func combat_map_ready()->bool:return true
 func _process(_dt):
- var now:=Time.get_ticks_usec()
- if last_frame_us>0:frame_usec.append(now-last_frame_us)
- last_frame_us=now
- queue_redraw()
+ if record_timing:
+  var now:=Time.get_ticks_usec()
+  if last_frame_us>0:frame_usec.append(now-last_frame_us)
+  last_frame_us=now
+ if draw_environment:queue_redraw()
 
 
 
@@ -248,7 +254,19 @@ func _draw():
  area.size.x+=480
  preload("res://scripts/art/continuous_ground.gd").paint(self,grid,area,"base")
 
+# Only perimeter walls and solid building footprints participate in mask 33.
+# Keep the existing one-second sampling cadence for changes in durability.
+func navigation_obstacles()->Array:
+ var obstacles:=[perimeter_signature]
+ for fixture in fixtures:
+  if is_instance_valid(fixture) and fixture.collision_layer & 32:
+   obstacles.append(fixture.logical_rect)
+ return obstacles
+
 func rebuild_base_navigation():
+ navigation_layout=navigation_obstacles()
+ routes.clear()
+ goals.clear()
  base_navigation.clear()
  var shape:=CircleShape2D.new();shape.radius=13
  var query:=PhysicsShapeQueryParameters2D.new();query.shape=shape;query.collision_mask=1+32
@@ -270,7 +288,16 @@ func rebuild_base_navigation():
 func walk_direction(point:Vector2,goal:Vector2)->Vector2:
  if clear_line(point,goal,33):return point.direction_to(goal)
  if base_navigation.get_point_count()==0:return Vector2.ZERO
- var path:=base_navigation.get_point_path(base_navigation.get_closest_point(point),base_navigation.get_closest_point(goal))
+ # Keep AStar's exact nearest-point and tie-breaking behaviour. Units chasing
+ # the same location can share the immutable path until the graph changes.
+ if not goals.has(goal):
+  if goals.size()>=256:goals.clear()
+  goals[goal]=base_navigation.get_closest_point(goal)
+ var pair:=Vector2i(base_navigation.get_closest_point(point),goals[goal])
+ if not routes.has(pair):
+  if routes.size()>=1024:routes.clear()
+  routes[pair]=base_navigation.get_point_path(pair.x,pair.y)
+ var path:PackedVector2Array=routes[pair]
  for next in path:
   if point.distance_to(next)>10:return point.direction_to(next)
  return Vector2.ZERO

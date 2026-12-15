@@ -8,6 +8,56 @@ const Coral=Color("ff7053")
 enum Cue {NONE=-1, RAKE, SPORE, CALL, IMPACT}
 const Screen=Rect2(6,8,1268,704)
 var panels:Dictionary={}
+var occupied=preload("res://scripts/relay/coverage.gd").new()
+var crowded:=false
+var player:Rect2
+
+func begin_frame(bodies:Array[Rect2]):
+	crowded=bodies.size()>24
+	panels.clear()
+	if crowded:
+		occupied.clear()
+		player=bodies[0].grow(4.)
+		occupied.reserve(player)
+
+func compact(desired:Vector2,extent:Vector2,taken:Array[Rect2])->Rect2:
+	var base:Vector2=(desired.clamp(Vector2(8,12),Screen.end-extent)/Vector2(8,12)).round()*Vector2(8,12)
+	var stride:=ceilf(extent.x/8.)*8.
+	var row:=ceilf(extent.y/12.)*12.
+	var box:=Rect2(base,extent)
+	# Reserve narrow strips immediately above the corresponding head first.
+	for k in 9:
+		for col in [0,-1,1]:
+			box.position=base+Vector2(stride*col,-k*row)
+			if Screen.encloses(box) and not occupied.overlaps(box):
+				occupied.reserve(box)
+				taken.append(box)
+				return box
+	# At a screen edge, make room on the inside of the group.
+	for k in range(2,10):
+		for sign_x in [-1,1]:
+			for j in [0,-1,1]:
+				box.position=base+Vector2(stride*k*sign_x,j*row)
+				if Screen.encloses(box) and not occupied.overlaps(box):
+					occupied.reserve(box)
+					taken.append(box)
+					return box
+	# Extremely dense formations can fill all nearby lanes. Find a free
+	# row inward before falling back to the nearest unprotected label.
+	for k in range(1,60):
+		var y:=base.y+k*row if base.y<360. else base.y-k*row
+		if y<Screen.position.y or y+extent.y>Screen.end.y:break
+		for col in [0,-1,1,-2,2]:
+			box.position=Vector2(base.x+stride*col,y)
+			if Screen.encloses(box) and not occupied.overlaps(box):
+				occupied.reserve(box)
+				taken.append(box)
+				return box
+	box.position=base.clamp(Screen.position,Screen.end-extent)
+	if box.intersects(player):box.position.y=player.position.y-extent.y-2.
+	occupied.reserve(box)
+	taken.append(box)
+	return box
 
 static func cue(actor,record:Dictionary)->int:
 	if record.call_left>0.:return Cue.CALL
@@ -28,6 +78,7 @@ static func facing(actor,record:Dictionary)->Vector2:
 # A few pixels over another label can conceal a timer completely. Exhaust the
 # nearby free positions before allowing any overlap, even around a doorway.
 func place(desired:Vector2,extent:Vector2,bodies:Array[Rect2],taken:Array[Rect2])->Rect2:
+	if crowded:return compact(desired,extent,taken)
 	var best:=Rect2()
 	var low:=INF
 	var step:=extent.y+4.
@@ -69,14 +120,14 @@ func draw(canvas:Control,actor,record:Dictionary,at:Vector2,zoom:float,bodies:Ar
 	var winding:=kind!=Cue.NONE
 	var tone:=Ice if kind==Cue.CALL else (Coral if kind==Cue.SPORE else Gold)
 	var boss:bool=actor.kind=="boss"
-	var width:=66. if boss else 44.
-	var extent:=Vector2(width+29,24.) if winding else Vector2(width+4.,13. if actor.spec.armor>0. else 8.)
+	var width:=66. if boss else (28. if crowded else 44.)
+	var extent:=Vector2(width+29,24.) if winding else Vector2(width+4.,(12. if crowded else 13.) if actor.spec.armor>0. else 8.)
 	var head:=at-Vector2(0.,(116. if boss else (94. if actor.kind=="armored" else 84.))*zoom)
 	var desired:=head-Vector2(extent.x*.5,extent.y+3.)
 	var area:=place(desired,extent,bodies,taken)
 	var origin:=area.position+Vector2(25. if winding else 2.,area.size.y-6.)
 	var start:=area.get_center()+Vector2(0,extent.y*.5)
-	if area.position.distance_squared_to(desired)>64.:
+	if (not crowded or winding) and area.position.distance_squared_to(desired)>64.:
 		var end:=start.lerp(head,minf(1.,14./maxf(1.,start.distance_to(head))))
 		canvas.draw_line(start,end,Ink,3.)
 		canvas.draw_line(start,end,tone if winding else Color("a9a292a8"),1.5)

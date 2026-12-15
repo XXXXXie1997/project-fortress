@@ -46,25 +46,31 @@ static func read(arena) -> Dictionary:
 		"broken":start.shield.energy>0 and base.shield.energy<=0}
 
 static func squad(hud,y:int,data:Dictionary):
-	var rows:=[]
-	if data.hurt or data.dead:rows.append(["heal","受伤 %d    阵亡 %d"%[data.hurt,data.dead],Alert])
-	if data.returning or data.charging:
-		rows.append(["wireless","回站 %d    %s %d"%[data.returning,"补能" if data.power else "待电",data.charging],hud.Ice if data.power else hud.Gold])
-	if data.damaged:rows.append(["condition",data.worst+"  %d%%"%data.percent,hud.Gold])
-	if data.refill:rows.append(["charge","炮塔%s  %d"%["补能" if data.power else "待电",data.refill],hud.Ice if data.power else hud.Gold])
-	hud.plate(24,y,222,52+30*rows.size())
+	var cells:=[]
+	var supply:Color=hud.Ice if data.power else hud.Gold
+	if data.hurt:cells.append(["heal",str(data.hurt),"受伤居民",Alert])
+	if data.dead:cells.append(["fallen",str(data.dead),"阵亡居民",Alert])
+	if data.returning:cells.append(["return",str(data.returning),"正在回站的居民",hud.Paper])
+	if data.charging:cells.append(["wireless",str(data.charging),"居民补能中" if data.power else "居民等待供电",supply])
+	if data.refill:cells.append(["emplacement",str(data.refill),"炮塔补能中" if data.power else "炮塔等待供电",supply])
+	if data.damaged:cells.append(["condition","%d%%"%data.percent,data.worst+"剩余耐久",hud.Gold])
+	hud.plate(24,y,222,52+32*((cells.size()+1)/2))
 	for n in 3:
 		var x:=30+71*n
 		hud.draw_texture(Works.icon(["resident","repair","damage"][n]),Vector2(x,y+7))
 		hud.caption(Vector2(x+38,y+30),str([data.living,data.damaged,data.ruins][n]),Alert if n==2 and data.ruins else hud.Paper,17,true)
 		hud.hover(Rect2(x,y,70,45),["存活居民","受损设施","停用设施"][n])
-	if rows.is_empty():return
+	if cells.is_empty():return
 	y+=46
 	hud.draw_rect(Rect2(36,y-2,198,1),hud.Border)
-	for row in rows:
-		hud.glyph(row[0],Vector2(36,y+4))
-		hud.caption(Vector2(68,y+24),row[1],row[2],16)
-		y+=30
+	for i in cells.size():
+		var cell:Array=cells[i]
+		var x:=36+103*(i%2)
+		var top:=y+32*(i/2)
+		if cell[0]=="return":hud.draw_texture(Works.icon("return"),Vector2(x-4,top))
+		else:hud.glyph(cell[0],Vector2(x,top+4))
+		hud.caption(Vector2(x+34,top+23),cell[1],cell[3],17,true)
+		hud.hover(Rect2(x-4,top,98,32),cell[2])
 
 static func style_warning(label:Label):
 	var theme=preload("res://scripts/relay/screen.gd")

@@ -10,7 +10,9 @@ const Works=preload("res://scripts/relay/works.gd")
 const Gate=preload("res://scripts/base/base_geometry.gd")
 var talk_boxes:Dictionary={}
 var pins:Dictionary={}
+const Pressure=Rect2(496,22,288,44)
 var near_gate:=0
+var alive:=0
 var breached:=0
 const Art=preload("res://scripts/relay/supplies.gd")
 var order_signature:=[]
@@ -87,7 +89,11 @@ func mark(unit):
 			caption+="  ·  补能" if stage.power_level>0 else "  ·  待电"
 			hue=Screen.ICE if stage.power_level>0 else Screen.AMBER
 		else:caption+="  ·  守卫"
-		if arena.running:caption+=" %d"%int(cap.get("energy",0))
+		if arena.running:
+			if hovered(unit):caption+=" %d"%int(cap.get("energy",0))
+			else:
+				graphic=preload("res://scripts/relay/signals.gd").icon("emplacement")
+				caption=str(int(cap.get("energy",0)))
 	elif kind=="farm":
 		var plots:Array=d.get("batches",[])
 		var waiting:=0
@@ -143,7 +149,7 @@ func mark(unit):
 			break
 	if not slot.has_area():return
 	obstacles.append(slot)
-	if primary and not nearby:pins[kind]=slot
+	if (primary and not nearby) or (arena.running and kind=="turret"):pins[kind]=slot
 	if not visible_here or indicator.y<25 or absf(slot.position.x-start.x)>8.:
 		var direction:=(pos-slot.get_center()).normalized()
 		var mid:=slot.get_center()
@@ -156,7 +162,8 @@ func mark(unit):
 		draw_line(bottom,bottom+Vector2.DOWN*9,hue,1)
 	draw_rect(slot,shade)
 	draw_rect(Rect2(slot.position,Vector2(3,extent.y)),hue)
-	if graphic!=null:draw_texture_rect(graphic,Rect2(slot.position+Vector2(5 if caption.is_empty() else 8,0),Vector2(32,32)),false)
+	if graphic!=null and graphic.get_width()==24:draw_texture(graphic,slot.position+Vector2(10,4))
+	elif graphic!=null:draw_texture_rect(graphic,Rect2(slot.position+Vector2(5 if caption.is_empty() else 8,0),Vector2(32,32)),false)
 	if not caption.is_empty():draw_string(face,slot.position+Vector2(15+extra,22),caption,HORIZONTAL_ALIGNMENT_LEFT,-1,text_size,hue)
 	if not gate and d.durability>0 and d.durability<d.maximum:
 		draw_rect(Rect2(slot.position+Vector2(0,extent.y),Vector2(extent.x*d.durability/d.maximum,3)),Color("c98750"))
@@ -167,12 +174,11 @@ func hovered(unit) -> bool:
 func combat_marks(protect_bodies:=false,separate_prompt:=false):
 	var zoom:float=arena.player.camera.zoom.x/factor
 	var canvas:Transform2D=arena.get_canvas_transform()
-	var alive:=0
+	alive=0
 	var guarding:bool=arena.get("running")==true
 	near_gate=0
 	breached=0
 	var bodies:Array[Rect2]=[]
-	warnings.panels.clear()
 	var bars:Array[Rect2]=[]
 	var hero:Vector2=canvas*arena.player.global_position/factor
 	bodies.append(Rect2(hero-Vector2(24,92)*zoom,Vector2(48,96)*zoom))
@@ -190,7 +196,14 @@ func combat_marks(protect_bodies:=false,separate_prompt:=false):
 		if not is_instance_valid(actor) or not actor.visible or not actor.art_visual.visible or actor.get_meta("hp",0)<=0:continue
 		var base:Vector2=canvas*actor.global_position/factor
 		var size_px:=Vector2(58,110) if actor.kind=="boss" else (Vector2(52,91) if actor.kind=="armored" else Vector2(38,82))
+		if not Rect2(-64,-32,1408,880).has_point(base):continue
 		bodies.append(Rect2(base-Vector2(size_px.x*.5,size_px.y)*zoom,size_px*zoom))
+	var pressure:bool=guarding and not arena.session_context.shell.save_notice.visible
+	if pressure:obstacles.append(Pressure)
+	warnings.begin_frame(bodies)
+	if pressure:
+		bars.append(Pressure)
+		if warnings.crowded:warnings.occupied.reserve(Pressure)
 	for actor in arena.targets:
 		if not is_instance_valid(actor) or not actor.visible or not actor.art_visual.visible or actor.get_meta("hp",0)<=0:continue
 		var d:Dictionary=actor.record()
@@ -205,17 +218,6 @@ func combat_marks(protect_bodies:=false,separate_prompt:=false):
 		warnings.draw(self,actor,d,at,zoom,bodies,bars)
 		obstacles.append(bars[-1].grow(4))
 	if protect_bodies or not stage.people.visitors.is_empty():obstacles.append_array(bodies)
-	if guarding and not arena.session_context.shell.save_notice.visible:
-		var box:=Rect2(346,22,588,44)
-		draw_rect(box,shade)
-		var urgent:=Color("ff9981") if breached>0 else Screen.AMBER
-		draw_rect(Rect2(box.position,Vector2(3,44)),urgent)
-		draw_texture(Works.icon("wave"),Vector2(360,28))
-		var pressure:="已闯入 %d"%breached if breached else "门外近敌 %d"%near_gate
-		draw_string(face,Vector2(403,50),pressure,HORIZONTAL_ALIGNMENT_LEFT,150,text_size,urgent)
-		draw_rect(Rect2(550,33,1,22),Color("4c5b63"))
-		draw_string(face,Vector2(567,50),"场内 %d    /    待入场 %d"%[alive,arena.queue.size()],HORIZONTAL_ALIGNMENT_CENTER,348,text_size,pale)
-		obstacles.append(box)
 	var primary:String=arena.session_context.shell.near_candidate()
 	for pair in stage.people.visitors:
 		if not is_instance_valid(pair[0]) or not pair[1].visible:continue

@@ -345,6 +345,33 @@ func strip(field:=false):
 		hover(rect,entry[0]+"    "+entry[2])
 		left+=width
 
+func pressure_strip():
+	var rect:Rect2=markers.Pressure
+	var danger:bool=markers.breached>0
+	var tint:=Color("ff9981") if danger else Gold
+	plate(int(rect.position.x),int(rect.position.y),int(rect.size.x),int(rect.size.y))
+	draw_rect(Rect2(rect.position,Vector2(3,44)),tint)
+	for i in 3:
+		var x:int=int(rect.position.x)+96*i
+		var value:int
+		var tip:String
+		if i>0:draw_rect(Rect2(x,33,1,22),Border)
+		match i:
+			0:
+				glyph("breach" if danger else "gate",Vector2(x+12,32))
+				value=markers.breached if danger else markers.near_gate
+				tip="已闯入基地" if danger else "门外近敌"
+			1:
+				draw_texture(Works.icon("wave"),Vector2(x+8,28))
+				value=markers.alive
+				tip="场内敌人"
+			2:
+				glyph("pending",Vector2(x+12,32))
+				value=arena.queue.size()
+				tip="待入场敌人"
+		caption(Vector2(x+41,51),str(value),tint if i==0 else Paper,18,true,46,HORIZONTAL_ALIGNMENT_CENTER)
+		hover(Rect2(x,22,96,44),tip)
+
 func minimap():
 	var actual:Rect2=Geometry.bounds_rect(arena.state.base.bounds)
 	var box:Rect2=arena.grid.world_bounds(actual)
@@ -391,6 +418,7 @@ func _draw():
 	equipment()
 	strip()
 	minimap()
+	if arena.running and markers!=null and not arena.session_context.shell.save_notice.visible:pressure_strip()
 	tracker()
 	if not lost_bag.is_empty() and not arena.running and not arena.session_context.shell.save_notice.visible:
 		plate(307,23,666,46)

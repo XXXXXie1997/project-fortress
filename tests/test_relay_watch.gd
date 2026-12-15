@@ -23,6 +23,18 @@ func review_watch(key:String):
 	await snapshot(key)
 	return data
 
+func check_pressure(expected:String):
+	if DisplayServer.get_name()=="headless":return
+	var hud=shell.arena.get_node("Compound").get_child(-1)
+	assert(hud.markers.alive>0 and hud.markers.Pressure.size.x<=300)
+	for i in 3:
+		var point:Vector2=hud.markers.Pressure.position+Vector2(i*96+48,22)
+		Input.warp_mouse(root.get_stretch_transform()*(hud.get_global_transform_with_canvas()*point))
+		await frames(6)
+		print("PRESSURE ",point," ",hud.pointer," ",hud.explanation)
+		assert(hud.explanation==[expected,"场内敌人","待入场敌人"][i],hud.explanation)
+		if i==0:await snapshot("pressure-"+("gate" if expected=="门外近敌" else "breach"))
+
 func alarms():
 	await reset()
 	var a=shell.arena
@@ -43,12 +55,14 @@ func alarms():
 	assert(state.items[guard.data().weapon_instance].energy>0)
 	var markers=a.get_node("Compound").get_child(-2)
 	if DisplayServer.get_name()!="headless":assert(markers.near_gate>=1)
+	await check_pressure("门外近敌")
 	enemy.position=a.grid.logical_to_world(Gate.GATE-Vector2(110,0))
 	damage("warehouse",1000)
 	damage("workstation",1000)
 	var dark:Dictionary=await review_watch("outage")
 	assert(dark.ruins==2 and not dark.power and not a.hud.loss_warning.visible)
 	if DisplayServer.get_name()!="headless":assert(markers.breached>=1)
+	await check_pressure("已闯入基地")
 	damage("quest",1000)
 	a.residents[1].receive_damage(1000)
 	var danger:Dictionary=await review_watch("warning")

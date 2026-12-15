@@ -31,6 +31,7 @@ var evading:=false
 
 func setup(world):
 	stage=world
+	traces.setup(stage)
 	var library=Library.instantiate()
 	for part in library.get_children():
 		if part is MeshInstance3D:stage.parts[part.name]=part.mesh

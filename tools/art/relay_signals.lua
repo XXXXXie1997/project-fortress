@@ -1,6 +1,6 @@
 -- Relay HUD. Hand-pixelled 24px field symbols, one editable layer per tile.
 local base=PROJECT_ROOT or app.fs.joinPath(app.fs.filePath(app.scriptPath),"../..")
-local sheet=Sprite(192,48,ColorMode.RGB)
+local sheet=Sprite(192,72,ColorMode.RGB)
 local c={}
 for key,h in pairs({
  k="08131c",d="172c39",s="344f5d",m="658491",l="96b7bb",i="c4dad5",w="fff3cc",
@@ -163,6 +163,50 @@ for _,x in ipairs({7,15}) do plate(x,2,3,7,"a","w","r") end
 plate(5,8,15,8,"o","y","r");b(4,8,17,2,"p");b(7,11,10,2,"y");b(9,15,7,3,"m");b(11,18,3,4,"i")
 b(8,15,8,1,"s");b(11,20,3,1,"m")
 finish(15,"charge")
+-- Gate / breached gate. Different silhouettes even in grayscale.
+for v=0,1 do
+ for _,x in ipairs({2,17}) do
+  plate(x,6,5,14,"m","i","d");b(x+1,9,2,9,"s")
+  plate(x,4,5,4,"s","l","d");b(x+1,5,3,2,v==0 and "y" or "x")
+  b(x,19,5,2,"s");p(x+1,19,"l")
+ end
+ if v==0 then
+  plate(5,3,14,4,"m","w","s")
+  for x=7,16,3 do b(x,7,2,12,"o");b(x,7,1,11,"y") end
+  b(7,12,10,2,"r");b(7,12,10,1,"a")
+  finish(16,"gate")
+ else
+  l(5,3,10,6,"s",3);l(6,3,10,5,"l");l(18,4,15,6,"m",2)
+  l(3,15,9,12,"k",4);l(9,12,16,12,"k",4)
+  b(8,11,12,3,"x");b(7,12,12,1,"z")
+  l(5,12,10,8,"x",3);l(5,12,10,16,"x",3);l(5,12,10,8,"p")
+  b(12,19,4,2,"o");b(8,18,2,2,"m");p(14,2,"x")
+  finish(17,"breach")
+ end
+end
+-- Sandglass. Separate bronze caps and a single grain in flight.
+for _,x in ipairs({4,18}) do plate(x,4,2,16,"o","y","r") end
+for i=0,5 do
+ local w=6-i
+ for _,y in ipairs({5+i,18-i}) do
+  b(12-w,y,w*2,1,"l");b(13-w,y,w*2-2,1,"t");p(12-w,y,"i")
+ end
+ if i>=2 then b(13-w,5+i,w*2-2,1,"y") end
+ if i<4 then b(8+i,18-i,8-i*2,1,"a");p(8+i,18-i,"p") end
+end
+for _,y in ipairs({2,19}) do plate(3,y,18,3,"m","w","s") end
+b(11,10,2,3,"y");p(12,14,"p")
+finish(18,"pending")
+-- Memorial marker and a low automated emplacement.
+plate(8,3,8,16,"m","i","d");plate(4,7,16,6,"m","i","d")
+b(9,6,6,9,"m");b(9,9,6,2,"q");b(11,7,2,6,"x");p(11,9,"z")
+plate(6,17,12,3,"s","l","d");b(4,20,16,2,"s");b(4,20,4,1,"l");p(19,18,"o")
+finish(19,"fallen")
+plate(9,11,7,7,"m","i","d");plate(4,16,16,5,"s","l","d")
+b(6,18,11,1,"k");b(7,18,3,1,"y");b(13,18,3,1,"o")
+plate(3,5,12,9,"u","b","t");plate(12,7,10,4,"s","i","d");b(20,6,2,6,"m")
+b(4,7,9,2,"t");b(6,7,4,1,"z");b(7,3,5,3,"m");b(8,3,3,1,"w")
+finish(20,"emplacement")
 sheet:deleteLayer(sheet.layers[1])
 local src=app.fs.joinPath(base,"assets/source/relay/signals.aseprite")
 local out=app.fs.joinPath(base,"assets/runtime/relay/signals.png")

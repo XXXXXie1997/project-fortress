@@ -13,6 +13,12 @@ var pools:MultiMesh
 var mist:MultiMesh
 var slots:Dictionary={}
 
+# Allocate the colored geometry during world setup. Creating a new material
+# variant on the first hit can block the renderer for a complete frame.
+func setup(stage):
+	pools=batch(stage,Blood.MAX_STAINS*Pool.size())
+	mist=batch(stage,Blood.MAX_BURSTS*Drops.size())
+
 func batch(stage,amount:int)->MultiMesh:
 	var material:=StandardMaterial3D.new()
 	material.vertex_color_use_as_albedo=true
@@ -45,7 +51,6 @@ func sync(stage):
 	for source in blood.stains.values():
 		source.visibility_layer=0
 		if not source.visible or (field and not stage.geometry.scenery.visible_at(source.position)):continue
-		if pools==null:pools=batch(stage,Blood.MAX_STAINS*Pool.size())
 		var key:int=source.get_instance_id()
 		if slots.get(ground,0)!=key:
 			slots[ground]=key
@@ -63,7 +68,6 @@ func sync(stage):
 		source.visibility_layer=0
 		var pos:=source.position+Vector2.DOWN*24.
 		if not source.visible or (field and not stage.geometry.scenery.visible_at(pos)):continue
-		if mist==null:mist=batch(stage,Blood.MAX_BURSTS*Drops.size())
 		var t:float=burst.age
 		var center:Vector3=stage.flat(pos)+Vector3.UP*(.71-9.81*t*t)
 		for i in Drops.size():
