@@ -60,6 +60,9 @@ func set_charge(active: bool, paused: bool, restoring := false) -> void:
 func resume_audio() -> void:
 	suspended = false
 
+func prepare_mount() -> void:
+	shutdown_audio()
+
 func shutdown_audio() -> void:
 	suspended = true
 	if transition != null: transition.kill()

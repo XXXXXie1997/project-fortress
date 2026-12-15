@@ -45,6 +45,34 @@ const FOLEY = {
 }
 var rotations := {}
 var fade:=0.0
+const MIX = {"menu":.39, "base":.32, "field":.23, "battle":.27}
+var playing_context := ""
+
+func clear_actions() -> void:
+	sfx.shutdown_audio()
+	sfx.set_paused(false)
+	rotations.clear()
+
+func prepare_mount() -> void:
+	# Silence local sounds immediately. Let the one music voice finish fading
+	# even if the new arena fails to load or is replaced by the loss screen.
+	clear_actions()
+	suspended = true
+	context = ""
+	if transition != null: transition.kill()
+	if music.stream_paused or not music.playing:
+		stop_music()
+		return
+	transition = create_tween().set_pause_mode(Tween.TWEEN_PAUSE_PROCESS)
+	transition.tween_method(mix_gain,fade,0.,.34)
+	transition.tween_callback(stop_music)
+
+func stop_music() -> void:
+	music.stop()
+	music.stream_paused = false
+	music.stream = null
+	playing_context = ""
+	mix_gain(0.)
 
 func _ready():
 	process_mode=Node.PROCESS_MODE_ALWAYS
@@ -70,13 +98,13 @@ func receive_event(event: String, point: Vector2, spatial: bool, source_id: Stri
 		rotations[event] = (index+1) % FOLEY[event].size()
 
 func _process(_delta:float):
-	var should_pause := context != "menu" and get_tree().paused
+	var should_pause := context != "menu" and not suspended and get_tree().paused
 	if music.stream != null and music.stream_paused != should_pause:
 		music.stream_paused = should_pause
 
 func mix_gain(value:float):
 	fade=value
-	music.volume_linear=fade*float(levels.music)*(.31 if context=="battle" else .39)
+	music.volume_linear=fade*float(levels.music)*float(MIX.get(playing_context,0.))
 
 func apply_levels():
 	mix_gain(fade)
@@ -84,14 +112,21 @@ func apply_levels():
 
 func play_context(next:String):
 	if suspended or next==context or not MUSIC.has(next):return
+	if next == "menu":
+		clear_actions()
+		if music.stream_paused: stop_music()
 	context=next
 	if transition!=null:transition.kill()
 	transition=create_tween().set_pause_mode(Tween.TWEEN_PAUSE_PROCESS)
+	if playing_context == next and music.playing:
+		transition.tween_method(mix_gain,fade,1.,.36)
+		return
 	if music.playing:transition.tween_method(mix_gain,fade,0.,.34)
 	transition.tween_callback(func():
 		music.stop()
 		var track:AudioStreamOggVorbis=MUSIC[next].duplicate()
 		track.loop=true
+		playing_context=next
 		music.stream=track
 		mix_gain(0.)
 		music.play()
@@ -102,4 +137,5 @@ func shutdown_audio():
 	super.shutdown_audio()
 	rotations.clear()
 	context=""
+	playing_context=""
 	fade=0.

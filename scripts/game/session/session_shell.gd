@@ -292,7 +292,7 @@ func queue_mount() -> void:
 func mount_current() -> void:
 	if mounting: return
 	mounting = true
-	audio_manager.shutdown_audio()
+	audio_manager.prepare_mount()
 	mount_queued = false
 	coordinator.capture_runtime = Callable()
 	observed_inventory = null
