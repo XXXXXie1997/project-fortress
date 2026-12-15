@@ -1,0 +1,97 @@
+extends RefCounted
+## Preview the actual modification on a throwaway world. Return only the
+## displayed changes and the identities required to reject an outdated choice.
+static func successor(shop: WorkstationService, source:String) -> String:
+	var old:Dictionary=shop.config.tiers.get(source,{})
+	if old.is_empty():return ""
+	for key:String in shop.config.tiers:
+		var tier:Dictionary=shop.config.tiers[key]
+		if tier.family==old.family and int(tier.level)==int(old.level)+1:return key
+	return ""
+
+static func describe(ui:BaseManagementUI,station:String,action:String,id:String,target:String) -> Dictionary:
+	var state:Dictionary=ui.state
+	var shop:WorkstationService=ui.services.workstation
+	var inv:InventoryService=ui.services.inventory
+	var info:={"ok":false,"id":id,"action":action,"target":target,"reason":"","cost":"","summary":"","output":""}
+	if not shop.allowed(state,station):
+		info.reason="仅准备阶段可使用完好的工作站"
+		return info
+	if not state.items.has(id) or not shop.owned(state,id):
+		info.reason="原物品已不在可用容器中，请重选"
+		return info
+	var item:Dictionary=state.items[id]
+	var d:Dictionary=inv.definitions[item.definition_id]
+	info.original=item.duplicate(true)
+	info.output=item.definition_id
+	match action:
+		"upgrade":
+			if target.is_empty() or successor(shop,item.definition_id)!=target:
+				info.reason="已达最高等级"
+				return info
+			var next:Dictionary=shop.config.tiers[target]
+			var old:Dictionary=shop.config.tiers[item.definition_id]
+			var bill:Dictionary={}
+			for code in next.materials:
+				var delta:int=int(next.materials[code])-int(old.materials.get(code,0))
+				if delta>0:bill[code]=delta
+			var power:float=next.energy-old.energy
+			info.output=target
+			info.cost=ui.facility_layout.cost(ui,bill)+"\n储能  %d"%power
+			if next.get("requires",[]).any(func(k):return not state.base.get("technology",{}).has(k)):
+				info.reason="需要仓储技术"
+			elif not ui.missing_materials(bill).is_empty():info.reason=ui.missing_materials(bill)
+			elif state.base.energy_store.energy<power:info.reason="基地储能不足"
+		"repair":
+			if item.durability>=d.get("durability",0):
+				info.reason="耐久已满，无需维修"
+				return info
+			var cost:=maxi(1,ceili(shop.config.repair_scrap*(1.-float(item.durability)/d.durability)))
+			info.cost="消耗废料 × %d"%cost
+			info.reason=ui.missing_materials({"scrap":cost})
+		"dismantle":
+			info.output="scrap"
+			info.cost="返还废料 × %d"%shop.config.dismantle_scrap
+			if not item.plugins.is_empty(): info.reason="请先卸下全部插件"
+		"install","uninstall":
+			var module:String=target if action=="install" else item.plugins.get(target,"")
+			if not state.items.has(module) or not shop.owned(state,module):
+				info.reason="插件已变化，请重选"
+				return info
+			info.part=state.items[module].duplicate(true)
+			info.output=info.part.definition_id
+			var slot:String=inv.definitions[info.output].get("slot","")
+			if action=="install" and item.plugins.has(slot):info.reason="此槽已占用，请先卸下原插件"
+			info.cost="不消耗材料和储能"
+	if not info.reason.is_empty():return info
+	var trial:=state.duplicate(true)
+	if not shop.modify(trial,station,id,action,target,true):
+		info.reason="请检查仓库空间和物品状态"
+		if action=="upgrade":info.reason="请检查升级后的占格与容量"
+		if action=="uninstall":info.reason="仓库空间不足，无法卸下"
+		return info
+	info.ok=true
+	var result:Dictionary=trial.items.get(id,{})
+	match action:
+		"dismantle":
+			info.summary="拆除整件物品，无法撤回"
+			if item.quantity>1:info.summary="拆除整组 %d 件，无法撤回"%item.quantity
+			if state.player.equipment.backpack==id:
+				var depot:=0
+				var ground:=0
+				for cargo in inv.items_in(state,"bag"):
+					var where=trial.items.get(cargo.id,{}).get("container_id","warehouse")
+					if where=="warehouse":depot+=1
+					if where=="ground":ground+=1
+				info.summary="背包缩至 3 × 2 格\n转入仓库 %d 件，地面箱 %d 件"%[depot,ground]
+		"install": info.summary="装入所选装备    /    插件 %d 件"%result.plugins.size()
+		"uninstall": info.summary="卸下后放回仓库"
+		"repair","upgrade":
+			var facts:=PackedStringArray()
+			if result.durability>0:facts.append("耐久  %d → %d"%[item.durability,result.durability])
+			if result.capacity>0:facts.append("电量  %d / %d    ·    保留插件 %d 件"%[result.energy,result.capacity,result.plugins.size()])
+			if d.category=="backpack":
+				var next:Dictionary=inv.definitions[result.definition_id]
+				facts.append("背包  %d × %d 格    /    %d kg"%[next.bag_width,next.bag_height,next.bag_weight])
+			info.summary="\n".join(facts)
+	return info

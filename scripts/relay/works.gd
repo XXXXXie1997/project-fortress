@@ -2,7 +2,8 @@ extends RefCounted
 ## Pixel art from tools/art/relay_works.lua. Keep the source pixels at design scale.
 const Sheet = preload("res://assets/runtime/relay/works.png")
 const Cells = ["expand","service","warehouse","move","repair","upgrade","salvage","bench",
-	"plans","plant","trade","return","power","guard","build","collect"]
+	"plans","plant","trade","return","power","guard","build","collect",
+	"install","uninstall","pick","approve","cancel","buy","sell","receipt"]
 static var cache := {}
 
 static func icon(key:String) -> AtlasTexture:

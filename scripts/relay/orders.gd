@@ -228,7 +228,7 @@ func show_order(host:Control,building:Dictionary):
 		if not why.is_empty():hint.add_theme_color_override("font_color",Screen.AMBER)
 		var stop:=ui.button("取消订单",cancel_order,host)
 		stop.disabled=not why.is_empty()
-		layout.move_button(stop,host,false,"return")
+		layout.move_button(stop,host,false,"cancel")
 	layout.move_button(ui.button("查看已产成品",view_stock,host),host,false,"collect")
 	layout.move_button(ui.button("返回设施",ui.inspect.bind(station),host),host,false,"return")
 

@@ -45,7 +45,7 @@ func verify_icons():
 		var fingerprint:=hash(pixels.get_data())
 		assert(pixels.get_used_rect().has_area() and not unique.has(fingerprint),key)
 		unique[fingerprint]=key
-	assert(unique.size()==16)
+	assert(unique.size()==24)
 
 func run():
 	shell=load("res://scenes/relay/main.tscn").instantiate()
@@ -147,5 +147,5 @@ func run():
 	ui.inspect(station)
 	await frames(8)
 	assert(action("维修").disabled and action("移动").disabled)
-	print("RELAY_MAINTENANCE_PASS icons=16 shortage=14/15 repaired=16 upgrade=10 single=8 refund=12 restored=true night_locked=true ",root.size)
+	print("RELAY_MAINTENANCE_PASS icons=24 shortage=14/15 repaired=16 upgrade=10 single=8 refund=12 restored=true night_locked=true ",root.size)
 	shell.request_exit()

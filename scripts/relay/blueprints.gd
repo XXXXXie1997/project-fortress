@@ -193,7 +193,12 @@ func arrange(ui,title:String)->bool:
 		header(ui,title,original[1])
 		content.remove_child(original[0])
 		original[0].queue_free()
-		var page = preload("res://scripts/relay/orders.gd").new() if activity=="orders" else preload("res://scripts/relay/cultivation.gd").new()
+		var page
+		match activity:
+			"orders":page=preload("res://scripts/relay/orders.gd").new()
+			"farm":page=preload("res://scripts/relay/cultivation.gd").new()
+			"bench":page=preload("res://scripts/relay/workbench.gd").new()
+			_:return false
 		content.add_child(page)
 		page.setup(ui,ui.selected_building)
 		return true

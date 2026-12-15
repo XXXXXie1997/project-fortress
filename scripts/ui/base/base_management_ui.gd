@@ -185,6 +185,9 @@ func show_farm(id: String) -> void:
 func select_item(filter: Callable, callback: Callable) -> void:
 	inventory_panel.open_selector(filter,callback,true)
 func show_workstation(id: String) -> void:
+	if facility_layout!=null:
+		facility_layout.open_activity(self,id,"bench","装备工坊")
+		return
 	clear("工作站 · 选择准确实例")
 	for action: String in ["repair","dismantle"]:
 		button({"repair":"维修指定装备","dismantle":"拆解指定物品"}[action],func():

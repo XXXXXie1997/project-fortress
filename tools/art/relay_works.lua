@@ -1,6 +1,6 @@
 -- Aseprite 1.3: 32 px construction and workshop controls, one layer per tile.
 local base=PROJECT_ROOT or app.fs.joinPath(app.fs.filePath(app.scriptPath),"../..")
-local sheet=Sprite(256,64,ColorMode.RGB)
+local sheet=Sprite(256,96,ColorMode.RGB)
 local c={}
 for k,h in pairs({
  k="07121a",d="162935",s="324858",m="536f7c",l="8ba7ab",i="c7d5c5",w="fff4d6",
@@ -224,6 +224,83 @@ b(8,18,4,3,"r");b(9,19,2,1,"w");b(11,4,11,3,"o");b(12,4,8,1,"y")
 line(15,18,19,22,"d",4);line(19,22,27,12,"d",4)
 line(15,18,19,22,"b",2);line(19,22,27,12,"f",2)
 finish(15,"collect")
+
+-- 16/17 The same keyed board with a green insertion or orange removal arrow.
+for i=0,1 do
+ plate(4,7,16,18,"u","b","t")
+ b(5,9,13,12,"t")
+ for j=0,3 do
+  b(6+j*3,5,2,3,"o");b(6+j*3,5,1,2,"p");b(6+j*3,23,2,4,"a");b(6+j*3,23,1,3,"p")
+  b(5,10+j*3,3,1,"v");b(15,10+j*3,3,1,"v")
+ end
+ plate(7,11,9,9,"s","l","k");b(9,13,5,5,"d");p(10,14,"i");b(8,21,4,1,"b")
+ local function stripe(x,y,w,h,k)
+  if i==1 then y=32-y-h end
+  b(x,y,w,h,k)
+ end
+ stripe(19,4,8,13,"k");stripe(20,5,6,12,i==0 and "u" or "o")
+ stripe(21,5,4,12,i==0 and "b" or "y");stripe(21,5,1,10,"w")
+ for n=0,6 do
+  stripe(15+n,15+n,16-2*n,2,"k")
+  stripe(16+n,15+n,14-2*n,1,i==0 and "b" or "y")
+  stripe(16+n,15+n,1,1,"w")
+ end
+ if i==0 then b(17,25,12,2,"v");b(17,25,12,1,"b")
+ else b(17,5,12,2,"o");b(17,5,12,1,"y") end
+ finish(16+i,i==0 and "install" or "uninstall")
+end
+
+-- 18 Bench inspector, a glass lens with a knurled ochre grip.
+line(17,18,26,27,"r",6);line(18,18,27,27,"o",5);line(21,19,28,26,"y",2)
+for n=0,2 do line(19+n*2,22+n*2,22+n*2,19+n*2,"s") end
+disk(13,13,11,"s");disk(13,12,10,"l");disk(13,12,9,"i");disk(13,12,8,"d")
+disk(13,12,7,"u");disk(12,11,6,"t");line(7,10,11,6,"b",2);b(12,6,3,1,"f")
+line(8,10,11,7,"w");line(15,17,19,13,"v")
+b(10,12,6,1,"b");b(13,9,1,7,"b");p(13,12,"w")
+finish(18,"pick")
+
+-- 19 Acceptance stamp.
+disk(16,16,13,"t");disk(16,15,12,"b");disk(16,15,10,"u");disk(16,16,9,"t")
+line(8,16,13,21,"d",5);line(13,21,25,9,"d",5)
+line(8,15,13,20,"b",4);line(13,20,25,8,"b",4)
+line(8,14,13,19,"w",2);line(13,19,24,8,"f",2)
+finish(19,"approve")
+
+-- 20 Cancel badge.
+for i=0,19 do
+ local a=math.max(0,5-i,i-14)
+ b(5+a,6+i,22-a*2,2,"r");b(5+a,5+i,22-a*2,1,"x")
+ if i>1 and i<18 then b(7+a,5+i,18-a*2,1,"q") end
+end
+line(10,11,21,22,"r",4);line(21,11,10,22,"r",4)
+line(10,10,21,21,"w",3);line(21,10,10,21,"p",3);line(21,9,10,20,"w")
+finish(20,"cancel")
+
+-- 21/22 Merchants' tags. Arrows point toward or out of the crate.
+for i=0,1 do
+ plate(5,14,22,13,"o","p","r");plate(3,12,26,5,"a","y","r")
+ b(7,17,18,8,"r");b(8,18,16,6,"o")
+ for x=9,23,4 do b(x,18,1,6,"a");bolt(x,22) end
+ local function arrow(x,y,w,h,k)
+  if i==1 then y=21-y-h end
+  b(x,y,w,h,k)
+ end
+ arrow(12,3,8,10,"k");arrow(13,3,6,9,i==0 and "v" or "a");arrow(14,3,2,8,"w")
+ for j=0,6 do
+  arrow(8+j,10+j,16-2*j,2,"k");arrow(9+j,10+j,14-2*j,1,i==0 and "b" or "y")
+  arrow(9+j,10+j,1,1,"w")
+ end
+ finish(21+i,i==0 and "buy" or "sell")
+end
+
+-- 23 Rolled receipt and marked ledger.
+plate(7,4,17,22,"i","w","m");b(8,5,13,19,"p")
+plate(4,3,21,5,"l","w","s");b(6,5,16,1,"i")
+for i=0,3 do b(10,10+3*i,7+i%2*3,1,"m");b(19,10+3*i,2,1,"o") end
+plate(7,21,19,6,"l","w","s");b(9,23,14,2,"i")
+line(15,21,19,25,"d",4);line(19,25,28,14,"d",4)
+line(15,20,19,24,"b",2);line(19,24,28,13,"f",2)
+finish(23,"receipt")
 
 sheet:deleteLayer(sheet.layers[1])
 local src=app.fs.joinPath(base,"assets/source/relay/works.aseprite")
