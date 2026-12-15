@@ -49,6 +49,7 @@ func run():
 					for piece in actor.get_children():assert(piece.transform.is_finite())
 					poses+=1
 		actor.free()
+	for fps in [30,60,120]:verify_locomotion(parts,crew,fps)
 	print("RELAY_RIG_CONTACT_PASS poses=",poses," equipment=",count)
 	quit()
 
@@ -63,3 +64,66 @@ func verify_feet(actor):
 		assert(knee.distance_to(actor.shins[i].position)<.001)
 		assert(ankle.distance_to(actor.boots[i].position)<.001)
 	assert(planted and actor.boots[0].position.x+.14<actor.boots[1].position.x)
+
+func verify_locomotion(parts:Dictionary,crew,fps:int):
+	var fig=Figure.new()
+	root.add_child(fig)
+	fig.build(parts)
+	var prop=fig.piece(parts.Carry0,Vector3.ZERO)
+	assert(fig.hips.get_parent()==fig.lower and fig.body.get_parent()==fig.upper)
+	assert(fig.lower!=fig.upper and prop.get_parent()==fig.upper)
+	var dt:=1./fps
+	fig.aim(Vector2.DOWN,0.,dt)
+	var foot:Vector3=fig.boots[0].global_position
+	for step in fps/3:fig.aim(Vector2(.4,1.).normalized(),0.,dt)
+	assert(fig.boots[0].global_position.distance_to(foot)<.0001)
+	assert(fig.body.global_rotation.y>.31)
+	var pivot_height:=0.
+	for step in fps:
+		fig.aim(Vector2(-.25,-1.).normalized(),0.,dt)
+		for boot in fig.boots:pivot_height=maxf(pivot_height,boot.position.y-.125)
+	assert(pivot_height>.05 and not fig.gait.pivoting)
+	assert(absf(angle_difference(fig.lower.global_rotation.y,fig.rotation.y))<.04)
+	var samples:=0
+	var clearance:=INF
+	var slip:=0.
+	var swing_error:=0.
+	var height:={}
+	for travel in [Vector2.DOWN,Vector2.UP,Vector2.RIGHT,Vector2.LEFT,Vector2(1,-1).normalized()]:
+		for speed in [1.,1.46]:
+			var peak:=0.
+			for step in fps:
+				var face:=Vector2.DOWN
+				fig.aim(face,speed,dt,travel,0.,true)
+				crew.pose_gear(fig,prop,false)
+				var ground:=INF
+				for i in 2:
+					var boot:MeshInstance3D=fig.boots[i]
+					var sole:float=(boot.transform*boot.mesh.get_aabb()).position.y
+					ground=minf(sole,ground)
+					peak=maxf(peak,boot.position.y-.125)
+					var grip:=Vector3(.016,-.066,-.013) if i else Vector3(-.056,-.059,.094)
+					var hand:Vector3=fig.sleeves[i].global_transform*Figure.PALM
+					slip=maxf(slip,hand.distance_to(prop.global_transform*grip))
+					var knee:Vector3=fig.legs[i].global_transform*Vector3(0,-.3,0)
+					var ankle:Vector3=fig.shins[i].global_transform*Vector3(0,-.2,0)
+					assert(knee.distance_to(fig.shins[i].global_position)<.001)
+					assert(ankle.distance_to(boot.global_position)<.001)
+				clearance=minf(clearance,ground)
+				for kick in [0.,.65,1.29]:
+					crew.pose_gear(fig,prop,true,kick)
+					var palm:Vector3=fig.sleeves[1].global_transform*Figure.PALM
+					swing_error=maxf(swing_error,palm.distance_to(prop.global_position))
+				assert(ground<.001 and fig.position.is_zero_approx())
+				if step>fps/2:
+					if travel==Vector2.UP:assert(fig.gait.drive.y<-.95)
+					if absf(travel.x)>.99:
+						assert(signf(fig.lower.global_rotation.y)==signf(travel.x))
+						assert(absf(angle_difference(fig.lower.global_rotation.y,fig.upper.global_rotation.y))>.8)
+				samples+=1
+			if travel==Vector2.DOWN:height[speed]=peak
+	assert(height[1.46]>height[1.]+.05)
+	print("STRIDE_METRICS ",fps," samples=",samples," clearance=",clearance," grip=",slip," pivot=",pivot_height," swing_error=",swing_error)
+	assert(clearance>-.001 and slip<.001 and swing_error<.001)
+	fig.free()
+	print("STRIDE_PASS ",fps)

@@ -167,6 +167,10 @@ def field_kit(warden=False):
     model.chip(canvas,flap,.045)
     model.chip(flap,canvas,.068)
     model.chip(HIDE,"705142",.085)
+    # Belt, pouches and split coat tails turn with the pelvis. The undershirt
+    # overlaps the seam when the upper body leans or twists around the waist.
+    model.lower_joint(28, name+"Hips")
+    b(-5,26,-4,10,2,8,seam,1)
     model.finish(name+"Body")
 
     # Shoulder pad, wrinkled sleeve, elbow, wrist and clenched glove.

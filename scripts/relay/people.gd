@@ -80,7 +80,7 @@ func foot_marks(dodging:bool,motion:Vector2,dt:float):
 		for i in prints.size():
 			var mark:=prints[i]
 			var boot:MeshInstance3D=stage.hero.boots[i]
-			mark.transform=stage.hero.transform*boot.transform
+			mark.transform=stage.hero.transform*stage.hero.lower.transform*boot.transform
 			mark.position-=delta
 			mark.position.y=stage.shadow.position.y+.012
 			mark.scale.y=.05
@@ -100,6 +100,7 @@ func update_hero(dt:float):
 	var velocity:Vector2=player.get_real_velocity()
 	if motion.length_squared()>40000:
 		stride=0.
+		hero.gait=Figure.Stride.new()
 		velocity=Vector2.ZERO
 	var face:=direction(visual.aim).normalized()
 	stride=move_toward(stride,minf(1.46,velocity.length()/180.),dt*12.)
@@ -122,15 +123,15 @@ func update_hero(dt:float):
 	hit=move_toward(hit,0.,dt*5.)
 	fall=move_toward(fall,1. if hp<=0. else 0.,dt*3.8)
 	roll=move_toward(roll,1. if visual.dodging and hp>0. else 0.,dt*12.)
-	var forward:=direction(velocity).normalized()
+	# The diamond projection covers twice the ground along the screen Y axis.
+	var walk:=direction(velocity)
+	var depth:=walk.length()*sqrt(2.)/maxf(.001,velocity.length())-1.
+	hero.gait.depth=lerpf(hero.gait.depth,clampf(depth,0.,1.),1.-exp(-dt*17.))
+	var forward:=walk.normalized()
 	var travel:=Vector2(-face.cross(forward),face.dot(forward))
-	hero.aim(face if fall==0. else Vector2.ZERO,stride*(1.-fall),dt,travel,roll*.22)
-	var lift:float=hero.body.position.y
-	hero.body.rotation.x=roll*.41-hit*.19
-	hero.body.position.z=-sin(hero.body.rotation.x)*.59
-	hero.head.position.y=1.142+lift
-	hero.head.position.z=roll*.23-hit*.11
-	hero.head.rotation.x=roll*.38-hit*.17+(.23 if visual.charging else 0.)
+	hero.aim(face if fall==0. else Vector2.ZERO,stride*(1.-fall),dt,travel,roll*.19,recoil>0. or arena.state.player.combat.aiming)
+	hero.react(roll*.33-hit*.19)
+	if visual.charging:hero.head.rotation.x+=.23
 	var down:=smoothstep(0.,1.,fall)
 	hero.rotation.x=-1.51*down
 	# The stage sets the foot anchor on every frame, including during recovery.
@@ -143,7 +144,7 @@ func update_hero(dt:float):
 	var kick:=recoil*(1.29 if close else .139)
 	pose_gear(hero,carried,close,kick,roll,visual.charging)
 	if cell.visible:
-		cell.position=Vector3(-.124,.879+lift,.288)
+		cell.position=Vector3(-.124,.879,.288)
 		hero.grasp(0,cell.position+Vector3(-.019,-.054,0))
 	if socket.visible:
 		socket.position=carried.transform*Vector3(0,.108,.166)
@@ -151,15 +152,21 @@ func update_hero(dt:float):
 		socket.transparency=0. if visual.attachment.self_modulate==Color.WHITE else .47
 
 func pose_gear(fig,item:MeshInstance3D,close:bool,kick:=0.,dodge:=0.,charging:=false):
-	var lift:float=fig.body.position.y
+	var running:float=0. if fig.gait.braced else fig.gait.run
+	var swing:float=fig.gait.push*(.4+running*.6)
+	var weight:float=fig.gait.sway
 	if close:
-		item.position=Vector3(.218-.21*kick,.901+lift+.066*kick,.31+.06*kick)
-		item.rotation=Vector3(-.27-kick*.42,.23-kick,.1)
+		item.position=Vector3(.218-.21*kick,.901+.066*kick-.048*swing,.31+.06*kick-.16*swing)
+		item.rotation=Vector3(-.27-kick*.42+swing*.51,.23-kick,.1+weight*.084)
+		var shoulder:Vector3=fig.arms[1].position
+		item.position=shoulder+(item.position-shoulder).limit_length(.25+Figure.PALM.length()-.001)
 		fig.grasp(1,item.position)
 	else:
-		var resting:=1. if charging else dodge
-		item.position=Vector3(.043,.975+lift-.124*resting,.248-.31*kick)
-		item.rotation=Vector3(.48*resting-.05-kick,-.093-.66*resting,0.)
+		var resting:=1. if charging else maxf(dodge,running*.61)
+		item.position=Vector3(.043+.024*weight,.975-.124*resting+.021*swing,.248-.31*kick-.016*swing)
+		item.rotation=Vector3(.48*resting-.05-kick-.035*swing,-.093-.66*resting,weight*.064)
+		if fig.gait.braced and not charging and dodge==0.:
+			item.basis=fig.upper.basis.inverse()*item.basis
 		fig.grasp(1,item.transform*Vector3(.016,-.066,-.013))
 		if not charging:fig.grasp(0,item.transform*Vector3(-.056,-.059,.094))
 
@@ -235,8 +242,7 @@ func sync_actor(actor,infected:bool,dt:float,alive:Dictionary):
 		if index>=0:
 			v.prop.mesh=stage.parts["Carry"+str(index)]
 			pose_gear(fig,v.prop,index>=3,clampf((actor.cooldown-.22)/.13,0.,1.)*.13)
-		fig.body.rotation.x=-v.hurt*.14
-		fig.head.position.z=-v.hurt*.08
+		fig.react(-v.hurt*.14)
 		return
 	var data:Dictionary=actor.record()
 	var calling:bool=data.call_left>0. and not dead

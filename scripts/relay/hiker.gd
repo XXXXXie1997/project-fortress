@@ -1,5 +1,11 @@
 extends Node3D
 ## Articulated field figure. All pose targets are local to the visual, never the simulation.
+var upper:Node3D
+var lower:Node3D
+var hips:MeshInstance3D
+const Stride=preload("res://scripts/relay/stride.gd")
+var gait:Stride
+var surfaces:Array[MeshInstance3D]=[]
 var body:MeshInstance3D
 var head:MeshInstance3D
 var arms:Array[MeshInstance3D]=[]
@@ -11,27 +17,38 @@ var phase:=0.0
 static var outline:ShaderMaterial
 var revealed:=false
 
-func piece(mesh:Mesh,point:Vector3)->MeshInstance3D:
+func piece(mesh:Mesh,point:Vector3,parent:Node3D=null)->MeshInstance3D:
 	var unit:=MeshInstance3D.new()
 	unit.mesh=mesh
 	unit.position=point
-	add_child(unit)
+	if not parent:parent=upper if upper else self
+	parent.add_child(unit)
+	surfaces.append(unit)
 	return unit
 
 func build(parts:Dictionary,role:="Hiker"):
 	var human:=role in ["Hiker","Warden","Visitor"]
 	var outfit:="Warden" if role=="Visitor" else role
+	if human:
+		gait=Stride.new()
+		upper=Node3D.new()
+		lower=Node3D.new()
+		upper.name="Torso"
+		lower.name="Pelvis"
+		add_child(upper)
+		add_child(lower)
+		hips=piece(parts.HikerHips if role=="Visitor" else parts[outfit+"Hips"],Vector3.UP*.7,lower)
 	body=piece(parts.HikerBody if role=="Visitor" else parts[outfit+"Body"],Vector3.ZERO)
 	head=piece(parts[outfit+"Hood"],Vector3(0,1.142,0))
 	for side in [-1,1]:
 		var arm:=piece(parts[outfit+"Arm"],Vector3(side*.237,1.056,0))
-		var thigh:=piece(parts.HikerLeg if human else parts[role+"Leg"],Vector3(side*.094,.625,0))
+		var thigh:=piece(parts.HikerLeg if human else parts[role+"Leg"],Vector3(side*.094,.625,0),lower)
 		arms.append(arm)
 		legs.append(thigh)
 		if human:
 			sleeves.append(piece(parts[outfit+"Forearm"],arm.position+Vector3.DOWN*.25))
-			shins.append(piece(parts.HikerShin,thigh.position+Vector3.DOWN*.3))
-			boots.append(piece(parts.HikerBoot,thigh.position+Vector3.DOWN*.5))
+			shins.append(piece(parts.HikerShin,thigh.position+Vector3.DOWN*.3,lower))
+			boots.append(piece(parts.HikerBoot,thigh.position+Vector3.DOWN*.5,lower))
 	scale=Vector3.ONE*.89
 
 func reveal(active:bool):
@@ -48,7 +65,7 @@ void fragment() {
 		outline.shader=shader
 		outline.render_priority=60
 	revealed=active
-	for part in get_children():part.material_overlay=outline if active else null
+	for part in surfaces:part.material_overlay=outline if active else null
 
 # Closed-form two-bone placement. Clamp the reach so a missed target never stretches a limb.
 func joint(a:Vector3,b:Vector3,pole:Vector3,upper:float,lower:float)->Vector3:
@@ -66,40 +83,36 @@ func grasp(i:int,goal:Vector3):
 	fore.position=elbow
 	fore.quaternion=Quaternion(PALM.normalized(),elbow.direction_to(goal))
 
-func walk(i:int,pace:float,travel:Vector2,lift:float):
-	var sign_x:=1. if i else -1.
-	var lateral:=sign_x*maxf(-.018,sign_x*travel.x*pace)
-	var ankle:=Vector3(sign_x*.094+lateral,.125+lift,travel.y*pace)
+func react(pitch:float):
+	# Keep head, pack, sleeves and props in the same frame during a dodge or hit.
+	var pivot:Vector3=upper.transform*Stride.WAIST
+	upper.rotation.x+=pitch
+	upper.position=pivot-upper.basis*Stride.WAIST
+	head.rotation.x-=pitch*.22
+
+func bend_leg(i:int,lift:float):
+	var side:=1. if i else -1.
+	var ankle:=boots[i].position
 	var thigh:=legs[i]
-	thigh.position.y=.625+body.position.y
-	var knee:=joint(thigh.position,ankle,Vector3(sign_x*.25,0.,1.),.3,.2)
+	thigh.position.y=.625+lift
+	var pole:=Vector3(side*.26+gait.drive.x*.25,0.,1.)
+	var knee:=joint(thigh.position,ankle,pole,.3,.2)
 	thigh.quaternion=Quaternion(Vector3.DOWN,thigh.position.direction_to(knee))
 	shins[i].position=knee
 	shins[i].quaternion=Quaternion(Vector3.DOWN,knee.direction_to(ankle))
-	boots[i].position=ankle
 
-func aim(direction:Vector2,speed:float,dt:float,travel:=Vector2.DOWN,crouch:=0.):
+func aim(direction:Vector2,speed:float,dt:float,travel:=Vector2.DOWN,crouch:=0.,locked:=false):
+	if gait:
+		gait.animate(self,direction,travel,speed,dt,crouch,locked)
+		return
 	if direction.length_squared()>.0001:rotation.y=atan2(direction.x,direction.y)
-	var human:=not boots.is_empty()
-	# Lengthen the stride before increasing cadence on a run. Preserve the
-	# stance phase while reversing or sidestepping with a fixed facing.
-	var cadence:=minf(speed,1.)*12.2+maxf(speed-1.,0.)*6. if human else speed*10.
-	phase=fmod(phase+dt*cadence,TAU)
+	phase=fmod(phase+dt*speed*10.,TAU)
 	var stride:=sin(phase)*speed
-	# Lower the hips at full extension. The planted boot stays on the ground.
-	var step:=stride*.184
-	body.position.y=(-.5+sqrt(maxf(0.,.25-step*step))-crouch) if human else absf(stride)*.024
+	body.position.y=absf(stride)*.024
 	for i in 2:
-		var side:=1. if i else -1.
-		var swing:=stride*side
+		var swing:=stride*(1. if i else -1.)
 		arms[i].position.y=1.056+body.position.y
-		if human:
-			walk(i,step*side,travel,maxf(0.,cos(phase)*side)*speed*.074)
-			arms[i].rotation=Vector3(swing*.33+.07,0,0)
-			sleeves[i].position=arms[i].transform*(Vector3.DOWN*.25)
-			sleeves[i].rotation=Vector3(arms[i].rotation.x-.12,0,0)
-		else:
-			legs[i].rotation.x=-swing*.49
-			arms[i].rotation.x=swing*.32
+		legs[i].rotation.x=-swing*.49
+		arms[i].rotation.x=swing*.32
 	head.position.y=1.142+body.position.y
 	head.rotation.z=stride*.04
