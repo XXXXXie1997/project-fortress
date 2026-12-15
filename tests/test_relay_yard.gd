@@ -38,12 +38,18 @@ func check_view():
 		var model = stage.models[unit.get_instance_id()].mesh
 		assert(model.position.distance_to(stage.flat(unit.position)) < .001)
 	var size := root.get_visible_rect().size
-	for pt in [Vector2.ZERO, size, size*.5, size*-.4, size*3.]:
+	for pt in [Vector2.ZERO, size, size*.5, size*-.4, size*3., Vector2(size.x,0), Vector2(0,size.y),
+			Vector2(size.x*.5,size.y), Vector2(size.x,size.y*.5), Vector2(0,size.y*.5), Vector2(size.x*.5,0)]:
 		var delta: Vector2 = pt - size*.5
 		var lead := Handling.lead(pt,size)
 		assert(lead.dot(delta) >= 0. and lead.length() <= delta.length()+.1)
 		assert(absf(lead.cross(delta.normalized())) < .1)
-		assert(absf(lead.x) <= size.x*.371 and absf(lead.y) <= size.y*.371)
+		assert(absf(lead.x) <= size.x*.236 and absf(lead.y) <= size.y*.176)
+		var foot:Vector2=(size*.5-lead)*1280./size.x
+		assert(Rect2(309,135,662,475).encloses(Rect2(foot-Vector2(28,92),Vector2(56,100))))
+		for width in [60.,200.,275.]:
+			var text:=Rect2(Handling.notice_position(foot,width),Vector2(width,36))
+			assert(Rect2(309,134,662,473).encloses(text))
 	var store: Dictionary = arena.state.base.energy_store
 	var amount: float = store.energy
 	store.energy = 0.

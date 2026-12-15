@@ -21,6 +21,8 @@ var tasks:=[]
 var last_tasks:=[]
 const Dusk=preload("res://scripts/relay/dusk.gd")
 const Works=preload("res://scripts/relay/works.gd")
+const Watch=preload("res://scripts/relay/watch.gd")
+var watch:={}
 var defense:={}
 var assessment_left:=0.
 const Quests=preload("res://scripts/ui/progression/quest_presentation.gd")
@@ -33,7 +35,7 @@ func _ready():
 	strong=Screen.headline()
 	hud=arena.hud
 	hud.task_tracker.set_meta("minimal_hud",true)
-	for item in [hud.label,hud.card,hud.quick,hud.task_tracker,hud.weapon_icon,hud.tactical_icon,hud.mini_widget,arena.management.resource_status]:
+	for item in [hud.loss_warning,hud.label,hud.card,hud.quick,hud.task_tracker,hud.weapon_icon,hud.tactical_icon,hud.mini_widget,arena.management.resource_status]:
 		item.modulate.a=0.
 		if item is Control:item.mouse_filter=Control.MOUSE_FILTER_IGNORE
 	for node in arena.session_context.shell.overlay.get_children():
@@ -98,6 +100,10 @@ func _process(_delta):
 	size=get_viewport_rect().size/factor
 	refresh_tasks()
 	assessment_left-=_delta
+	if arena.running:
+		watch=Watch.read(arena)
+	else:
+		watch.clear()
 	if arena.state.phase!="dusk":
 		defense.clear()
 		assessment_left=0.
@@ -140,7 +146,8 @@ func vitals():
 	bar(41,109,224,store.energy/maxf(store.capacity,1.),Ice)
 	var shield:Dictionary=arena.state.base.shield
 	var text:="护盾门" if shield.energy>0 else "护盾未启用"
-	caption(Vector2(41,149),text,Ice if shield.energy>0 else Gold,16,true)
+	if watch.get("broken",false):text="护盾已破"
+	caption(Vector2(41,149),text,Ice if shield.energy>0 else (Watch.Alert if watch.get("broken",false) else Gold),16,true)
 	caption(Vector2(151,149),"%d / %d"%[shield.energy,shield.capacity],Paper,16,true,115.,HORIZONTAL_ALIGNMENT_RIGHT)
 	var notes:=[]
 	if not arena.station_active():notes.append("能源站停用")
@@ -156,8 +163,9 @@ func vitals():
 		for i in notes.size():
 			caption(Vector2(39,235+i*28),notes[i],Gold,16,true)
 
+	var y:=207+(21+notes.size()*28 if not notes.is_empty() else 0)
+	if not watch.is_empty():Watch.squad(self,y,watch)
 	if not defense.is_empty():
-		var y:=207+(21+notes.size()*28 if not notes.is_empty() else 0)
 		var signs:=Dusk.signs(defense).split("    /    ",false)
 		var tint:=Dusk.tone(defense)
 		plate(24,y,258,108+27*signs.size())
@@ -260,3 +268,4 @@ func _draw():
 	strip()
 	minimap()
 	tracker()
+	Watch.warning(self)

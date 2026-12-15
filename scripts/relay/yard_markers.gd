@@ -6,6 +6,10 @@ const Elevation={"warehouse":120,"quest":192,"technology":148,"workstation":119,
 var arena
 var stage
 var preview
+const Works=preload("res://scripts/relay/works.gd")
+const Gate=preload("res://scripts/base/base_geometry.gd")
+var near_gate:=0
+var breached:=0
 var warnings=preload("res://scripts/relay/warnings.gd").new()
 var factor:=1.
 var obstacles:Array[Rect2]=[]
@@ -110,6 +114,9 @@ func combat_marks(protect_bodies:=false,separate_prompt:=false):
 	var zoom:float=arena.player.camera.zoom.x/factor
 	var canvas:Transform2D=arena.get_canvas_transform()
 	var alive:=0
+	var guarding:bool=arena.get("running")==true
+	near_gate=0
+	breached=0
 	var bodies:Array[Rect2]=[]
 	warnings.panels.clear()
 	var bars:Array[Rect2]=[]
@@ -125,18 +132,25 @@ func combat_marks(protect_bodies:=false,separate_prompt:=false):
 		var d:Dictionary=actor.record()
 		if d.vitals.hp<=0:continue
 		alive+=1
+		if guarding:
+			var point:Vector2=arena.grid.world_to_logical(actor.global_position)
+			if point.x<Gate.GATE.x-Gate.WALL:breached+=1
+			elif point.distance_squared_to(Gate.GATE)<=pow(3.*Gate.CELL,2):near_gate+=1
 		var at:Vector2=canvas*actor.global_position/factor
 		if not Rect2(-64,-32,1408,880).has_point(at):continue
 		warnings.draw(self,actor,d,at,zoom,bodies,bars)
 		obstacles.append(bars[-1].grow(4))
 	if protect_bodies:obstacles.append_array(bodies)
-	if arena.get("running")==true:
-		var box:=Rect2(378,22,524,40)
+	if guarding:
+		var box:=Rect2(346,22,588,44)
 		draw_rect(box,shade)
-		draw_rect(Rect2(box.position,Vector2(3,40)),Screen.AMBER)
-		var shield:Dictionary=arena.state.base.shield
-		var counter:="守夜    /    场内 %d    ·    待入场 %d    /    护盾  %d / %d"%[alive,arena.queue.size(),shield.energy,shield.capacity]
-		draw_string(face,Vector2(378,48),counter,HORIZONTAL_ALIGNMENT_CENTER,524,text_size,pale)
+		var urgent:=Color("ff9981") if breached>0 else Screen.AMBER
+		draw_rect(Rect2(box.position,Vector2(3,44)),urgent)
+		draw_texture(Works.icon("wave"),Vector2(360,28))
+		var pressure:="已闯入 %d"%breached if breached else "门外近敌 %d"%near_gate
+		draw_string(face,Vector2(403,50),pressure,HORIZONTAL_ALIGNMENT_LEFT,150,text_size,urgent)
+		draw_rect(Rect2(550,33,1,22),Color("4c5b63"))
+		draw_string(face,Vector2(567,50),"场内 %d    /    待入场 %d"%[alive,arena.queue.size()],HORIZONTAL_ALIGNMENT_CENTER,348,text_size,pale)
 		obstacles.append(box)
 	var primary:String=arena.session_context.shell.near_candidate()
 	for pair in stage.people.visitors:
@@ -158,14 +172,14 @@ func _draw():
 	if not arena.placing_type.is_empty():
 		preview.draw(self)
 		return
-	obstacles.assign([Rect2(12,10,282,288),Rect2(990,10,282,194 if arena.state.quests.active.is_empty() else 241+28*arena.state.quests.active.size()),Rect2(10,514,298,197),
+	obstacles.assign([Rect2(12,10,282,496 if arena.running else (390 if arena.state.phase=="dusk" else 288)),Rect2(990,10,282,194 if arena.state.quests.active.is_empty() else 241+28*arena.state.quests.active.size()),Rect2(10,514,298,197),
 		Rect2(428,595,423,120),Rect2(870,646,400,67),Rect2(566,262,148,123)])
 	var phases:Control=arena.session_context.shell.phases
 	if phases.visible:
 		obstacles.append(Rect2(phases.position/factor-Vector2(23,16),phases.size+Vector2(42,33)))
 	var shell=arena.session_context.shell
-	if shell.phase_note.visible:obstacles.append(Rect2(385,92,510,44))
-	if arena.hud.loss_warning.visible:obstacles.append(Rect2(328,89,624,86))
+	if shell.phase_note.visible:obstacles.append(Rect2(shell.phase_note.position/factor,Vector2(510,44)))
+	if arena.hud.loss_warning.visible:obstacles.append(Rect2(328,76,624,56))
 	combat_marks()
 	for first in [true,false]:
 		for unit in arena.fixtures:

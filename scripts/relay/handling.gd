@@ -4,8 +4,9 @@ const Layout = preload("res://scripts/ui/pixel_layout.gd")
 const Screen = preload("res://scripts/relay/screen.gd")
 const IN_SECONDS := .16
 const OUT_SECONDS := .135
-const EDGE_START := .46
-const EDGE_LIMIT := .74
+# Leave room for both HUD columns and the actor's shoulders at full aim.
+const EDGE_START := .75
+const EDGE_LIMIT := Vector2(.47,.35)
 const INK := Color("091018")
 const STAMINA := Color("efd16a")
 const ALERT := Color("ff7960")
@@ -67,9 +68,10 @@ static func lead(mouse: Vector2, viewport: Vector2) -> Vector2:
 	var half := viewport * .5
 	var delta := mouse - half
 	if not delta.is_finite() or half.x <= 0 or half.y <= 0: return Vector2.ZERO
-	var ratio := maxf(absf(delta.x / half.x),absf(delta.y / half.y))
+	var edge := half * EDGE_LIMIT
+	var ratio := maxf(absf(delta.x / edge.x),absf(delta.y / edge.y))
 	if ratio <= EDGE_START: return delta
-	var span := EDGE_LIMIT - EDGE_START
+	var span := 1. - EDGE_START
 	return delta * ((EDGE_START + span * tanh((ratio - EDGE_START) / span)) / ratio)
 
 func frame(dt: float, aiming: bool, target_zoom: float, blocked: bool) -> void:
@@ -158,6 +160,11 @@ func sync_actions(dt: float, blocked: bool) -> void:
 	last_cooldown = actor.cooldown
 	queue_redraw()
 
+static func notice_position(foot:Vector2,width:float) -> Vector2:
+	# Clear the watch banner above, shortcut slots below, and both side panels.
+	var x:=clampf(foot.x-width*.5,311.,969.-width)
+	return Vector2(x,foot.y-116. if foot.y>=252. else foot.y+27.).round()
+
 func _draw() -> void:
 	if not is_instance_valid(actor) or focus_lost or session.interface_open() or session.mounting: return
 	var state: Dictionary = actor.arena.state.player.combat
@@ -184,8 +191,7 @@ func _draw() -> void:
 	var font := Screen.headline()
 	var text_size := maxi(17,ceili(10./factor))
 	var width := ceilf(font.get_string_size(feedback,HORIZONTAL_ALIGNMENT_LEFT,-1,text_size).x)+26.
-	var offset := Vector2(-width*.5,-116.) if foot.y >= 120 else Vector2(-width*.5,28.)
-	var origin := (foot + offset).clamp(Vector2(12,12),size/factor-Vector2(width+12,52)).round()
+	var origin := notice_position(foot,width)
 	var alpha := minf(1.,notice_left*9.)
 	draw_rect(Rect2(origin,Vector2(width,36)),Color(INK,alpha*.92))
 	draw_string(font,origin+Vector2(0,24),feedback,HORIZONTAL_ALIGNMENT_CENTER,width,text_size,Color(ALERT if warning else Screen.PAPER,alpha))

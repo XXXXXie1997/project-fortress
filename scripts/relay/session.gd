@@ -117,7 +117,8 @@ func _process(delta: float) -> void:
 	if phase_note.visible:
 		phase_note.scale = panel.scale
 		phase_note.size = Vector2(510,44)
-		phase_note.position = Vector2(385,92) * panel.scale.x
+		var warned:bool = is_instance_valid(arena) and arena is BaseArena and arena.hud.loss_warning.visible
+		phase_note.position = Vector2(385,136 if warned else 92) * panel.scale.x
 	var anchor := Vector2(82,285) if overlay_mode == "start" else ((curtain.size-panel.size)*0.5).round()
 	panel.position = anchor * panel.scale.x
 
@@ -168,11 +169,19 @@ func refresh_phase_controls() -> void:
 
 func show_base_containers() -> void:
 	super.show_base_containers()
+	for child in rows.get_children():
+		if child is Button:
+			var art:="return" if child.text=="关闭" else ("relics" if child.text.begins_with("前代") else "loot")
+			preload("res://scripts/relay/works.gd").decorate(child,art)
 	limit_list()
 
 func show_night_loot() -> void:
-	super.show_night_loot()
-	limit_list()
+	overlay_mode = "stage"
+	clear("守夜    /    战利品",820)
+	var rewards := preload("res://scripts/relay/night_loot.gd").new()
+	rows.add_child(rewards)
+	rewards.setup(self)
+	message_line()
 
 func cancel_overlay() -> void:
 	if writing or exiting: return
