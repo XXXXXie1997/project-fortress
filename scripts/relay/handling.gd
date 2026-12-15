@@ -15,9 +15,11 @@ var actor
 var session
 var amount := 0.0
 var sampled_cursor := Vector2.ZERO
+var render_cursor := Vector2.ZERO
 var charge_attempt := false
 var focus_lost := false
 var held := false
+var pending_release := {}
 var feedback := ""
 var notice_left := 0.0
 var warning := false
@@ -37,6 +39,10 @@ func _ready() -> void:
 	process_physics_priority = 80
 	get_window().focus_exited.connect(blur)
 	get_window().focus_entered.connect(refocus)
+	# A new actor can appear while the previous scene still owned a press.
+	held = pointer_down()
+	capture_keys()
+	if DisplayServer.get_name() != "headless" and not get_window().has_focus(): blur()
 	last_slot = actor.slot
 	last_charge = actor.arena.state.player.combat.charging
 	actor.camera.zoom = Vector2.ONE * Layout.world_scale()
@@ -50,13 +56,49 @@ func blur() -> void:
 	queue_redraw()
 
 func refocus() -> void:
+	capture_keys()
+	held = pointer_down()
 	focus_lost = false
+
+func _input(event: InputEvent) -> void:
+	# A release and new press may both arrive between two physics ticks.
+	if focus_lost or event.is_pressed(): return
+	if held and (event.is_action_released("fire") or event.is_action_released("aim")) and not pointer_down():
+		held = false
+	if pending_release.is_empty(): return
+	for action in pending_release.keys():
+		if event.is_action_released(action): pending_release.erase(action)
+
+func capture_keys() -> void:
+	pending_release.clear()
+	for action in [&"move_left",&"move_right",&"move_up",&"move_down",&"sprint"]:
+		if Input.is_action_pressed(action): pending_release[action] = true
+
+func movement() -> Vector2:
+	if focus_lost: return Vector2.ZERO
+	# Keep fresh directions responsive even while a previous key is still down.
+	if not pending_release.is_empty():
+		for action in pending_release.keys():
+			if not Input.is_action_pressed(action): pending_release.erase(action)
+		if not pending_release.is_empty():
+			return Vector2(strength(&"move_right") - strength(&"move_left"),
+					strength(&"move_down") - strength(&"move_up")).limit_length()
+	return Input.get_vector(&"move_left",&"move_right",&"move_up",&"move_down")
+
+func strength(action: StringName) -> float:
+	return 0. if pending_release.has(action) else Input.get_action_strength(action)
+
+func can_sprint() -> bool:
+	return not focus_lost and not pending_release.has(&"sprint")
+
+func pointer_down() -> bool:
+	return Input.is_action_pressed("fire") or Input.is_action_pressed("aim")
 
 func capture_pointer() -> void:
 	held = true
 
 func gate(ui: bool) -> bool:
-	var down := Input.is_action_pressed("fire") or Input.is_action_pressed("aim")
+	var down := pointer_down()
 	if ui or focus_lost or session.interface_open():
 		held = down
 		return true
@@ -85,6 +127,15 @@ func frame(dt: float, aiming: bool, target_zoom: float, blocked: bool) -> void:
 	actor.camera.zoom = Vector2.ONE * zoom
 	sampled_cursor = view.get_mouse_position()
 	actor.camera.position = lead(sampled_cursor,view.get_visible_rect().size) * weight / zoom
+
+# Physics still owns the camera and decisions. Draw the reticle at the same
+# pointer sample as the figure, including render frames between physics ticks.
+func visual_target() -> Vector2:
+	var cursor := get_viewport().get_mouse_position()
+	if cursor != render_cursor:
+		render_cursor = cursor
+		queue_redraw()
+	return actor.get_canvas_transform().affine_inverse() * render_cursor
 
 func hint(message: String, danger := false, duration := .85) -> void:
 	feedback = message
@@ -169,7 +220,7 @@ func _draw() -> void:
 	if not is_instance_valid(actor) or focus_lost or session.interface_open() or session.mounting: return
 	var state: Dictionary = actor.arena.state.player.combat
 	var factor := Layout.ui_scale(size)
-	var cursor := get_viewport().get_mouse_position()
+	var cursor := render_cursor
 	var foot: Vector2 = actor.get_global_transform_with_canvas().origin
 	draw_set_transform(Vector2.ZERO,0,Vector2.ONE*factor)
 	cursor /= factor

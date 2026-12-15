@@ -15,9 +15,10 @@ func run():
 	for frame in 240:await physics_frame
 	await walk_to(starting_position)
 	var prepared_energy:=carried_energy()
-	print("MANUAL_PREPARED energy=",prepared_energy," base=",shell.coordinator.state.base.get("energy",{}))
-	await click("留在基地至黄昏")
-	await click("亲自守夜")
+	print("MANUAL_PREPARED energy=",prepared_energy," base=",shell.coordinator.state.base.get("energy_store",{}))
+	await phase_key(KEY_F2)
+	assert(shell.coordinator.state.phase == "dusk")
+	await phase_key(KEY_F1)
 	while shell.mounting or shell.mount_queued: await process_frame
 	var frames:=0
 	while shell.coordinator.state.phase=="night" and not shell.coordinator.state.cycle.failed and frames<4200:
@@ -67,8 +68,7 @@ func run():
 	while shell.mounting or shell.mount_queued:await process_frame
 	assert(shell.coordinator.shutdown().ok)
 	print("SESSION_MANUAL_REAL_PROJECTILES_PASS")
-	shell.audio_manager.shutdown_audio();await create_timer(0.1,true).timeout
-	quit()
+	shell.request_exit()
 
 func carried_energy()->float:
 	var energy:=0.0
@@ -92,16 +92,13 @@ func walk_to(goal:Vector2):
 	move(Vector2.ZERO)
 	assert(shell.arena.player.position.distance_to(goal)<=15,"Preparation route unreachable")
 
-func button_in(node:Node,prefix:String)->Button:
-	if node is Button and node.text.begins_with(prefix) and node.is_visible_in_tree():return node
-	for child in node.get_children():
-		var found:=button_in(child,prefix)
-		if found!=null:return found
-	return null
-func click(prefix:String):
+func phase_key(key:Key):
 	for frame in 3:await process_frame
-	var button:=button_in(shell,prefix);assert(button!=null)
-	var point:=button.get_global_rect().get_center()
+	assert(shell.phases.visible)
 	for pressed in [true,false]:
-		var event:=InputEventMouseButton.new();event.button_index=MOUSE_BUTTON_LEFT;event.position=point;event.global_position=point;event.pressed=pressed;Input.parse_input_event(event)
+		var event:=InputEventKey.new()
+		event.keycode=key
+		event.physical_keycode=key
+		event.pressed=pressed
+		root.push_input(event,true)
 		await process_frame

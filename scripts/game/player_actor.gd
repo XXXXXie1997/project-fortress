@@ -39,7 +39,7 @@ func _unhandled_input(event):
  var s:Dictionary=arena.state.player.combat
  if arena.hud!=null and (arena.hud.opened or (arena.hud.inventory_panel!=null and arena.hud.inventory_panel.visible)):return
  if handling!=null:
-  if handling.focus_lost:return
+  if handling.focus_lost or (event.is_action_pressed('sprint') and not handling.can_sprint()):return
   handling.command(event)
  if event.is_action_pressed('weapon_next') or event.is_action_pressed('weapon_previous'):
   clear_charge_selection()
@@ -53,11 +53,15 @@ func _unhandled_input(event):
   clear_charge_selection()
   s.charging=not s.charging
  if event.is_action_pressed('dodge'):
-  if ActionRules.dodge(s,Input.get_vector('move_left','move_right','move_up','move_down'),get_global_mouse_position()-global_position,effective_config(),action_stamina_factor()):arena.emit_sfx('dodge',global_position)
+  if ActionRules.dodge(s,movement_input(),get_global_mouse_position()-global_position,effective_config(),action_stamina_factor()):arena.emit_sfx('dodge',global_position)
  for i in range(6):
   if event.is_action_pressed('quick_%d'%(i+1)):
    var type:String=arena.state.player.quick[i]
    if type!='' and arena.inventory.consume(arena.state,type,1):DamageRules.start_heal(heals,arena.inventory.definitions[type].get('heal',{}))
+func movement_input()->Vector2:
+ if handling!=null:return handling.movement()
+ return Input.get_vector('move_left','move_right','move_up','move_down')
+
 func _physics_process(dt):
  if not Input.is_mouse_button_pressed(MOUSE_BUTTON_LEFT):progression_pointer_guard=false
  growth_bridge.observe(arena.state,arena.inventory)
@@ -69,12 +73,14 @@ func _physics_process(dt):
  var effects:Dictionary=WeaponRules.extra_effects(extras,effective_config())
  var burden:Dictionary=encumbrance()
  var stamina_factor:float=effects.stamina_factor*burden.stamina_factor
- var move=Input.get_vector('move_left','move_right','move_up','move_down')
+ var move=movement_input()
  if inventory_movement_locked:move=Vector2.ZERO
  var aim:Vector2=aim_origin().direction_to(get_global_mouse_position())
  var ui_open:bool=progression_ui_blocked or progression_pointer_guard or (arena.hud!=null and (arena.hud.opened or (arena.hud.inventory_panel!=null and arena.hud.inventory_panel.visible)))
  if handling!=null:ui_open=handling.gate(ui_open)
- ActionRules.tick(s,dt,effective_config(),Input.is_action_pressed('aim') and not ui_open,(sprint_latched if arena.hud.sprint_toggle else Input.is_action_pressed('sprint')),move!=Vector2.ZERO,false,stamina_factor)
+ var sprint:=sprint_latched if arena.hud.sprint_toggle else Input.is_action_pressed('sprint')
+ if handling!=null and not handling.can_sprint():sprint=false
+ ActionRules.tick(s,dt,effective_config(),Input.is_action_pressed('aim') and not ui_open,sprint,move!=Vector2.ZERO,false,stamina_factor)
  velocity=move*180.0*ActionRules.movement_factor(s,effective_config())*burden.speed_factor
  if s.dodge_left>0 and not inventory_movement_locked:velocity=Vector2(s.dodge_direction[0],s.dodge_direction[1])*500*burden.speed_factor
  collision_mask=collision_mask_for_action(s.dodge_left>0)
@@ -164,7 +170,7 @@ func sync_visual_state():
  var attachment_type:int=['light','laser','launcher'].find(definition.get('tactical_type',''))
  var ranged:bool=spec.get('kind','')=='ranged'
  var attached:bool=ranged and attachment_type>=0 and plugin.get('container_id','')=='plugin'
- visual.aim=aim_origin().direction_to(get_global_mouse_position())
+ visual.aim=aim_origin().direction_to(handling.visual_target() if handling!=null else get_global_mouse_position())
  visual.moving=velocity.length()>0
  visual.charging=s.charging and ranged
  visual.dodging=s.dodge_left>0

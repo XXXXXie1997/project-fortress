@@ -133,6 +133,31 @@ func check_input():
 	await pointer(MOUSE_BUTTON_LEFT,false,center)
 	assert(item.energy < before)
 
+func check_focus():
+	var pos: Vector2 = player.position
+	var before: float = player.item().energy
+	player.sprint_latched = true
+	player.handling.blur()
+	for action in ["move_right","sprint","aim","fire"]: Input.action_press(action)
+	await steps(12)
+	assert(not player.sprint_latched)
+	player.handling.refocus()
+	await steps(12)
+	assert(player.position == pos and player.item().energy == before)
+	assert(not arena.state.player.combat.sprinting and player.handling.amount == 0.)
+	Input.action_press("move_left")
+	await steps(3)
+	assert(player.position.x < pos.x and not arena.state.player.combat.sprinting)
+	for action in ["move_left","move_right","sprint","aim","fire"]: Input.action_release(action)
+	await steps(3)
+	Input.action_press("move_right")
+	Input.action_press("sprint")
+	await steps(3)
+	assert(player.velocity.x > 0. and arena.state.player.combat.sprinting)
+	Input.action_release("move_right")
+	Input.action_release("sprint")
+	await steps(4)
+
 func run():
 	shell = Session.instantiate()
 	root.add_child(shell)
@@ -144,12 +169,22 @@ func run():
 	await check_view()
 	await check_charge()
 	await check_input()
+	await check_focus()
 	var pos: Vector2 = player.position
 	var energy: float = player.item().energy
 	assert(c.shutdown().ok)
+	for action in ["move_right","sprint","aim","fire"]: Input.action_press(action)
 	assert(c.restore().ok)
 	await settle()
+	await steps(20)
+	assert(not arena.state.player.combat.aiming and player.handling.amount == 0.)
+	for action in ["move_right","sprint","aim","fire"]: Input.action_release(action)
+	await steps(4)
 	assert(player.position.distance_to(pos) < .01 and is_equal_approx(energy,player.item().energy))
 	await check_view()
+	Input.action_press("fire")
+	await steps(3)
+	Input.action_release("fire")
+	assert(player.item().energy < energy)
 	print("RELAY_YARD_INPUT_RESTORE_PASS")
 	shell.request_exit()
