@@ -183,13 +183,30 @@ func show_night_loot() -> void:
 	rewards.setup(self)
 	message_line()
 
+func show_failure() -> void:
+	overlay_mode = "failure"
+	get_tree().paused = true
+	clear("基地失守    /    选择下一步",994)
+	var choices := preload("res://scripts/relay/recovery.gd").new()
+	rows.add_child(choices)
+	message_line()
+	choices.setup(self)
+
 func cancel_overlay() -> void:
 	if writing or exiting: return
 	match overlay_mode:
 		"confirm": show_start()
 		"exit": show_pause()
+		"failure": rows.get_child(1).reset()
 		"settings": return_from_settings()
 		_: super.cancel_overlay()
+
+func _save_error(result: Dictionary) -> void:
+	# A rejected replacement is removed from the write queue. Retrying the
+	# current run would only save the failed world, not the selected replacement.
+	if overlay_mode=="failure" and coordinator.saver.pending.is_empty() and coordinator.saver.worker==null:
+		return
+	super._save_error(result)
 
 func report(result: Dictionary) -> void:
 	if not panel.visible and not mount_queued and not mounting and not coordinator.state.is_empty():
@@ -430,7 +447,8 @@ func request_exit() -> void:
 	if not saved.ok:
 		exiting = false
 		world_host.process_mode = previous_mode
-		show_pause()
+		if coordinator.state.get("cycle",{}).get("failed",false): show_failure()
+		else: show_pause()
 		_save_error(saved)
 		return
 

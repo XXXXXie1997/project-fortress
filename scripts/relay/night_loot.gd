@@ -11,6 +11,7 @@ var list := VBoxContainer.new()
 
 static func title(id:String) -> String:
 	var day:=id.get_slice(":",id.get_slice_count(":")-1)
+	if day.is_valid_float() and float(day)==floorf(float(day)): day=str(int(float(day)))
 	if id.begins_with("legacy:"):return "前代遗留    /    第 %s 夜"%day if day.is_valid_int() else "前代遗留"
 	return "第 %s 夜"%day if id.begins_with("night:") and day.is_valid_int() else "往期守夜"
 
@@ -25,7 +26,7 @@ func setup(session):
 	var pending:Dictionary=s.cycle.pending_loot
 	var last:Dictionary=s.session.get("last_night",{})
 	var day:int=s.day-1
-	var outcome:Dictionary=s.cycle.results.get("night:%d"%day,{})
+	var outcome:Dictionary=s.cycle.results.get("night:%d"%day,s.cycle.results.get("night:%d.0"%day,{}))
 	add_theme_constant_override("separation",12)
 	if not outcome.is_empty():
 		var bar:=HBoxContainer.new()

@@ -178,6 +178,8 @@ func _draw():
 	if phases.visible:
 		obstacles.append(Rect2(phases.position/factor-Vector2(23,16),phases.size+Vector2(42,33)))
 	var shell=arena.session_context.shell
+	if not arena.running and not arena.state.world.exploration.death_bags.is_empty():
+		obstacles.append(Rect2(307,23,666,46))
 	if shell.phase_note.visible:obstacles.append(Rect2(shell.phase_note.position/factor,Vector2(510,44)))
 	if arena.hud.loss_warning.visible:obstacles.append(Rect2(328,76,624,56))
 	combat_marks()

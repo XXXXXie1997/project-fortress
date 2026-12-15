@@ -22,6 +22,7 @@ var last_tasks:=[]
 const Dusk=preload("res://scripts/relay/dusk.gd")
 const Works=preload("res://scripts/relay/works.gd")
 const Watch=preload("res://scripts/relay/watch.gd")
+var lost_bag:=""
 var watch:={}
 var defense:={}
 var assessment_left:=0.
@@ -34,6 +35,7 @@ func _ready():
 	regular=Kit.pixel_font()
 	strong=Screen.headline()
 	hud=arena.hud
+	lost_bag=return_notice(arena)
 	hud.task_tracker.set_meta("minimal_hud",true)
 	for item in [hud.loss_warning,hud.label,hud.card,hud.quick,hud.task_tracker,hud.weapon_icon,hud.tactical_icon,hud.mini_widget,arena.management.resource_status]:
 		item.modulate.a=0.
@@ -43,6 +45,19 @@ func _ready():
 			keys=node
 			keys.modulate.a=0.
 	_process(0.)
+
+static func return_notice(world) -> String:
+	var s:Dictionary=world.state
+	var id:="death_%s"%s.expedition.get("id","")
+	# Old saves decode numeric session IDs as floats while the bag key is a string.
+	if not s.world.exploration.death_bags.has(id) and typeof(s.expedition.get("id"))==TYPE_FLOAT:
+		id="death_%d"%s.expedition.id
+	var bag:Dictionary=s.world.exploration.death_bags.get(id,{})
+	if bag.is_empty() or s.phase=="night" or bag.expires_day<=s.day: return ""
+	if world.inventory.items_in(s,id).is_empty():return "探索失败    /    随身背包为空，未掉落物品"
+	var maps:Dictionary=world.session_context.coordinator.services.exploration.maps
+	var place:String=maps.get(bag.map_id,{}).get("title","野外").get_slice("：",0)
+	return "遗物袋留在%s    /    第 %d 天清晨消失    /    到达后按 M 定位"%[place,bag.expires_day]
 
 func _exit_tree():
 	if is_instance_valid(keys):keys.modulate.a=1.
@@ -269,3 +284,7 @@ func _draw():
 	minimap()
 	tracker()
 	Watch.warning(self)
+	if not lost_bag.is_empty() and not arena.running:
+		plate(307,23,666,46)
+		draw_texture(Works.icon("relics"),Vector2(316,30))
+		caption(Vector2(352,53),lost_bag,Gold,17,true,610,HORIZONTAL_ALIGNMENT_CENTER)
