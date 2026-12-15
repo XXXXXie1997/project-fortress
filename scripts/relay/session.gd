@@ -55,6 +55,7 @@ func mount_current() -> void:
 	if not arena.session_context.ready or not is_instance_valid(arena.player): return
 	var actor = arena.player
 	if actor.handling != null: return
+	actor.progression_panel.presentation = preload("res://scripts/relay/progress.gd").new(actor.progression_panel)
 	var layer := CanvasLayer.new()
 	layer.layer = 2
 	actor.add_child(layer)
@@ -134,7 +135,31 @@ func _input(event: InputEvent):
 		if is_instance_valid(arena) and is_instance_valid(arena.player):
 			if panel.visible or (phases.visible and phases.get_global_rect().has_point(event.position)) or (save_notice.visible and save_notice.get_global_rect().has_point(event.position)):
 				arena.player.progression_pointer_guard = true
+	if event is InputEventKey and event.pressed and not event.echo and event.physical_keycode==KEY_P:
+		if is_instance_valid(arena) and not mounting and not mount_queued and not interface_open():
+			show_profile()
+			get_viewport().set_input_as_handled()
+			return
 	super._input(event)
+
+func show_profile():
+	overlay_mode = "player"
+	clear("玩家信息", 940)
+	var heading:Label = rows.get_child(0)
+	var bar := HBoxContainer.new()
+	bar.add_theme_constant_override("separation", 12)
+	rows.add_child(bar)
+	preload("res://scripts/relay/works.gd").badge(bar, preload("res://scripts/relay/insignia.gd").icon("profile"), 40)
+	heading.reparent(bar, false)
+	heading.autowrap_mode = TextServer.AUTOWRAP_OFF
+	heading.vertical_alignment = VERTICAL_ALIGNMENT_CENTER
+	heading.size_flags_horizontal = Control.SIZE_EXPAND_FILL
+	Screen.line(bar, "世界仍在运行    /    P  玩家信息", Screen.ICE, 16).vertical_alignment = VERTICAL_ALIGNMENT_CENTER
+	button("关闭  Esc", cancel_overlay).reparent(bar, false)
+	var profile := preload("res://scripts/relay/profile.gd").new()
+	rows.add_child(profile)
+	profile.setup(self)
+	Screen.line(rows, "关闭后按  Tab  查看背包与装备      /      T  分配天赋点", Screen.PAPER, 16)
 
 func refresh_phase_controls() -> void:
 	super.refresh_phase_controls()

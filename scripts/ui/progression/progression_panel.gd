@@ -7,6 +7,7 @@ var box:PanelContainer
 var rows:VBoxContainer
 var feedback:Label
 var permission:Callable
+var presentation
 var terminal:=false
 var reset_dialog:ConfirmationDialog
 var revision:=''
@@ -37,7 +38,9 @@ func handle_input(event):
  elif visible and event.is_action_pressed('cancel'):
   close();get_viewport().set_input_as_handled()
 func open_view(selected:String,is_terminal:bool=false):
- mode=selected;terminal=is_terminal and at_base();visible=true;actor.progression_ui_blocked=true;refresh()
+ mode=selected;terminal=is_terminal and at_base();visible=true;actor.progression_ui_blocked=true
+ if presentation!=null:presentation.begin()
+ refresh()
  preload('res://scripts/ui/panel_transition.gd').reveal(box)
 func close():
  preload('res://scripts/ui/panel_transition.gd').dismiss(box)
@@ -49,6 +52,9 @@ func _process(_dt):
  if not is_instance_valid(actor):queue_free();return
  if not visible:return
  if terminal and not at_base():terminal=false;refresh()
+ if presentation!=null and presentation.handles():
+  presentation.tick()
+  return
  var current:=str(actor.arena.state.day)+str(actor.arena.state.player.get('growth',{}))+str(actor.arena.state.quests)
  if revision!=current:revision=current;refresh()
 func label(text:String)->Label:
@@ -63,6 +69,9 @@ func result(ok:bool):
   committed.emit(s.progression.ui_revision)
 func refresh():
  for child in rows.get_children():rows.remove_child(child);child.queue_free()
+ if presentation!=null and presentation.handles():
+  presentation.refresh()
+  return
  var s:Dictionary=actor.arena.state
  var inv:InventoryService=actor.arena.inventory
  var growth:PlayerGrowth=actor.growth_bridge.growth
