@@ -11,6 +11,7 @@ var pause_origin := false
 var phase_note: Label
 var note_time := 0.0
 var writing := false
+var showing_contact := false
 
 const BaseArena = preload("res://scripts/base/actors/base_arena.gd")
 const Score = preload("res://scripts/relay/score.gd")
@@ -69,6 +70,25 @@ func mount_current() -> void:
 		arena.add_child(yard)
 
 func add_illustration(texture: Texture2D, extent: Vector2) -> void:
+	if texture == preload("res://assets/runtime/ui/field_kit/radio.png") and overlay_mode == "stage":
+		showing_contact = true
+		panel.custom_minimum_size.x = 760
+		var art := TextureRect.new()
+		art.texture = preload("res://assets/runtime/relay/contact.png")
+		art.custom_minimum_size = art.texture.get_size() * 2
+		art.expand_mode = TextureRect.EXPAND_IGNORE_SIZE
+		art.stretch_mode = TextureRect.STRETCH_KEEP_ASPECT_CENTERED
+		art.mouse_filter = Control.MOUSE_FILTER_IGNORE
+		rows.add_child(art)
+		rows.move_child(art,0)
+		var heading: Label = rows.get_child(1)
+		var header := HBoxContainer.new()
+		rows.add_child(header)
+		heading.reparent(header,false)
+		heading.size_flags_horizontal = Control.SIZE_EXPAND_FILL
+		var day := Screen.line(header,"第 %d 天    /    主线完成" % coordinator.state.day,Screen.AMBER,17)
+		day.vertical_alignment = VERTICAL_ALIGNMENT_CENTER
+		return
 	if is_instance_valid(arena) and arena.has_node("Compound") and extent==Vector2(72,72):
 		arena.management.facility_layout.art(rows,"hero" if overlay_mode=="player" else "visitor",false,128)
 		return
@@ -210,6 +230,7 @@ func show_loading_error_menu() -> void:
 	show_start()
 
 func clear(title: String, width := 540) -> void:
+	showing_contact = false
 	panel.theme = preload("res://scripts/ui/keeper_theme.gd").get_theme()
 	panel.texture_filter = CanvasItem.TEXTURE_FILTER_NEAREST
 	curtain.show_logo = overlay_mode == "start"
@@ -234,10 +255,18 @@ func clear(title: String, width := 540) -> void:
 func button(label: String, action: Callable, primary := false) -> Button:
 	var control := Button.new()
 	control.text = label
-	Screen.style_button(control,primary)
+	if showing_contact:
+		# The session owns completion and dismissal. Restyle its existing message.
+		var notice: Label = rows.get_child(-1)
+		notice.text = "信号已发出。你可以继续经营基地、接取委托、外出探索和守夜。"
+		notice.add_theme_color_override("font_color",Screen.PAPER)
+		notice.add_theme_font_size_override("font_size",19)
+		notice.custom_minimum_size.y = 48
+	Screen.style_button(control,primary or showing_contact)
 	control.pressed.connect(menu_click)
 	control.pressed.connect(action)
 	rows.add_child(control)
+	if showing_contact: control.grab_focus()
 	return control
 
 func menu_click() -> void:
@@ -248,6 +277,7 @@ func message_line() -> void:
 	status = Screen.line(rows,"",Screen.AMBER,17)
 	status.autowrap_mode = TextServer.AUTOWRAP_WORD_SMART
 	status.custom_minimum_size.y = 24
+	if showing_contact: status.hide()
 
 func show_start() -> void:
 	if not curtain.is_inside_tree():

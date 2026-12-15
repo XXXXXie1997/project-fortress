@@ -11,8 +11,10 @@ func run():
 	for i in 4:await process_frame
 	assert(shell.panel.visible and not shell.arena.player.progression_panel.visible)
 	assert(shell.arena.player.progression_ui_blocked)
-	for child in shell.rows.get_children():
-		if child is Button and child.text=="继续生存":child.pressed.emit()
+	# ReferenceLayout moves actions into a nested column on the next frame.
+	var actions: Array[Node] = shell.rows.find_children("*","Button",true,false)
+	assert(actions.size() == 1 and actions[0].text == "继续生存" and actions[0].is_visible_in_tree())
+	actions[0].pressed.emit()
 	assert(not shell.panel.visible and not shell.arena.player.progression_ui_blocked)
 	assert(shell.coordinator.shutdown().ok)
 	shell.audio_manager.shutdown_audio();await create_timer(.1,true).timeout
