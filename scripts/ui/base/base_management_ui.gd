@@ -217,6 +217,12 @@ func show_workstation(id: String) -> void:
 			for slot: String in state.items[weapon_id].plugins:button("卸下 "+slot,func():report(services.workstation.modify(state,id,weapon_id,"uninstall",slot),"已卸回仓库"))))
 	button("返回设施",func():inspect(id))
 func show_trade() -> void:
+	if facility_layout!=null:
+		for b:Dictionary in state.base.buildings.values():
+			if b.type=="trade":
+				facility_layout.open_activity(self,b.id,"trade","贸易站")
+				return
+		return
 	clear("贸易 · 双方放入交易篮后统一结算")
 	scroll.custom_minimum_size=Vector2(1120,584);root_panel.size=Vector2(1120,584)
 	var columns:=HBoxContainer.new();content.add_child(columns)

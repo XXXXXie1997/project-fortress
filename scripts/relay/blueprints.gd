@@ -197,6 +197,7 @@ func arrange(ui,title:String)->bool:
 		match activity:
 			"orders":page=preload("res://scripts/relay/orders.gd").new()
 			"farm":page=preload("res://scripts/relay/cultivation.gd").new()
+			"trade":page=preload("res://scripts/relay/exchange.gd").new()
 			"bench":page=preload("res://scripts/relay/workbench.gd").new()
 			_:return false
 		content.add_child(page)
