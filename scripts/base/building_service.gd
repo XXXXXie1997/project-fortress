@@ -71,13 +71,23 @@ func move(state: Dictionary, id: String, cell: Array, camera: Rect2i) -> bool:
 	state.base.buildings[id].cell = cell.duplicate()
 	return true
 
+# Read-only quotes use the same rounding as the transactions.
+static func repair_cost(b: Dictionary) -> Dictionary:
+	var costs := {}
+	if b.durability < b.maximum:
+		for key: String in b.paid: costs[key] = maxi(1, ceili(float(b.paid[key]) * (1.0 - float(b.durability) / b.maximum)))
+	return costs
+
+static func demolition_refund(b: Dictionary) -> Dictionary:
+	var refund := {}
+	for key: String in b.paid: refund[key] = floori(float(b.paid[key]) * b.durability / b.maximum)
+	return refund
+
 func repair(state: Dictionary, id: String) -> bool:
 	if not preparation(state) or not state.base.buildings.has(id): return false
 	var b: Dictionary = state.base.buildings[id]
 	if b.durability >= b.maximum: return false
-	var costs := {}
-	for key: String in b.paid: costs[key] = maxi(1, ceili(float(b.paid[key]) * (1.0 - float(b.durability) / b.maximum)))
-	if not pay(state, costs): return false
+	if not pay(state, repair_cost(b)): return false
 	state.base.buildings[id].durability = b.maximum
 	return true
 
@@ -85,9 +95,7 @@ func demolish(state: Dictionary, id: String) -> bool:
 	if not preparation(state) or not state.base.buildings.has(id): return false
 	var b: Dictionary = state.base.buildings[id]
 	if b.preset or b.has("order") or not b.get("batches", []).is_empty(): return false
-	var refund := {}
-	for key: String in b.paid: refund[key] = floori(float(b.paid[key]) * b.durability / b.maximum)
-	if not pay(state, {}, 0, refund): return false
+	if not pay(state, {}, 0, demolition_refund(b)): return false
 	state.base.buildings.erase(id)
 	return true
 
