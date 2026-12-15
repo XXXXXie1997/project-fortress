@@ -21,13 +21,28 @@ var push:=0.
 var turn:=0.
 var gaze:=0.
 var braced:=false
+var carry:=0.
+var raise_progress:=0.
+var focus:=0.
+var tuck:=0.
+var run_lowering:=0.
+
+# Keep the visual pose separate from the instantaneous aim / action lock.
+func hold(active:bool,aiming:bool,lowered:bool,dt:float):
+	var weight:=1. if active else 0.
+	carry=move_toward(carry,weight,dt*8.) if initialized else weight
+	var lift:=1. if active and aiming and not lowered else 0.
+	raise_progress=move_toward(raise_progress,lift,dt*6.8) if initialized else lift
+	focus=smoothstep(0.,1.,raise_progress)
+	var target:=1. if active and lowered else 0.
+	tuck=move_toward(tuck,target,dt*10.) if initialized else target
 
 func orient(fig,face:Vector2,travel:Vector2,speed:float,dt:float,locked:bool):
 	braced=locked
 	var desired:=atan2(face.x,face.y) if face.length_squared()>.0001 else heading
 	if not initialized:
 		heading=desired
-		hips_yaw=desired
+		hips_yaw=desired+carry*.22
 		initialized=true
 	var change:=angle_difference(heading,desired)
 	# The eyes lead, shoulders follow, then the planted feet take a step.
@@ -35,14 +50,14 @@ func orient(fig,face:Vector2,travel:Vector2,speed:float,dt:float,locked:bool):
 	gaze=clampf(angle_difference(heading,desired)*.53,-.46,.46)
 	turn=lerpf(turn,clampf(change*2.,-1.,1.),1.-exp(-dt*15.))
 	fig.rotation.y=heading
-	var target:=heading
+	var target:=heading+carry*.22
 	var moving:=speed>.04 and travel.length_squared()>.001
 	if moving:
 		# Bias the belt towards the path on a diagonal, but backpedal when
 		# travelling away from the gaze. Never spin 180 degrees to walk back.
 		var path_angle:=atan2(travel.x,absf(travel.y))
 		var backing:=smoothstep(.02,.78,-travel.y)
-		target+=clampf(path_angle,-1.04,1.04)*lerpf(1.,-.88,backing)
+		target=heading+clampf(path_angle,-1.04,1.04)*lerpf(1.,-.88,backing)
 		pivoting=false
 	elif absf(angle_difference(hips_yaw,heading))>TURN_START:
 		pivoting=true
@@ -59,6 +74,8 @@ func orient(fig,face:Vector2,travel:Vector2,speed:float,dt:float,locked:bool):
 	drive=drive.lerp(local,1.-exp(-dt*22.))
 	pace=move_toward(pace,speed if moving else 0.,dt*11.)
 	run=move_toward(run,clampf((pace-1.)/.46,0.,1.),dt*9.)
+	# Keep the prop from snapping up and down on successive sprint frames.
+	run_lowering=move_toward(run_lowering,0. if braced else run,dt*9.)
 	breath=fmod(breath+dt*2.64,TAU)
 
 func ankle(fig,i:int,t:float)->float:
@@ -75,9 +92,10 @@ func ankle(fig,i:int,t:float)->float:
 	var sweep:=1.-4.*t
 	var stride:=sweep*(1.15-.15*sweep*sweep) if t<.5 else smoothstep(0.,1.,swing)*2.-1.
 	var turn_step:=pivot*pivot_sign*side
-	var width:=.108+amount*.023+lateral*amount*.037
+	var planted:=carry*(1.-amount)
+	var width:=.108+amount*.023+lateral*amount*.037+planted*.034
 	var x:=side*width+drive.x*reach*.90*stride
-	var z:=forward*reach*stride+side*drive.x*.046*amount
+	var z:=forward*reach*stride+side*(drive.x*.046*amount-planted*.07)
 	x=side*maxf(.081,x*side)
 	z-=turn_step*.10*stride
 	var height:=arc*(amount*(.096+run*.077-back*.026)+pivot*.081)
@@ -102,7 +120,7 @@ func animate(fig,face:Vector2,travel:Vector2,speed:float,dt:float,crouch:float,l
 	var contact:=cross_step*cross_step
 	var shift:=amount+.58*pivot
 	var compression:float=minf(left,right)-crouch-.014-.024*shift*(1.-contact)
-	var lift:=clampf(compression,-.31,0.)
+	var lift:=clampf(compression-.018*carry-.023*focus,-.31,0.)
 	var twist:=cross_step*amount*(.106+.052*run)*drive.y
 	fig.lower.rotation.y=angle_difference(heading,hips_yaw)+twist
 	fig.hips.position.y=.7+lift
@@ -114,15 +132,19 @@ func animate(fig,face:Vector2,travel:Vector2,speed:float,dt:float,crouch:float,l
 	var side_bend:float=drive.x*amount*(.12+.065*run)
 	var lean:float=drive.y*amount*(.076+.154*run)
 	var weight:=transfer*shift
-	var pitch:=.035+lean+contact*.027*amount
-	var yaw:float=-twist*.57+turn*.086
-	var bank:float=weight*.038-side_bend-turn*.092
+	# Fade the shoulder offset on a cross-body step so the spine does not
+	# twist through the belt. The planted feet still turn on their own clock.
+	var across:=smoothstep(-1.12,-.36,fig.lower.rotation.y)
+	var angle:float=(.57*carry+.16*focus)*(1.-.57*tuck-.36*run)*(.48+.52*across)
+	var pitch:=.035+lean+contact*.027*amount+.045*carry+.062*focus
+	var yaw:float=angle-twist*(.57-.31*focus)+turn*.086
+	var bank:float=weight*.038-side_bend-turn*.092+.042*carry
 	var spine:Node3D=fig.upper
 	spine.rotation=Vector3(pitch,yaw,bank)
 	var center:=Vector3(-weight*.024,lift+.006*sin(breath),0.)
 	spine.position=center+WAIST-spine.basis*WAIST
-	fig.head.rotation=Vector3(-pitch*.45,gaze-yaw*.8,-bank*.62)
-	fig.head.position=Vector3(0,1.142,0)
+	fig.head.basis=spine.basis.transposed()*Basis.from_euler(Vector3(pitch*.55,gaze+.2*(yaw-angle),bank*.38-.112*focus))
+	fig.head.position=Vector3(0,1.142,0)+spine.basis.transposed()*Vector3(.022*focus,-.026*focus,.044*focus)
 	push=amount*drive.y*cross_step
 	sway=weight
 	for i in 2:

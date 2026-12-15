@@ -3,6 +3,9 @@ extends RefCounted
 const Library=preload("res://assets/runtime/relay/people.glb")
 const Feedback=preload("res://scripts/relay/warnings.gd")
 const Figure=preload("res://scripts/relay/hiker.gd")
+# The same rear face on all three carry meshes meets the jacket in chest space.
+const SHOULDER_CONTACT:=Vector3(.126,1.055,.135)
+const GRIPS:Array[Vector3]=[Vector3(-.038,-.045,.153),Vector3(.018,-.057,-.019)]
 const Roles={"basic":"Drifter","fast":"Runner","armored":"Bulwark","ranged":"Spore","boss":"Hulk"}
 const Builds={"basic":Vector3(.87,.91,.89),"fast":Vector3(.71,.85,.8),"armored":Vector3(1.14,1.02,1.08),
 	"ranged":Vector3(.94,.9,.93),"boss":Vector3(1.47,1.26,1.37)}
@@ -131,6 +134,7 @@ func update_hero(dt:float):
 	hero.gait.depth=lerpf(hero.gait.depth,clampf(depth,0.,1.),1.-exp(-dt*17.))
 	var forward:=walk.normalized()
 	var travel:=Vector2(-face.cross(forward),face.dot(forward))
+	hero.gait.hold(gear>=0 and not close and hp>0.,arena.state.player.combat.aiming,visual.charging or visual.dodging,dt)
 	hero.aim(face if fall==0. else Vector2.ZERO,stride*(1.-fall),dt,travel,roll*.19,recoil>0. or arena.state.player.combat.aiming)
 	hero.react(roll*.33-hit*.19)
 	if visual.charging:hero.head.rotation.x+=.23
@@ -150,7 +154,7 @@ func update_hero(dt:float):
 		hero.grasp(0,cell.position+Vector3(-.019,-.054,0))
 	if socket.visible:
 		socket.position=carried.transform*Vector3(0,.108,.166)
-		socket.rotation=carried.rotation
+		socket.basis=carried.basis
 		socket.transparency=0. if visual.attachment.self_modulate==Color.WHITE else .47
 
 func pose_gear(fig,item:MeshInstance3D,close:bool,kick:=0.,dodge:=0.,charging:=false):
@@ -164,13 +168,29 @@ func pose_gear(fig,item:MeshInstance3D,close:bool,kick:=0.,dodge:=0.,charging:=f
 		item.position=shoulder+(item.position-shoulder).limit_length(.25+Figure.PALM.length()-.001)
 		fig.grasp(1,item.position)
 	else:
-		var resting:=1. if charging else maxf(dodge,running*.61)
-		item.position=Vector3(.043+.024*weight,.975-.124*resting+.021*swing,.248-.31*kick-.016*swing)
-		item.rotation=Vector3(.48*resting-.05-kick-.035*swing,-.093-.66*resting,weight*.064)
-		if fig.gait.braced and not charging and dodge==0.:
-			item.basis=fig.upper.basis.inverse()*item.basis
-		fig.grasp(1,item.transform*Vector3(.016,-.066,-.013))
-		if not charging:fig.grasp(0,item.transform*Vector3(-.056,-.059,.094))
+		# Compose the prop in the actor's facing frame, then express it in
+		# chest space. Both wrists use this same transform, including on turns.
+		var focus:float=fig.gait.focus
+		var rest:float=maxf(maxf(fig.gait.tuck,dodge),fig.gait.run_lowering*.65)
+		var inverse:Basis=fig.upper.basis.transposed()
+		# Recoil only animates the current pose. Only aim can raise it.
+		var offset:=Vector3(.121+.013*weight,-.201+.018*swing,.244-.016*swing)
+		offset+=Vector3(.012,-.03,-.024)*rest
+		offset+=Vector3(0.,.04,-.29)*kick
+		var tilt:=Vector3(.022*(1.-focus)+.44*rest-kick-.03*swing,-.54*rest,weight*.048)
+		item.basis=inverse*Basis.from_euler(tilt)
+		var low:=Vector3(0.,1.056,0.)+inverse*offset
+		var rear:=Vector3(0.,0.,item.mesh.get_aabb().position.z)
+		var raised:=SHOULDER_CONTACT-item.basis*rear
+		item.position=low.lerp(raised,focus)
+		# Adjust the whole prop at the reach boundary so a hand can't slip
+		# off during a hard pivot, even when the elbows are fully extended.
+		for i in 2:
+			if i==0 and charging:continue
+			var center:Vector3=fig.arms[i].position-item.basis*GRIPS[i]
+			item.position=center+(item.position-center).limit_length(.25+Figure.PALM.length()-.005)
+		fig.grasp(1,item.transform*GRIPS[1])
+		if not charging:fig.grasp(0,item.transform*GRIPS[0])
 
 func create(actor,infected:bool)->Dictionary:
 	var role:String=Roles[actor.kind] if infected else "Warden"
@@ -235,11 +255,11 @@ func sync_actor(actor,infected:bool,dt:float,alive:Dictionary):
 	if infected:
 		fig.aim(face,speed,dt)
 	else:
-		var walk:=direction(actor.velocity).normalized()
-		fig.aim(face,speed,dt,Vector2(-face.cross(walk),face.dot(walk)))
-	if not infected:
 		var gear:Dictionary=stage.arena.state.items.get(actor.data().get("weapon_instance",""),{})
 		var index:int=Gear.get(gear.get("definition_id",""),-1)
+		fig.gait.hold(index>=0 and index<3 and not dead,actor.cooldown>0.,false,dt)
+		var walk:=direction(actor.velocity).normalized()
+		fig.aim(face,speed,dt,Vector2(-face.cross(walk),face.dot(walk)))
 		v.prop.visible=index>=0 and not dead
 		if index>=0:
 			v.prop.mesh=stage.parts["Carry"+str(index)]

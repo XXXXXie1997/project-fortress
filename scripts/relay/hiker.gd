@@ -78,7 +78,11 @@ const PALM=Vector3(0,-.2125,.0625)
 func grasp(i:int,goal:Vector3):
 	var arm:=arms[i]
 	var fore:=sleeves[i]
-	var elbow:=joint(arm.position,goal,Vector3(.61 if i else -.61,-1.,-.4),.25,PALM.length())
+	var pole:=Vector3(.61 if i else -.61,-1.,-.4)
+	if gait.carry>0.:
+		var hint:=Vector3(1.1,-.86,-.18) if i else Vector3(-.38,-1.,-.12)
+		pole=pole.lerp(upper.basis.transposed()*hint,gait.carry)
+	var elbow:=joint(arm.position,goal,pole,.25,PALM.length())
 	arm.quaternion=Quaternion(Vector3.DOWN,arm.position.direction_to(elbow))
 	fore.position=elbow
 	fore.quaternion=Quaternion(PALM.normalized(),elbow.direction_to(goal))
@@ -95,6 +99,10 @@ func bend_leg(i:int,lift:float):
 	var ankle:=boots[i].position
 	var thigh:=legs[i]
 	thigh.position.y=.625+lift
+	# A planted dodge can lower the belt while the other boot is mid-swing.
+	# Limit the lifted foot before the knee folds past its minimum reach.
+	ankle.y=minf(ankle.y,thigh.position.y-.105)
+	boots[i].position=ankle
 	var pole:=Vector3(side*.26+gait.drive.x*.25,0.,1.)
 	var knee:=joint(thigh.position,ankle,pole,.3,.2)
 	thigh.quaternion=Quaternion(Vector3.DOWN,thigh.position.direction_to(knee))

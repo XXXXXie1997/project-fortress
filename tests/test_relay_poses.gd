@@ -22,6 +22,35 @@ func connect_view():
 	stage=scene.stage
 	crew=stage.people
 
+func two_handed_input():
+	actor.item().energy=32.
+	var hero=stage.hero
+	var item=crew.carried
+	var waist:float=(hero.upper.transform*item.position).y
+	await snapshot("waist")
+	await strike()
+	assert(crew.recoil>0. and hero.gait.focus==0.)
+	assert(absf((hero.upper.transform*item.position).y-waist)<.04)
+	await frames(17)
+	Input.action_press("aim")
+	await create_timer(.20).timeout
+	assert(state.player.combat.aiming and hero.gait.focus==1.)
+	await snapshot("aimed")
+	var high:float=(hero.upper.transform*item.position).y
+	var contact:Vector3=item.transform*Vector3(0.,0.,item.mesh.get_aabb().position.z)
+	assert(contact.distance_to(crew.SHOULDER_CONTACT)<.001)
+	assert(high-waist>.12 and high-waist<.23)
+	await strike()
+	assert(crew.recoil>0. and hero.gait.focus==1.)
+	assert(absf((hero.upper.transform*item.position).y-high)<.04)
+	var rear:Vector3=item.transform*Vector3(0.,0.,item.mesh.get_aabb().position.z)
+	assert(rear.distance_to(crew.SHOULDER_CONTACT)<.001)
+	Input.action_release("aim")
+	await create_timer(.20).timeout
+	assert(hero.gait.focus==0. and absf((hero.upper.transform*item.position).y-waist)<.02)
+	await frames(8)
+	print("TWO_HANDED_INPUT_PASS hip=",waist," aim=",high)
+
 func interruptions():
 	actor.item().energy=32.
 	await frames()
@@ -155,6 +184,7 @@ func reactions():
 func run():
 	await start()
 	connect_view()
+	await two_handed_input()
 	await interruptions()
 	await equipment_models()
 	await contacts()
