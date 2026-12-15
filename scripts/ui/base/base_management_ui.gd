@@ -150,7 +150,7 @@ func show_production(id: String) -> void:
 	var recipe_id:=selected_recipe
 	var r:Dictionary=services.production.recipes[recipe_id]
 	var name_label:=Label.new();name_label.text=definition_name(r.output.keys()[0]);name_label.add_theme_font_size_override("font_size",preload("res://scripts/ui/wasteland_theme.gd").FONT_SECTION);detail.add_child(name_label)
-	var art:=TextureRect.new();art.texture=preload("res://scripts/art/fortress_art.gd").item_icon(r.output.keys()[0]);art.expand_mode=TextureRect.EXPAND_IGNORE_SIZE;art.stretch_mode=TextureRect.STRETCH_KEEP_ASPECT_CENTERED;art.custom_minimum_size=Vector2(80,80);detail.add_child(art)
+	var art:=TextureRect.new();art.texture=inventory_panel.item_icon(r.output.keys()[0]);art.expand_mode=TextureRect.EXPAND_IGNORE_SIZE;art.stretch_mode=TextureRect.STRETCH_KEEP_ASPECT_CENTERED;art.custom_minimum_size=Vector2(80,80);detail.add_child(art)
 	var quantity:=SpinBox.new();quantity.min_value=1;quantity.max_value=99;detail.add_child(quantity)
 	var cost:=Label.new();cost.autowrap_mode=TextServer.AUTOWRAP_WORD_SMART;detail.add_child(cost)
 	var update_cost=func(_v):cost.text="预付材料："+cost_text(r.cost)+" / 每份\n\ue000  "+str(float(r.energy)*quantity.value)+"\n按阶段产能交付，取消返还未产部分。"
@@ -234,7 +234,7 @@ func show_trade() -> void:
 					if item.id in basket:basket.erase(item.id)
 					else:basket.append(item.id)
 					show_trade(),dest)
-				row.icon=preload('res://scripts/art/fortress_art.gd').item_icon(item.definition_id)
+				row.icon=inventory_panel.item_icon(item.definition_id)
 				row.texture_filter=CanvasItem.TEXTURE_FILTER_NEAREST
 				row.alignment=HORIZONTAL_ALIGNMENT_LEFT
 				row.tooltip_text=name+"\n"+inventory_panel.item_attributes(item)+"\n"+("当日原价回购" if location=="buyback" else "价格不受电量影响")

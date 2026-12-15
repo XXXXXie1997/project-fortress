@@ -28,7 +28,7 @@ func run():
  var loot_id:String=candidates[0].id
  var event:=InputEventMouseButton.new()
  event.button_index=MOUSE_BUTTON_LEFT;event.pressed=true;event.double_click=true
- event.position=panel.grid.global_position+panel.item_rect(candidates[0],panel.remote_location(),true).position+Vector2(10,10)
+ event.position=panel.grid.get_global_transform_with_canvas()*(panel.item_rect(candidates[0],panel.remote_location(),true).position+Vector2(10,10))
  Input.parse_input_event(event)
  await process_frame
  event=event.duplicate();event.pressed=false
@@ -36,7 +36,7 @@ func run():
  await process_frame
  assert(arena.state.items[loot_id].container_id=="bag")
  event=event.duplicate();event.pressed=true
- event.position=panel.grid.global_position+panel.item_rect(arena.state.items[loot_id],"bag",false).position+Vector2(10,10)
+ event.position=panel.grid.get_global_transform_with_canvas()*(panel.item_rect(arena.state.items[loot_id],"bag",false).position+Vector2(10,10))
  Input.parse_input_event(event)
  await process_frame
  event=event.duplicate();event.pressed=false
@@ -44,17 +44,24 @@ func run():
  await process_frame
  assert(arena.state.items[loot_id].container_id==panel.remote_location())
  event=event.duplicate();event.double_click=false;event.pressed=true
- event.position=panel.grid.global_position+panel.item_rect(arena.state.items[loot_id],panel.remote_location(),true).position+Vector2(10,10)
+ event.position=panel.grid.get_global_transform_with_canvas()*(panel.item_rect(arena.state.items[loot_id],panel.remote_location(),true).position+Vector2(10,10))
  Input.parse_input_event(event)
  await process_frame
  event=event.duplicate();event.pressed=false
- event.position=panel.grid.global_position+Vector2(200,180)
+ var open:=Vector2i(-1,-1)
+ var dims:Dictionary=arena.state.containers.bag
+ for y in int(dims.height):
+  for x in int(dims.width):
+   if arena.inventory.fits(arena.state,arena.state.items[loot_id],"bag",Vector2i(x,y)):open=Vector2i(x,y)
+ assert(open.x>=0)
+ event.position=panel.grid.get_global_transform_with_canvas()*(panel.grid_origin(false)+Vector2(open)*panel.cell_size(false)+Vector2(11,11))
  Input.parse_input_event(event)
  await process_frame
  event=event.duplicate();event.pressed=false
  Input.parse_input_event(event)
  await process_frame
  assert(arena.state.items[loot_id].container_id=="bag")
+ assert(arena.state.items[loot_id].cell==[open.x,open.y])
  if "--capture-ui" in OS.get_cmdline_user_args():
   await RenderingServer.frame_post_draw
   root.get_texture().get_image().save_png("res://scenes/ui/inventory/integration.png")

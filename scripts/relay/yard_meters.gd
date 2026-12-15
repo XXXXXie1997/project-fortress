@@ -1,5 +1,6 @@
 extends Control
 ## Live base readouts. They read the same inventory and HUD bindings as the session.
+const Art=preload("res://scripts/relay/supplies.gd")
 const Screen=preload("res://scripts/relay/screen.gd")
 const Kit=preload("res://scripts/ui/keeper_theme.gd")
 const Geometry=preload("res://scripts/base/base_geometry.gd")
@@ -122,7 +123,7 @@ func bar(x:int,y:int,w:int,ratio:float,c:Color):
 	draw_rect(Rect2(x,y,round(w*clampf(ratio,0.,1.)),6),c)
 
 func icon(id:String,pos:Vector2):
-	draw_texture_rect(Kit.symbol(id),Rect2(pos,Vector2(25,25)),false)
+	draw_texture(Art.icon("hud_"+id),pos)
 
 func vitals():
 	var hp:Dictionary=arena.state.player.vitals
@@ -166,9 +167,10 @@ func equipment():
 			caption(Vector2(153,557),"装置开启" if arena.player.tactical.enabled else "装置关闭",Ice,16,true,130.,HORIZONTAL_ALIGNMENT_RIGHT)
 		draw_rect(Rect2(39,566,244,1),Border)
 	else:plate(24,566,276,130)
-	if not gear.is_empty() and hud.weapon_icon.texture!=null:
-		draw_texture_rect(hud.weapon_icon.texture,Rect2(37,574,46,43),false)
-		if hud.tactical_icon.texture!=null:draw_texture_rect(hud.tactical_icon.texture,Rect2(244,574,40,40),false)
+	if not gear.is_empty():
+		draw_texture_rect(Art.icon(gear.definition_id),Rect2(39,574,40,40),false)
+		var extra:Dictionary=arena.player.tactical.battery()
+		if not extra.is_empty():draw_texture_rect(Art.icon(extra.definition_id),Rect2(244,574,40,40),false)
 	caption(Vector2(94,601),"空槽位" if gear.is_empty() else hud.weapon_title.text,Paper,19,true)
 	var left:float=gear.get("energy",0.)
 	var cap:float=gear.get("capacity",0.)
@@ -187,11 +189,11 @@ func strip(field:=false):
 	for i in 6:
 		var x=455+i*62
 		var current:Label=hud.quick_slots[i]
-		var graphic:TextureRect=current.get_node("ArtIcon")
+		var graphic:=Art.icon(arena.state.player.quick[i])
 		plate(x,635,56,61)
-		caption(Vector2(x+7,655),str(i+1),Gold if graphic.texture!=null else Dim,14,true)
-		if graphic.texture!=null:
-			draw_texture_rect(graphic.texture,Rect2(x+12,643,35,35),false)
+		caption(Vector2(x+7,655),str(i+1),Gold if graphic!=null else Dim,14,true)
+		if graphic!=null:
+			draw_texture_rect(graphic,Rect2(x+9,643,40,40),false,Color.WHITE if arena.inventory.quick_count(arena.state,i)>0 else Color("607079"))
 			caption(Vector2(x+3,689),current.get_node("Amount").text,Paper,14,true,45.,HORIZONTAL_ALIGNMENT_RIGHT)
 		else:
 			draw_rect(Rect2(x+22,668,12,2),Border)

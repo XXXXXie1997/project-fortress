@@ -9,8 +9,8 @@ func run():
 	var existing:=inv.spawn(s,"scrap","bag",2)
 	var panel:=InventoryPanel.new();panel.bind_state(s,inv);root.add_child(panel);panel.open_panel()
 	for i in 3:await process_frame
-	var start:Vector2=panel.grid.global_position+panel.item_rect(s.items[source.id],"warehouse",true).get_center()
-	var drop:Vector2=panel.grid.global_position+Vector2(44+10,28+44+10)
+	var start:Vector2=panel.grid.get_global_transform_with_canvas()*panel.item_rect(s.items[source.id],"warehouse",true).get_center()
+	var drop:Vector2=panel.grid.get_global_transform_with_canvas()*(panel.grid_origin(false)+Vector2(1.5,1.5)*panel.cell_size(false)+Vector2.ONE)
 	await mouse(start,true)
 	var motion:=InputEventMouseMotion.new();motion.position=drop;motion.global_position=drop;motion.button_mask=MOUSE_BUTTON_MASK_LEFT;Input.parse_input_event(motion);await process_frame
 	await mouse(drop,false)

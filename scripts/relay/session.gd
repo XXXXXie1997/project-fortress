@@ -16,6 +16,7 @@ const BaseArena = preload("res://scripts/base/actors/base_arena.gd")
 const Score = preload("res://scripts/relay/score.gd")
 
 func _ready() -> void:
+	set_meta("inventory_view",preload("res://scripts/relay/pack.gd"))
 	add_child(preload("res://scripts/ui/pixel_layout.gd").new())
 	super._ready()
 	world_host.child_entered_tree.connect(func(world:Node):

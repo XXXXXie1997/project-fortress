@@ -73,7 +73,7 @@ static func arrange(p):
  p.binding_row.add_theme_constant_override("h_separation",4)
  p.reference_ui.bind_title.position=Vector2(16,600)
  for i in range(p.binding_row.get_child_count()):
-  var node:Button=p.binding_row.get_child(i);node.custom_minimum_size=Vector2(60,48);node.text=str(i+1);node.expand_icon=true;node.clip_text=true;node.add_theme_constant_override('icon_max_width',24);node.icon=preload('res://scripts/art/fortress_art.gd').item_icon(p.state.player.quick[i]) if not p.state.player.quick[i].is_empty() else null
+  var node:Button=p.binding_row.get_child(i);node.custom_minimum_size=Vector2(60,48);node.text=str(i+1);node.expand_icon=true;node.clip_text=true;node.add_theme_constant_override('icon_max_width',24);node.icon=p.item_icon(p.state.player.quick[i]) if not p.state.player.quick[i].is_empty() else null
  p.reference_ui.bind_title.hide()
  p.reference_ui.bind_title.text='快捷栏'
  p.feedback.position=Vector2(432,14);p.feedback.size=Vector2(672,32);p.feedback.clip_text=true;p.feedback.visible=not p.feedback.text.is_empty()
@@ -82,6 +82,7 @@ static func arrange(p):
   var index:=int(right)
   var location:String=p.remote_location() if right else p.source
   var dims:Dictionary=p.state.containers.get(location,{'width':6,'height':4})
+  if right and p.presentation!=null:dims=p.presentation.size_remote(location,dims)
   var origin:=Vector2(848,128) if right else Vector2(432,128)
   var height:=minf(512,float(dims.height)*64) if right else 512.0
   if location=='equipment':height=512
@@ -122,7 +123,7 @@ static func weapon_modules(p,weapon:Button,index:int):
    var icon:=TextureRect.new();icon.name='Icon';icon.position=Vector2(2,12);icon.size=Vector2(40,40);icon.expand_mode=TextureRect.EXPAND_IGNORE_SIZE;icon.stretch_mode=TextureRect.STRETCH_KEEP_ASPECT_CENTERED;icon.mouse_filter=Control.MOUSE_FILTER_IGNORE;card.add_child(icon)
   card.position=Vector2(196+i*48,0);card.size=Vector2(44,64)
   var installed:Dictionary=p.state.items.get(item.get('plugins',{}).get(slots[i],''),{})
-  card.get_node('Icon').texture=preload('res://scripts/art/fortress_art.gd').item_icon(installed.definition_id) if not installed.is_empty() else ThemeStyle.symbol(slots[i])
+  card.get_node('Icon').texture=p.item_icon(installed.definition_id) if not installed.is_empty() else ThemeStyle.symbol(slots[i])
   card.get_node('Icon').size=Vector2(20,20) if installed.is_empty() else Vector2(40,40)
   card.get_node('Icon').position=(card.size-card.get_node('Icon').size)*0.5
   card.get_node('Name').text=''

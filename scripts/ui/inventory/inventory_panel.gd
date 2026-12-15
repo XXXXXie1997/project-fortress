@@ -49,6 +49,7 @@ var detail_label: Label
 var detail_id := ""
 var plugin_charge_rows: Array = []
 var warehouse_page := 0
+var presentation
 var reference_ui:Dictionary={}
 var grid_surfaces:Array[Control]=[]
 var grid_hscroll:Array[HScrollBar]=[]
@@ -152,6 +153,11 @@ func _ready() -> void:
 	dialog.canceled.connect(func():pending=Callable())
 	setup_pixel_tip()
 	ReferenceLayout.setup(self)
+	var host:=get_parent()
+	while host!=null and not host.has_meta("inventory_view"):host=host.get_parent()
+	if host!=null:
+		presentation=host.get_meta("inventory_view").new()
+		presentation.setup(self)
 	drag_preview=preload("res://scripts/ui/inventory/drag_preview.gd").new();drag_preview.panel=self
 	var drag_layer:=CanvasLayer.new();drag_layer.layer=61;add_child(drag_layer);drag_layer.add_child(drag_preview)
 	hide()
@@ -177,9 +183,15 @@ func flush_refresh() -> void:
 func open_panel(id: String = "") -> void:
 	has_pointer_sample=false
 	gesture.clear()
+	if presentation!=null:
+		for scroll in grid_hscroll+grid_vscroll:scroll.value=0
+		detail_scroll.scroll_vertical=0
+		if not selector_callback.is_valid():source="bag"
+		last_feedback=""
+		feedback.text=""
 	if not at_base and source=="warehouse": source="bag"
-	if not accessible_item(selected): selected=""
 	box_id=id
+	if not accessible_item(selected): selected=""
 	if not id.is_empty() and exploration != null: exploration.open_search(state,id)
 	closing=false
 	if transition:transition.kill()
@@ -210,7 +222,10 @@ func finish_pointer_release() -> void:
 	held_button=null
 	suppress_slot_click=false
 	flush_refresh()
-	if visible:layout_inventory_content()
+	if visible and presentation!=null and not closing and selected!=detail_id and accessible_item(selected):
+		detail_scroll.scroll_vertical=0
+		refresh()
+	elif visible:layout_inventory_content()
 
 func _input(event: InputEvent) -> void:
 	if event is InputEventMouseButton and event.button_index==MOUSE_BUTTON_LEFT and not event.pressed:
@@ -225,6 +240,9 @@ func _input(event: InputEvent) -> void:
 			if point.distance_to(gesture.start)>=DRAG_THRESHOLD:gesture.dragging=true
 		if event is InputEventMouseButton:
 			if event.button_index==MOUSE_BUTTON_RIGHT and event.pressed and gesture.get("dragging",false):
+				if not accessible_item(gesture.id):
+					gesture.clear()
+					return
 				var held:Dictionary=state.items[gesture.id].duplicate(true);held.rotated=rotated
 				var extent:Vector2=Vector2(inventory.dimensions(held))*cell_size(false)
 				var grab:Vector2=gesture.get('grab',extent*.5)
@@ -263,11 +281,16 @@ func update_charge_details() -> void:
 		var valid: bool = selected==row.parent and accessible_item(row.parent) and ChargingService.manual_target_allowed(state,row.id,row.parent,inventory.definitions)
 		if valid:
 			var plugin: Dictionary = state.items[row.id]
-			row.label.text="已装%s [%s] 电量%.1f/%.1f" % [display_name(row.id),row.id,plugin.energy,plugin.capacity]
+			row.label.text=installed_charge_text(plugin)
 		else:
 			row.label.text="已装物品已不可充电"
 		if is_instance_valid(row.button):
 			row.button.disabled=not valid or battery_id!=row.battery or not ChargingService.manual_battery_allowed(state,row.battery) or state.items[row.id].energy>=state.items[row.id].capacity
+
+func installed_charge_text(plugin:Dictionary)->String:
+	if presentation!=null:
+		return "%s    电量 %.1f / %.1f"%[display_name(plugin.id),plugin.energy,plugin.capacity]
+	return "已装%s [%s] 电量%.1f/%.1f" % [display_name(plugin.id),plugin.id,plugin.energy,plugin.capacity]
 
 func refresh() -> void:
 	if info == null or state.is_empty(): return
@@ -300,7 +323,7 @@ func refresh() -> void:
 		var id: String = state.player.equipment[slot]
 		if slot_buttons.has(slot):
 			slot_buttons[slot].text=slot_buttons[slot].text.split(":")[0]+": "+display_name(id)
-			slot_buttons[slot].icon=preload('res://scripts/art/fortress_art.gd').item_icon(state.items[id].definition_id) if state.items.has(id) else null
+			slot_buttons[slot].icon=item_icon(state.items[id].definition_id) if state.items.has(id) else null
 			continue
 		var slot_button := button(equipment_layout,{"weapon_1":"武器一","weapon_2":"武器二","weapon_3":"武器三","armor":"护甲","backpack":"背包","extra_1":"额外一","extra_2":"额外二","extra_3":"额外三","extra_4":"额外四"}[slot]+": "+display_name(id),func():
 			if suppress_slot_click:
@@ -310,6 +333,7 @@ func refresh() -> void:
 			var result: Dictionary
 			if selected != "" and accessible_item(selected) and state.items[selected].container_id in ["bag","warehouse","equipment"]: result = inventory.equip(state,selected,slot,false,at_base)
 			else: result = inventory.unequip(state,slot,false,at_base)
+			if presentation!=null:report_equip(result)
 			if result.get("confirmation_required",false):
 				dialog.title="更换背包"
 				dialog.ok_button_text="确认更换"
@@ -321,7 +345,7 @@ func refresh() -> void:
 				dialog.popup_centered()
 			refresh())
 		slot_buttons[slot]=slot_button
-		slot_button.icon=preload('res://scripts/art/fortress_art.gd').item_icon(state.items[id].definition_id) if state.items.has(id) else null
+		slot_button.icon=item_icon(state.items[id].definition_id) if state.items.has(id) else null
 		slot_button.texture_filter=CanvasItem.TEXTURE_FILTER_NEAREST
 		slot_button.gui_input.connect(func(event):
 			var current_id: String=state.player.equipment[slot]
@@ -361,7 +385,7 @@ func refresh() -> void:
 			if ChargingService.installed_charge_parent(state,plugin_id,inventory.definitions) != target_id: continue
 			var plugin: Dictionary = state.items[plugin_id]
 			var plugin_info := Label.new()
-			plugin_info.text="已装%s [%s] 电量%.1f/%.1f" % [display_name(plugin_id),plugin_id,plugin.energy,plugin.capacity]
+			plugin_info.text=installed_charge_text(plugin)
 			listing.add_child(plugin_info)
 			var row := {"id":plugin_id,"parent":target_id,"battery":supply_id,"label":plugin_info,"button":null}
 			plugin_charge_rows.append(row)
@@ -388,9 +412,14 @@ func refresh() -> void:
 	layout_inventory_content.call_deferred()
 	arrange_equipment()
 	grid.queue_redraw()
+func item_icon(code:String)->Texture2D:
+	if presentation!=null:return presentation.Art.icon(code)
+	return preload("res://scripts/art/fortress_art.gd").item_icon(code)
+
 func display_name(id: String) -> String:
 	if not state.items.has(id): return "空"
 	var d: String = state.items[id].definition_id
+	if presentation!=null and inventory.definitions[d].has("display_name"):return inventory.definitions[d].display_name
 	return {"rifle_basic":"步枪","medical_needle":"医疗针","battery_basic":"电池","backpack_small":"小背包","knife_basic":"短刀","armor_basic":"护甲","scrap":"废料","nightvision":"夜视镜","exoskeleton":"外骨骼","aim_assist":"辅助瞄准"}.get(d,inventory.definitions[d].get("display_name","物资"))
 
 func remote_location() -> String:
@@ -435,6 +464,8 @@ func draw_concealed(rect: Rect2, searching: bool, paint:Control) -> void:
 
 func item_rect(item: Dictionary, location: String, right: bool) -> Rect2:
 	var pos := Vector2(item.cell[0],item.cell[1])*cell_size(right)
+	if right and presentation!=null and presentation.loose_cells.has(item.id):
+		pos=Vector2(presentation.loose_cells[item.id])*cell_size(right)
 	if location == "equipment":
 		var index: int = visible_items(location).find(item)
 		pos=Vector2((index%3)*100,int(index/3)*80)
@@ -448,9 +479,12 @@ func draw_grid_side(right:bool,paint:Control) -> void:
 	if location.is_empty(): return
 	var origin := grid_origin(right)-grid_offset(right)
 	var c: Dictionary = state.containers.get(location,{"width":8,"height":8})
+	if right and presentation!=null and not presentation.loose_size.is_empty():c=presentation.loose_size
 	for y in range(0 if location=="equipment" else maxi(1,int(c.height))):
 		for x in range(maxi(1,int(c.width))):
-			preload("res://scripts/ui/keeper_theme.gd").box("slot").draw(paint.get_canvas_item(),Rect2(origin+Vector2(x,y)*cell_size(right),Vector2.ONE*cell_size(right)).grow(-1))
+			var area:=Rect2(origin+Vector2(x,y)*cell_size(right),Vector2.ONE*cell_size(right))
+			if presentation!=null:presentation.background(paint,area)
+			else:preload("res://scripts/ui/keeper_theme.gd").box("slot").draw(paint.get_canvas_item(),area.grow(-1))
 	var search_started := false
 	for item: Dictionary in displayed_items(location):
 		var rect := item_rect(item,location,right)
@@ -458,8 +492,13 @@ func draw_grid_side(right:bool,paint:Control) -> void:
 			draw_concealed(rect,not search_started,paint)
 			search_started=true
 			continue
+		if presentation!=null:
+			paint.draw_set_transform(Vector2.ZERO)
+			presentation.draw_item(paint,Rect2(rect.position-grid_origin(right),rect.size),item)
+			paint.draw_set_transform(-grid_origin(right))
+			continue
 		preload("res://scripts/ui/keeper_theme.gd").box(("hover" if item.id==hover_id else "slot_normal") if item.id!=selected else "slot_selected",4).draw(paint.get_canvas_item(),rect.grow(-2))
-		var icon:Texture2D=preload('res://scripts/art/fortress_art.gd').item_icon(item.definition_id)
+		var icon:Texture2D=item_icon(item.definition_id)
 		if icon!=null:
 			paint.texture_filter=CanvasItem.TEXTURE_FILTER_NEAREST
 			preload('res://scripts/ui/inventory/item_visual.gd').draw_icon(paint,icon,rect.get_center()-grid_origin(right),item.rotated)
@@ -475,6 +514,7 @@ func draw_grid_side(right:bool,paint:Control) -> void:
 			paint.draw_rect(Rect2(rect.end-Vector2(tw+6,24),Vector2(tw+4,22)),Color("171c23"))
 			paint.draw_string(theme.default_font,rect.end-Vector2(tw+4,6),amount,HORIZONTAL_ALIGNMENT_LEFT,tw+2,item_font,preload("res://scripts/ui/keeper_theme.gd").TEXT)
 
+	if right and presentation!=null and not presentation.loose_size.is_empty():return
 	if not gesture.is_empty() and gesture.get("dragging",false) and accessible_item(gesture.id):
 		var pointer:Vector2=grid.get_global_transform_with_canvas().affine_inverse()*drag_pointer
 		if Rect2(grid_origin(right),paint.size).has_point(pointer):
@@ -580,6 +620,16 @@ func grid_input(event: InputEvent) -> void:
 	grid.accept_event()
 	var right: bool = not remote_location().is_empty() and Rect2(grid_origin(true),grid_surfaces[1].size).has_point(event.position)
 	var location: String = remote_location() if right else source
+	if selector_callback.is_valid() and presentation!=null:
+		# Picking a stable ID must never drag or transfer its item.
+		if event.pressed and Rect2(grid_origin(right),grid_surfaces[int(right)].size).has_point(event.position):
+			for item:Dictionary in visible_items(location):
+				if item_rect(item,location,right).has_point(event.position):
+					selected=item.id
+					item_selected.emit(selected)
+					refresh()
+					break
+		return
 	if event.pressed:
 		if not Rect2(grid_origin(right),grid_surfaces[int(right)].size).has_point(event.position):return
 		gesture.clear()
@@ -622,10 +672,14 @@ func grid_input(event: InputEvent) -> void:
 		if not Rect2(Vector2.ZERO,grid.size).has_point(event.position): return
 		var cell := Vector2i(((event.position-Vector2(ended.get('grab',Vector2.ZERO))-grid_origin(right)+grid_offset(right))/cell_size(right)).floor())
 
-		if state.items[id].container_id != location:
+		if right and presentation!=null and not presentation.loose_size.is_empty():
+			if ended.source!=location:transfer_item(id,location)
+		elif state.items[id].container_id != location:
 			transfer_item(id,location,cell,true)
 		else:
-			inventory.relocate(state,id,cell,rotated)
+			if not inventory.relocate(state,id,cell,rotated):
+				if presentation!=null:fail_transfer("无法放置，格子已被占用或超出边界")
+			elif presentation!=null:feedback.text=""
 	refresh()
 
 func external_allowed() -> bool:
@@ -657,9 +711,18 @@ func confirm_selection() -> void:
 	callback.call(selected)
 
 
+func report_equip(result:Dictionary):
+	last_feedback=""
+	feedback.text=""
+	if result.ok or result.get("confirmation_required",false):return
+	if result.get("reason","") in ["capacity","unequip_capacity"]:
+		fail_transfer("背包空间或承重不足，无法卸下原装备")
+	else:fail_transfer("物品与槽位不匹配，装备未变更")
+
 func drop_equipment(id: String, slot: String, confirmed: bool = false) -> void:
 	if not accessible_item(id): return
 	var result:=inventory.equip(state,id,slot,confirmed,at_base)
+	if presentation!=null:report_equip(result)
 	if result.get("confirmation_required",false):
 		dialog.title="更换背包"
 		dialog.ok_button_text="确认更换"
@@ -678,8 +741,10 @@ func grid_offset(right:bool)->Vector2:
 	return Vector2(grid_hscroll[int(right)].value,grid_vscroll[int(right)].value)
 func layout_inventory_content():
 	ReferenceLayout.arrange(self)
+	if presentation!=null:presentation.arrange()
 func arrange_equipment():
 	ReferenceLayout.equipment(self)
+	if presentation!=null:presentation.arrange_equipment()
 
 func fit_viewport():
 	var vp:=get_viewport_rect().size
@@ -689,6 +754,7 @@ func fit_viewport():
 	position=Vector2((vp.x/inherited-size.x*scale.x)*0.5,16*desired/inherited)
 
 func item_attributes(item:Dictionary) -> String:
+	if presentation!=null:return presentation.details(item)
 	var lines:=PackedStringArray(["品质  %s" % item.quality])
 	if inventory.definitions[item.definition_id].get("durability",0)>0:
 		lines.append("耐久  %s" % item.durability)
@@ -736,9 +802,12 @@ func update_pixel_tip():
 	if hover_id!=hit:hover_id=hit;grid.queue_redraw()
 	if hit.is_empty() or not accessible_item(hit) or not gesture.is_empty():tip.hide();return
 	var item:Dictionary=state.items[hit]
-	tip_title.text=display_name(hit)
-	tip_text.text=item_attributes(item)
+	tip_title.text=display_name(hit) if presentation==null else presentation.title(item)
+	tip_text.text=item_attributes(item) if presentation==null else presentation.details(item,true)
 	tip_action.text="选择物品" if selector_callback.is_valid() else "拖动放置  ·  双击转移"
+	if presentation!=null and not selector_callback.is_valid():
+		tip_action.text="拖动放置  ·  拖动时右键旋转"
+		if item.container_id!="equipment" and not remote_location().is_empty():tip_action.text+="  ·  双击转移"
 	var factor:=preload("res://scripts/ui/pixel_layout.gd").ui_scale(get_viewport_rect().size)
 	tip_layer.transform=Transform2D(Vector2(factor,0),Vector2(0,factor),Vector2.ZERO)
 	tip.size=tip.get_combined_minimum_size()

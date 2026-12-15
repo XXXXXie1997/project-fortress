@@ -20,8 +20,8 @@ func run():
  var p=shell.arena.hud.inventory_panel
  while box.revealed.size()<1:await process_frame
  var first:String=box.revealed[0]
- var original=find_button(p,"全部拾取已揭示");assert(original!=null)
- var cancel_point:Vector2=original.get_global_rect().get_center()
+ var original=find_button(p,"全部拾取");assert(original!=null)
+ var cancel_point:Vector2=original.get_global_transform_with_canvas()*(original.size*.5)
  var cancel_down:=InputEventMouseButton.new();cancel_down.position=cancel_point;cancel_down.button_index=1;cancel_down.pressed=true
  root.push_input(cancel_down,true)
  p.refresh()
@@ -30,22 +30,22 @@ func run():
  var cancel_up:=InputEventMouseButton.new();cancel_up.position=outside;cancel_up.button_index=1;cancel_up.pressed=false;root.push_input(cancel_up,true)
  await process_frame
  assert(s.items[first].container_id==box.container_id)
- original=find_button(p,"全部拾取已揭示")
- cancel_down.position=original.get_global_rect().get_center();root.push_input(cancel_down,true)
+ original=find_button(p,"全部拾取")
+ cancel_down.position=original.get_global_transform_with_canvas()*(original.size*.5);root.push_input(cancel_down,true)
  p.close_panel();cancel_up.position=cancel_down.position;root.push_input(cancel_up,true);await process_frame
  assert(s.items[first].container_id==box.container_id)
  p.open_panel(chosen)
  for n in 3:await process_frame
- original=find_button(p,"全部拾取已揭示")
+ original=find_button(p,"全部拾取")
  print("MOVE_OUT_AND_CLOSE_CANCEL_PASS")
  var callbacks:=[0]
  original.pressed.connect(func():callbacks[0]+=1)
  var original_id:int=original.get_instance_id()
- var point:Vector2=original.get_global_rect().get_center()
+ var point:Vector2=original.get_global_transform_with_canvas()*(original.size*.5)
  var down:=InputEventMouseButton.new();down.position=point;down.button_index=1;down.pressed=true;root.push_input(down,true)
  print("DOWN id=",original_id," count=",box.revealed.size()," pressed=",original.is_pressed()," queued=",original.is_queued_for_deletion())
  while box.revealed.size()<2:await process_frame
- var replacement=find_button(p,"全部拾取已揭示")
+ var replacement=find_button(p,"全部拾取")
  print("UP old_valid=",is_instance_valid(original)," new_id=",replacement.get_instance_id()," count=",box.revealed.size()," rect=",replacement.get_global_rect())
  assert(not paused and p.visible)
  var revealed_at_release:Array=box.revealed.duplicate()

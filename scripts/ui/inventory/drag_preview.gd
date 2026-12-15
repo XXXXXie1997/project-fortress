@@ -19,5 +19,5 @@ func _draw():
  var footprint:=Vector2(panel.inventory.dimensions(item))*panel.cell_size(false)
  draw_rect(Rect2(Vector2.ZERO,footprint),Color(0.07,0.10,0.13,0.8))
  draw_rect(Rect2(Vector2.ZERO,footprint),Color(0.65,0.85,0.88,0.9),false,1)
- var icon:Texture2D=preload('res://scripts/art/fortress_art.gd').item_icon(item.definition_id)
+ var icon:Texture2D=panel.item_icon(item.definition_id)
  preload('res://scripts/ui/inventory/item_visual.gd').draw_icon(self,icon,footprint*.5,panel.rotated)
