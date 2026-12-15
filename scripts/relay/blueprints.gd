@@ -109,12 +109,7 @@ func art(container:Control, kind:String, ruined:=false, display_height:=193, bat
 		model.mesh=stage.parts["Ruin" if ruined else stage.Models[kind]]
 		view.add_child(model)
 	if kind=="farm" and not ruined:
-		for i in mini(2,batches.size()):
-			var crop:=MeshInstance3D.new()
-			crop.mesh=stage.parts.Leaf if batches[i].crop=="catalyst" else stage.parts.Grain
-			crop.position.x=-.49+i*.98
-			crop.scale=Vector3(.48,1. if not batches[i].harvest.is_empty() else (.69 if batches[i].age>0 else .48),.94)
-			model.add_child(crop)
+		stage.plant_rows(model,batches)
 	if kind=="turret" and not ruined:
 		var upper:=MeshInstance3D.new()
 		upper.mesh=stage.parts.Sentinel

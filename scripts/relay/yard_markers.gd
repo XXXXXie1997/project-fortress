@@ -10,6 +10,9 @@ const Works=preload("res://scripts/relay/works.gd")
 const Gate=preload("res://scripts/base/base_geometry.gd")
 var near_gate:=0
 var breached:=0
+const Art=preload("res://scripts/relay/supplies.gd")
+var order_signature:=[]
+var order_free:=false
 var warnings=preload("res://scripts/relay/warnings.gd").new()
 var factor:=1.
 var obstacles:Array[Rect2]=[]
@@ -30,6 +33,16 @@ func _process(_dt):
 	text_size=maxi(16,ceili(10./factor))
 	queue_redraw()
 
+func order_ready(record:Dictionary) -> bool:
+	# Inventory exchange checks actual stack limits and item footprints. Never
+	# simulate a delivery every frame or charge the materials a second time.
+	var key:=[record.order.recipe,arena.warehouse_signature,arena.state.containers.warehouse.width,arena.state.containers.warehouse.height]
+	if key!=order_signature:
+		order_signature=key
+		var recipe:Dictionary=arena.management.services.production.recipes[record.order.recipe]
+		order_free=arena.inventory.exchange(arena.state,{},recipe.output,false).ok
+	return order_free
+
 func mark(unit):
 	var kind:String=unit.kind
 	var pos:Vector2=(arena.get_canvas_transform()*unit.position)/factor
@@ -45,6 +58,8 @@ func mark(unit):
 	if not primary and not visible_here and local.length()>128.:return
 	if not primary and local.length()>350 and not hovered(unit):return
 	var caption:String=Text[kind]
+	var graphic:Texture2D
+	var nearby:bool=hovered(unit) or local.length()<225.
 	var d:Dictionary=unit.data()
 	if local.length()<100. and kind in ["quest","technology"] and d.durability>0:caption="[ F ]  "+caption
 	if kind=="warehouse" and local.length()<80. and d.durability>0:
@@ -56,18 +71,43 @@ func mark(unit):
 	elif d.durability<=0:
 		caption+="  ·  废墟"
 		hue=Color("ee8e6d")
-	elif kind=="turret" and arena.running:
+		if nearby:graphic=Works.icon("damage")
+	elif kind=="turret" and (arena.running or nearby):
 		var cap:Dictionary=d.get("capacitor",{})
-		caption+="  ·  "+"%d"%int(cap.get("energy",0))
-		if cap.get("charging",false):caption+=" / 充能" if arena.station_active() and arena.state.base.energy_store.energy>0 else " / 无电"
+		if not arena.running:caption+="  ·  待命"
+		elif cap.get("charging",false):
+			caption+="  ·  补能" if stage.power_level>0 else "  ·  待电"
+			hue=Screen.ICE if stage.power_level>0 else Screen.AMBER
+		else:caption+="  ·  守卫"
+		if arena.running:caption+=" %d"%int(cap.get("energy",0))
+	elif kind=="farm":
+		var plots:Array=d.get("batches",[])
+		var waiting:=0
+		for row in plots:
+			if not row.harvest.is_empty():waiting+=1
+		if waiting:
+			caption+="  ·  待入库 %d"%waiting
+			hue=Screen.AMBER
+			graphic=Works.icon("collect")
+		elif nearby:
+			caption+="  ·  空田" if plots.is_empty() else "  ·  生长中"
+			graphic=Works.icon("plant")
+	elif kind=="workstation" and d.has("order"):
+		var output:Dictionary=arena.management.services.production.recipes[d.order.recipe].output
+		graphic=Art.icon(output.keys()[0])
+		if order_ready(d):
+			caption+="  ·  剩 %d 份"%d.order.remaining
+			hue=Screen.ICE
+		else:
+			caption+="  ·  满仓暂停"
+			hue=Screen.AMBER
+	elif kind=="generator" and nearby:
+		caption+="  ·  +%d / 阶段"%(arena.building.config.generation*d.level)
+		graphic=Works.icon("power")
 	elif hovered(unit):
 		caption+="  Ⅰ" if d.level==1 else ("  Ⅱ" if d.level==2 else "  Ⅲ")
-	elif kind=="farm":
-		for b in d.get("batches",[]):
-			if not b.harvest.is_empty():
-				caption+="  ·  待入库"
-				break
-	var extent:=Vector2(ceilf(face.get_string_size(caption,HORIZONTAL_ALIGNMENT_LEFT,-1,text_size).x)+31.,32.)
+	var extra:=32 if graphic!=null else 0
+	var extent:=Vector2(ceilf(face.get_string_size(caption,HORIZONTAL_ALIGNMENT_LEFT,-1,text_size).x)+31.+extra,32.)
 	var center:=indicator
 	if not visible_here or indicator.y < 25:
 		if not primary and local.length()>128.:return
@@ -103,7 +143,8 @@ func mark(unit):
 		draw_line(bottom,bottom+Vector2.DOWN*9,hue,1)
 	draw_rect(slot,shade)
 	draw_rect(Rect2(slot.position,Vector2(3,extent.y)),hue)
-	draw_string(face,slot.position+Vector2(15,22),caption,HORIZONTAL_ALIGNMENT_LEFT,-1,text_size,hue)
+	if graphic!=null:draw_texture_rect(graphic,Rect2(slot.position+Vector2(8,0),Vector2(32,32)),false)
+	draw_string(face,slot.position+Vector2(15+extra,22),caption,HORIZONTAL_ALIGNMENT_LEFT,-1,text_size,hue)
 	if not gate and d.durability>0 and d.durability<d.maximum:
 		draw_rect(Rect2(slot.position+Vector2(0,extent.y),Vector2(extent.x*d.durability/d.maximum,3)),Color("c98750"))
 

@@ -230,6 +230,17 @@ func perimeter():
 			var anchor:=projection.logical_to_world(Vector2(child.position.x,child.position.z)*48.)
 			fades.append([child,anchor])
 
+# Both in-world plots and their inventory preview root the plants at bed height.
+func plant_rows(model:MeshInstance3D, plots:Array):
+	for i in mini(plots.size(),2):
+		var row:Dictionary=plots[i]
+		var crop:=MeshInstance3D.new()
+		crop.mesh=parts.Leaf if row.crop=="catalyst" else parts.Grain
+		var growth:=1. if not row.harvest.is_empty() else (.58 if row.age>0 else .23)
+		crop.scale=Vector3(.48,growth,.94)
+		crop.position=Vector3(-.49+i*.98,(1.-growth)*1.86/8.,0.)
+		model.add_child(crop)
+
 func build_model(unit,record:Dictionary) -> MeshInstance3D:
 	var id: String = Models[unit.kind] if record.get("durability",1)>0 else "Ruin"
 	var model := MeshInstance3D.new()
@@ -243,13 +254,7 @@ func build_model(unit,record:Dictionary) -> MeshInstance3D:
 		head.position.y=1.07
 		model.add_child(head)
 	if id=="Beds":
-		var plots:Array=record.get("batches",[])
-		for i in mini(plots.size(),2):
-			var crop:=MeshInstance3D.new()
-			crop.mesh=parts.Leaf if plots[i].crop=="catalyst" else parts.Grain
-			crop.position.x=-.49+i*.98
-			crop.scale=Vector3(.48,1. if not plots[i].harvest.is_empty() else (.69 if plots[i].age>0 else .48),.94)
-			model.add_child(crop)
+		plant_rows(model,record.get("batches",[]))
 	if id in ["Radio","Depot","Shop","Lab","Market","Plant"]:
 		var l:=OmniLight3D.new()
 		l.position=Vector3(0.,1.12,1.15)
@@ -269,7 +274,7 @@ func update_yard(dt: float):
 	if bounds!=arena.state.base.bounds:perimeter()
 	var desired:int={"morning":0,"day":1,"dusk":1,"night":2}.get(arena.state.phase,0)
 	if desired!=phase:use_light(desired)
-	var level:int=(1+arena.state.base.expansion_level) if arena.state.base.energy_store.energy>0 else 0
+	var level:int=(1+arena.state.base.expansion_level) if arena.state.base.energy_store.energy>0 and arena.station_active() else 0
 	if power_level!=level:
 		power_level=level
 		for l in lights:
@@ -311,8 +316,11 @@ func update_yard(dt: float):
 		var key:int=unit.get_instance_id()
 		alive[key]=true
 		var record:Dictionary=unit.data()
-		var stamp:=str(record.get("durability",1)>0)
-		if unit.kind=="farm":stamp+=str(record.get("batches",[]))
+		var stamp:=int(record.get("durability",1)>0)
+		if stamp and unit.kind=="farm":
+			for row in record.get("batches",[]):
+				var growth:=3 if not row.harvest.is_empty() else (2 if row.age>0 else 1)
+				stamp=stamp*8+growth+(4 if row.crop=="catalyst" else 0)
 		if not models.has(key) or models[key].stamp!=stamp:
 			if models.has(key):models[key].mesh.queue_free()
 			models[key]={"mesh":build_model(unit,record),"stamp":stamp}
