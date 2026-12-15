@@ -3,6 +3,7 @@ var menu:=PanelContainer.new()
 var choices:=VBoxContainer.new()
 var menu_scroll:=ScrollContainer.new()
 var map_view:Control
+var navigator
 var full_map:=false
 var hint:=Label.new()
 var quest_list:=RichTextLabel.new()
@@ -23,7 +24,13 @@ func _ready():
  menu.add_child(menu_scroll);menu_scroll.add_child(choices)
  choices.size_flags_horizontal=Control.SIZE_EXPAND_FILL
  add_child(menu);menu.hide()
- map_view=load('res://scripts/world/maps/map_view.gd').new();map_view.arena=arena;map_view.position=Vector2(1044,36);map_view.size=Vector2(200,126);add_child(map_view);map_view.set_meta('backdrop_rect',Rect2(-12,-12,224,174));preload('res://scripts/ui/keeper_backdrop.gd').attach(map_view)
+ if arena.has_meta("navigation_view"):
+  navigator=arena.get_meta("navigation_view").new()
+  map_view=navigator
+ else:map_view=load('res://scripts/world/maps/map_view.gd').new()
+ map_view.arena=arena;map_view.position=Vector2(1044,36);map_view.size=Vector2(200,126);add_child(map_view)
+ if navigator==null:
+  map_view.set_meta('backdrop_rect',Rect2(-12,-12,224,174));preload('res://scripts/ui/keeper_backdrop.gd').attach(map_view)
  map_title.position=Vector2(4,136);map_title.add_theme_color_override('font_color',preload("res://scripts/ui/keeper_theme.gd").TEXT);map_view.add_child(map_title)
  map_help.position=Vector2(0,-48);map_help.text='[M] 关闭地图 / 世界仍在运行';map_help.hide();map_view.add_child(map_help)
  hint.position=Vector2(360,560);add_child(hint)
@@ -65,6 +72,9 @@ func confirm_night(id:String,spawn:String):
   else:arena.depart(id,spawn,true,true))
  option('返回',show_departure)
 func show_travel(source:String):
+ if navigator!=null:
+  navigator.show_travel(source)
+  return
  clear_choices('传送   ·   \ue001 15')
  var destinations:=0
  for key in arena.state.world.exploration.travel:
@@ -97,8 +107,9 @@ func _input(event):
  super._input(event)
 func _process(dt):
  super._process(dt)
- menu.position=Vector2((get_viewport().get_visible_rect().size.x/hud_scale-680)*.5,100)
- menu.size=Vector2(680,450)
+ if navigator==null:
+  menu.position=Vector2((get_viewport().get_visible_rect().size.x/hud_scale-680)*.5,100)
+  menu.size=Vector2(680,450)
  hint.autowrap_mode=TextServer.AUTOWRAP_WORD_SMART
  hint.size.x=minf(560,get_viewport().get_visible_rect().size.x/hud_scale-80)
  hint.position.x=(get_viewport().get_visible_rect().size.x/hud_scale-hint.size.x)*.5
@@ -113,7 +124,8 @@ func _process(dt):
  if not arena.state.expedition.get('active',false) and not menu.visible and not opened and (inventory_panel==null or not inventory_panel.visible):show_departure()
  var tracked:=QuestPresentation.tracker(arena.state,arena.services.quests)
  if quest_list.text!=tracked:quest_list.text=tracked
- if not full_map:map_view.position=Vector2(get_viewport().get_visible_rect().size.x/hud_scale-236,36)
+ if navigator!=null:navigator.arrange()
+ elif not full_map:map_view.position=Vector2(get_viewport().get_visible_rect().size.x/hud_scale-236,36)
  map_title.add_theme_font_override('font',preload('res://scripts/ui/keeper_theme.gd').pixel_font(12))
  quest_list.position=Vector2(get_viewport().get_visible_rect().size.x/hud_scale-232,224);quest_list.size.x=208;quest_list.set_meta('backdrop_rect',Rect2(-8,-8,224,112))
  map_view.queue_redraw()

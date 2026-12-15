@@ -123,7 +123,7 @@ func free_bar(top:Vector2,bodies:Array[Rect2],taken:Array[Rect2])->Vector2:
 			return at
 	return top
 
-func combat_marks(protect_bodies:=false):
+func combat_marks(protect_bodies:=false,separate_prompt:=false):
 	var zoom:float=arena.player.camera.zoom.x/factor
 	var canvas:Transform2D=arena.get_canvas_transform()
 	var alive:=0
@@ -163,11 +163,13 @@ func combat_marks(protect_bodies:=false):
 		var counter:="守夜    /    场内 %d    ·    待入场 %d    /    护盾  %d / %d"%[alive,arena.queue.size(),shield.energy,shield.capacity]
 		draw_string(face,Vector2(378,48),counter,HORIZONTAL_ALIGNMENT_CENTER,524,text_size,pale)
 		obstacles.append(box)
+	var primary:String=arena.session_context.shell.near_candidate()
 	for pair in stage.people.visitors:
 		if not is_instance_valid(pair[0]) or not pair[1].visible:continue
 		var visitor=pair[0]
 		var pos:Vector2=canvas*visitor.position/factor
 		var close:bool=visitor.label.text.contains("[F]")
+		if close and (separate_prompt or primary!=visitor.candidate_id):continue
 		if not Rect2(0,0,1280,720).has_point(pos):continue
 		var box:=Rect2((pos-Vector2(81,110*zoom)).clamp(Vector2(16,78),Vector2(1100,581)),Vector2(162,32))
 		for obstacle in obstacles:

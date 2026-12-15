@@ -23,6 +23,7 @@ func _ready() -> void:
 		if world is BaseArena:
 			world.draw_environment = false
 		elif "logical_catalog" in world:
+			world.set_meta("navigation_view",preload("res://scripts/relay/chart.gd"))
 			world.set_meta("expedition_view",preload("res://scripts/relay/field_view.gd")))
 	var original: Node = audio_manager
 	audio_manager = Score.new()
