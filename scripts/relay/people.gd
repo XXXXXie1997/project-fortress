@@ -1,6 +1,7 @@
 extends RefCounted
 ## A mirror of the active simulation. No new colliders, targeting or visibility queries.
 const Library=preload("res://assets/runtime/relay/people.glb")
+const Feedback=preload("res://scripts/relay/warnings.gd")
 const Figure=preload("res://scripts/relay/hiker.gd")
 const Roles={"basic":"Drifter","fast":"Runner","armored":"Bulwark","ranged":"Spore","boss":"Hulk"}
 const Builds={"basic":Vector3(.87,.91,.89),"fast":Vector3(.71,.85,.8),"armored":Vector3(1.14,1.02,1.08),
@@ -146,8 +147,11 @@ func sync_actor(actor,infected:bool,dt:float,alive:Dictionary):
 	v.hp=hp
 	v.hurt=move_toward(v.hurt,0.,dt*5.)
 	v.dead=move_toward(v.dead,1. if dead else 0.,dt*3.7)
-	var facing:Vector2=visual.facing if infected else visual.aim
+	var facing:Vector2=Feedback.facing(actor,actor.record()) if infected else visual.aim
 	var speed:=0. if dead else minf(actor.velocity.length()/105.,1.5)
+	if infected:
+		if actor.kind=="fast":speed*=1.12
+		elif actor.kind in ["armored","boss"]:speed*=.82
 	fig.aim(direction(facing),speed,dt)
 	if not infected:
 		var gear:Dictionary=stage.arena.state.items.get(actor.data().get("weapon_instance",""),{})
@@ -157,18 +161,49 @@ func sync_actor(actor,infected:bool,dt:float,alive:Dictionary):
 			v.prop.mesh=stage.parts["Carry"+str(index)]
 			pose_gear(fig,v.prop,index>=3)
 		return
-	var winding:bool=visual.action=="windup"
-	var strike:bool=visual.action=="strike"
+	var data:Dictionary=actor.record()
+	var calling:bool=data.call_left>0.
+	var striking:bool=data.cooldown>float(actor.spec.interval)-.21 and not dead and not calling
+	var winding:bool=not dead and (data.attack_left>0. or calling)
 	v.wind=move_toward(v.wind,1. if winding else 0.,dt*7.)
-	var pitch:float=(.54 if actor.kind=="fast" else .17)+(.34 if strike else 0.)-v.wind*.2-v.hurt*.26
+	var progress:=1.-clampf(data.attack_left/actor.spec.windup,0.,1.)
+	var release:=clampf((actor.spec.interval-data.cooldown)/.21,0.,1.) if striking else 0.
+	var impact:=sin(release*PI)
+	var lift:float=v.wind*(.34+.66*progress)
+	var pitch:float=.17+.34*impact-v.hurt*.26
+	var reach:=1.12
+	var raise:=.85
+	var spread:=0.
+	if calling:
+		pitch-=.5*v.wind
+		raise=1.42
+		spread=.28*v.wind
+	elif actor.kind=="ranged":
+		pitch-=lift*.44
+		reach=.52
+		raise=.6
+		spread=.79*lift
+	elif actor.kind=="fast":
+		pitch+=.35-lift*.16
+		reach=1.34
+		spread=.44*lift
+	elif actor.kind in ["armored","boss"]:
+		pitch+=.09-lift*.49
+		raise=1.72
+		spread=.33*lift
+	else:
+		pitch-=lift*.25
+		spread=.23*lift
 	fig.body.rotation.x=pitch
 	fig.body.position.z=-sin(pitch)*.63
 	fig.head.position.z=.16+sin(pitch)*.49
 	fig.head.position.y-=absf(pitch)*.14
 	fig.head.rotation=Vector3(pitch*.4,0.,-.13)
 	for i in 2:
-		fig.arms[i].position.z=sin(pitch)*.44
-		fig.arms[i].rotation.x+=(-1.55 if strike else (-1.06 if i==0 else -.49))-v.wind*.97
+		var arm=fig.arms[i]
+		arm.position.z=sin(pitch)*.44
+		arm.rotation.z=spread*(1. if i else -1.)
+		arm.rotation.x-=lerpf(reach if i==0 else reach*.54,1.62,impact)+lift*raise
 	fig.rotation.x=1.54*v.dead
 	fig.position.y+=.17*v.dead
 	fig.scale.y=Builds[actor.kind].y*(1.-.26*v.dead)

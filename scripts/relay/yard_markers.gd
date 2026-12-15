@@ -6,6 +6,7 @@ const Elevation={"warehouse":120,"quest":192,"technology":148,"workstation":119,
 var arena
 var stage
 var preview
+var warnings=preload("res://scripts/relay/warnings.gd").new()
 var factor:=1.
 var obstacles:Array[Rect2]=[]
 var text_size:=16
@@ -15,6 +16,7 @@ var pale:=Color("ddd3b8")
 
 func _ready():
 	mouse_filter=Control.MOUSE_FILTER_IGNORE
+	texture_filter=CanvasItem.TEXTURE_FILTER_NEAREST
 	face=Screen.headline()
 
 func _process(_dt):
@@ -104,56 +106,29 @@ func mark(unit):
 func hovered(unit) -> bool:
 	return unit.logical_rect.has_point(arena.grid.world_to_logical(arena.get_global_mouse_position()))
 
-func free_bar(top:Vector2,bodies:Array[Rect2],taken:Array[Rect2])->Vector2:
-	for offset in [0.,-15.,-30.,-45.,-60.,-75.]:
-		var at:=top+Vector2(0,offset)
-		var area:=Rect2(at-Vector2(0,5),Vector2(44,11))
-		var overlaps:=false
-		for body in bodies:
-			if body.intersects(area):
-				overlaps=true
-				break
-		if overlaps:continue
-		for previous in taken:
-			if previous.intersects(area):
-				overlaps=true
-				break
-		if not overlaps and at.y>8.:
-			taken.append(area)
-			return at
-	return top
-
 func combat_marks(protect_bodies:=false,separate_prompt:=false):
 	var zoom:float=arena.player.camera.zoom.x/factor
 	var canvas:Transform2D=arena.get_canvas_transform()
 	var alive:=0
 	var bodies:Array[Rect2]=[]
+	warnings.panels.clear()
 	var bars:Array[Rect2]=[]
+	var hero:Vector2=canvas*arena.player.global_position/factor
+	bodies.append(Rect2(hero-Vector2(24,92)*zoom,Vector2(48,96)*zoom))
 	for actor in arena.targets:
-		if not is_instance_valid(actor) or not actor.visible or not actor.art_visual.visible:continue
+		if not is_instance_valid(actor) or not actor.visible or not actor.art_visual.visible or actor.get_meta("hp",0)<=0:continue
 		var base:Vector2=canvas*actor.global_position/factor
-		var size_px:=Vector2(58,110) if actor.kind=="boss" else Vector2(38,82)
+		var size_px:=Vector2(58,110) if actor.kind=="boss" else (Vector2(52,91) if actor.kind=="armored" else Vector2(38,82))
 		bodies.append(Rect2(base-Vector2(size_px.x*.5,size_px.y)*zoom,size_px*zoom))
 	for actor in arena.targets:
-		if not is_instance_valid(actor) or not actor.visible or not actor.art_visual.visible:continue
+		if not is_instance_valid(actor) or not actor.visible or not actor.art_visual.visible or actor.get_meta("hp",0)<=0:continue
 		var d:Dictionary=actor.record()
 		if d.vitals.hp<=0:continue
 		alive+=1
 		var at:Vector2=canvas*actor.global_position/factor
 		if not Rect2(-64,-32,1408,880).has_point(at):continue
-		var winding:bool=d.attack_left>0 or d.call_left>0
-		var top:=at-Vector2(22.,(118. if actor.kind=="boss" else 89.)*zoom)
-		top=free_bar(top,bodies,bars)
-		var bar:=Rect2(top,Vector2(44,4))
-		draw_rect(bar.grow(2),shade)
-		draw_rect(Rect2(top,Vector2(44.*d.vitals.hp/actor.spec.hp,4)),Screen.AMBER if winding else Color("df796a"))
-		if actor.spec.armor>0:
-			draw_rect(Rect2(top-Vector2(0,5),Vector2(44.*d.armor.durability/actor.spec.armor,3)),Screen.ICE)
-		if not d.alerted and d.meter>0:
-			draw_arc(at,(actor.spec.radius+5)*zoom,-PI*.5,-PI*.5+TAU*d.meter,24,Screen.AMBER,2.)
-		if winding:
-			draw_arc(at,(actor.spec.radius+8)*zoom,0.,TAU,26,Screen.AMBER,3.)
-		obstacles.append(bar.grow(6))
+		warnings.draw(self,actor,d,at,zoom,bodies,bars)
+		obstacles.append(bars[-1].grow(4))
 	if protect_bodies:obstacles.append_array(bodies)
 	if arena.get("running")==true:
 		var box:=Rect2(378,22,524,40)
