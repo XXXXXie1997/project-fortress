@@ -133,6 +133,9 @@ func facility_art(kind:String,ruined:bool=false)->Texture2D:
 func name_for(type: String) -> String:
 	return {"generator":"发电厂","turret":"炮塔","farm":"农田","warehouse":"仓库能源站","technology":"科技终端","quest":"任务终端","workstation":"工作站","trade":"贸易站"}.get(type,"设施")
 func show_production(id: String) -> void:
+	if facility_layout!=null:
+		facility_layout.open_activity(self,id,"orders","制作与订单")
+		return
 	clear("工作站 / 制作")
 	content.set_meta("reference_custom",true)
 	var layout=preload("res://scripts/ui/reference_layout.gd")
@@ -166,6 +169,9 @@ func show_production(id: String) -> void:
 		load("res://scripts/ui/inventory/consumer_adapters.gd").production(inventory_panel,products),progress)
 	button("返回设施",func():inspect(id),progress)
 func show_farm(id: String) -> void:
+	if facility_layout!=null:
+		facility_layout.open_activity(self,id,"farm","农田种植")
+		return
 	clear("农田 · 独立批次")
 	for crop: String in services.farming.crops:
 		var c: Dictionary=services.farming.crops[crop]

@@ -5,6 +5,7 @@ const Works=preload("res://scripts/relay/works.gd")
 const Supplies=preload("res://scripts/relay/supplies.gd")
 const Maintenance=preload("res://scripts/relay/maintenance.gd")
 var refresh_after_pack:=false
+var order_amount:=1
 const Subtle=Color("aec1bb")
 const LabelInk=Color("f0e5cd")
 const Detail=Color("182c35")
@@ -30,6 +31,8 @@ func update_feedback(ui,dt:float):
 			ui.show_buildings.call_deferred()
 		elif ui.root_panel.visible and ui.content.has_meta("relay_detail"):
 			ui.inspect.call_deferred(ui.selected_building)
+		elif ui.root_panel.visible and ui.content.get_meta("relay_activity","")=="orders":
+			ui.show_production.call_deferred(ui.selected_building)
 	feedback_left=maxf(0.,feedback_left-dt)
 	var message:Label=ui.message
 	if feedback_left<=0. or message.text.is_empty():
@@ -156,18 +159,27 @@ func header(ui, title:String, close:Button):
 	move_button(close,row)
 	close.size_flags_horizontal = Control.SIZE_SHRINK_END
 
+func open_activity(ui,id:String,mode:String,title:String):
+	if not ui.state.base.buildings.has(id):return
+	ui.selected_building=id
+	ui.clear(title)
+	ui.content.get_child(0).set_meta("activity_kind",mode)
+
 func arrange(ui,title:String)->bool:
 	var content:VBoxContainer = ui.content
 	if content.get_child_count()<2 or not is_instance_valid(stage):return false
 	if prior_style==null:prior_style=ui.root_panel.get_theme_stylebox("panel")
+	var original:=content.get_children()
+	if not original[0] is Label or original[0].text!=title:return true
+	var activity:String=original[0].get_meta("activity_kind","")
 	content.remove_meta("relay_build")
 	content.remove_meta("relay_detail")
-	if title!="基地建设" and not title.begins_with("设施："):
+	content.remove_meta("relay_activity")
+	if activity!="orders":order_amount=1
+	if activity.is_empty() and title!="基地建设" and not title.begins_with("设施："):
 		ui.root_panel.add_theme_stylebox_override("panel",prior_style)
 		content.remove_theme_constant_override("separation")
 		return false
-	var original:=content.get_children()
-	if not original[0] is Label or original[0].text!=title:return true
 	var frame=Screen.frame()
 	frame.content_margin_left=16
 	frame.content_margin_right=16
@@ -176,6 +188,15 @@ func arrange(ui,title:String)->bool:
 	ui.root_panel.add_theme_stylebox_override("panel",frame)
 	ui.root_panel.texture_filter = CanvasItem.TEXTURE_FILTER_NEAREST
 	content.add_theme_constant_override("separation",12)
+	if not activity.is_empty():
+		content.set_meta("relay_activity",activity)
+		header(ui,title,original[1])
+		content.remove_child(original[0])
+		original[0].queue_free()
+		var page = preload("res://scripts/relay/orders.gd").new() if activity=="orders" else preload("res://scripts/relay/cultivation.gd").new()
+		content.add_child(page)
+		page.setup(ui,ui.selected_building)
+		return true
 	var build:bool=title=="基地建设"
 	var b:Dictionary={} if build else ui.state.base.buildings[ui.selected_building]
 	header(ui,"基地建设" if build else ui.name_for(b.type),original[1])
@@ -302,6 +323,8 @@ func facility(ui,strip:Control,b:Dictionary,original:Array):
 	describe(ui,preview,b,down)
 	line(actions,"设施操作" if ready else "当前阶段不能施工",Screen.AMBER,19,true)
 	var keys:Array={"workstation":["plans","bench"],"farm":["plant"],"trade":["trade"],"warehouse":["warehouse"]}.get(b.type,[])
+	if b.type=="workstation":
+		original[9].text="装备工坊    /    维修与改装"
 	for i in keys.size():
 		move_button(original[8+i],actions,true,keys[i])
 		original[8+i].custom_minimum_size.y=50
