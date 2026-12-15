@@ -262,8 +262,7 @@ func trade_column(parent:Node)->VBoxContainer:
 	var rows:=VBoxContainer.new();rows.size_flags_horizontal=Control.SIZE_EXPAND_FILL;list.add_child(rows)
 	return rows
 func trade_price(id: String, selling: bool) -> int:
-	if not selling and state.items[id].container_id=="buyback":return int(state.trade.buyback_prices[id])
-	return services.trade.price(state,id,selling)
+	return services.trade.price(state,id,true) if selling else services.trade.purchase_price(state,id)
 func commit_trade(confirmed: bool) -> void:
 	var result:Dictionary=services.trade.transact(state,sell_basket,buy_basket,target,confirmed)
 	if result.get("confirmation_required",false):

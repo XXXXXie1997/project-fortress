@@ -80,12 +80,16 @@ func move(state: Dictionary, id: String, location: String) -> Dictionary:
 	# Stateful items are never stacked. Merge only plain resources/consumables.
 	var stackable: bool = d.get("category", "") in ["material", "consumable"]
 	var limit: int = int(d.get("warehouse_stack" if location == "warehouse" else "backpack_stack", 1))
+	# A buyback receipt quotes one original lot by ID, even when the lot is
+	# larger than a bag stack. Repack normally when delivering it back.
+	var trade_lot := stackable and location == "buyback"
+	if trade_lot: limit = maxi(1, int(item.quantity))
 	if not stackable:
 		limit = 1
 		if item.quantity>1 and (d.get("unique",false) or not item.plugins.is_empty() or float(item.energy)!=0.0):return {"ok":false,"reason":"ambiguous_stateful_batch"}
 	var c: Dictionary = trial.containers[location]
 	if c.maximum_weight >= 0 and weight(trial, location) + d.get("weight", 0.0) * item.quantity > c.maximum_weight: return {"ok": false}
-	if stackable and not d.get("suppress_stack_merge",false):
+	if stackable and not trade_lot and not d.get("suppress_stack_merge",false):
 		for target: Dictionary in items_in(trial, location):
 			if target.definition_id == item.definition_id and target.quality == item.quality:
 				var moved := mini(item.quantity, limit - int(target.quantity))

@@ -13,6 +13,43 @@ func price(s: Dictionary, id: String, selling: bool = false) -> int:
 	var value: float = d.get("price",20) * maxf(1,item.quality) * condition * int(item.quantity)
 	for child: String in item.plugins.values(): value += price(s,child)
 	return maxi(1,floori(value * (float(config.sell_ratio) if selling else 1.0)))
+
+# Old builds repacked sales after pricing. Recover only groups with evidence
+# of a merge or split. An intact receipt survives later catalog changes.
+func buyback_quotes(s: Dictionary) -> Dictionary:
+	var recorded: Dictionary = s.trade.get("buyback_prices", {})
+	var quotes := {}
+	var groups := {}
+	var orphan := false
+	for id in recorded:
+		if not s.items.has(id) or s.items[id].container_id != "buyback":
+			orphan = true
+			break
+	for lot: Dictionary in inventory.items_in(s, "buyback"):
+		var id: String = lot.id
+		var paid := int(recorded.get(id, 0))
+		var current := price(s, id, true)
+		quotes[id] = paid if paid > 0 else current
+		if not inventory.definitions[lot.definition_id].get("category") in ["material", "consumable"]:
+			continue
+		if paid == current: continue
+		var key := "%s/%d" % [lot.definition_id, lot.quality]
+		if not groups.has(key):
+			groups[key] = {"missing": false, "under": false, "over": false, "prices": {}}
+		var group: Dictionary = groups[key]
+		group.prices[id] = current
+		if paid <= 0: group.missing = true
+		elif paid < current: group.under = true
+		else: group.over = true
+	for group: Dictionary in groups.values():
+		if group.missing or (group.under and (orphan or group.over)):
+			quotes.merge(group.prices, true)
+	return quotes
+
+func purchase_price(s: Dictionary, id: String) -> int:
+	if s.items[id].container_id == "buyback": return buyback_quotes(s)[id]
+	return price(s, id)
+
 func refresh(s: Dictionary, level: int) -> bool:
 	if int(s.trade.get("day",-1)) == int(s.day): return false
 	var trial := s.duplicate(true)
@@ -43,6 +80,7 @@ func transact(s: Dictionary, sell: Array, buy: Array, preferred: String, confirm
 	for building: Dictionary in s.base.get("buildings",{}).values():
 		if building.type == "trade" and building.durability > 0: station_active = true
 	if not station_active: return {"ok":false}
+	var quotes := buyback_quotes(s)
 	var seen := {}
 	var income := 0
 	var expense := 0
@@ -53,12 +91,13 @@ func transact(s: Dictionary, sell: Array, buy: Array, preferred: String, confirm
 	for id in buy:
 		if seen.has(id) or not s.items.has(id) or not s.items[id].container_id in ["shop","buyback"]: return {"ok":false}
 		seen[id] = true
-		expense += int(s.trade.buyback_prices[id]) if s.items[id].container_id == "buyback" else price(s,id)
+		expense += int(quotes[id]) if quotes.has(id) else price(s,id)
 	var balance: float = s.base.energy_store.energy + income - expense
 	if balance < 0: return {"ok":false}
 	var lost := maxf(0,balance-s.base.energy_store.capacity)
 	if lost > 0 and not confirmed: return {"ok":false,"confirmation_required":true,"lost_energy":lost,"actual_net":income-expense-lost}
 	var trial := s.duplicate(true)
+	trial.trade.buyback_prices = quotes
 	var destinations := {}
 	var overflow: Array = []
 	var removes_backpack: bool = trial.player.equipment.backpack in sell
