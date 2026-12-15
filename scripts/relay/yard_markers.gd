@@ -9,6 +9,7 @@ var preview
 const Works=preload("res://scripts/relay/works.gd")
 const Gate=preload("res://scripts/base/base_geometry.gd")
 var talk_boxes:Dictionary={}
+var pins:Dictionary={}
 var near_gate:=0
 var breached:=0
 const Art=preload("res://scripts/relay/supplies.gd")
@@ -23,15 +24,21 @@ var shade:=Color("0b171de8")
 var pale:=Color("ddd3b8")
 
 func _ready():
+	arena.session_context.shell.panel.visibility_changed.connect(refresh_visibility)
 	mouse_filter=Control.MOUSE_FILTER_IGNORE
 	texture_filter=CanvasItem.TEXTURE_FILTER_NEAREST
 	face=Screen.headline()
 
+func refresh_visibility():
+	visible=not arena.session_context.shell.panel.visible
+
 func _process(_dt):
-	factor=preload("res://scripts/ui/pixel_layout.gd").ui_scale(get_viewport_rect().size)
-	scale=Vector2.ONE*factor
-	size=get_viewport_rect().size/factor
-	text_size=maxi(16,ceili(10./factor))
+	var viewport:=get_viewport_rect().size
+	if size*factor!=viewport:
+		factor=preload("res://scripts/ui/pixel_layout.gd").ui_scale(viewport)
+		scale=Vector2.ONE*factor
+		size=viewport/factor
+		text_size=maxi(16,ceili(10./factor))
 	queue_redraw()
 
 func order_ready(record:Dictionary) -> bool:
@@ -107,8 +114,12 @@ func mark(unit):
 		graphic=Works.icon("power")
 	elif hovered(unit):
 		caption+="  Ⅰ" if d.level==1 else ("  Ⅱ" if d.level==2 else "  Ⅲ")
+	if primary and not nearby:
+		graphic=Works.icon({"warehouse":"warehouse","quest":"plans","shield":"shield"}[kind])
+		caption="%d / %d"%[int(d.energy),int(d.capacity)] if gate else ("废墟" if d.durability<=0 else "")
 	var extra:=32 if graphic!=null else 0
 	var extent:=Vector2(ceilf(face.get_string_size(caption,HORIZONTAL_ALIGNMENT_LEFT,-1,text_size).x)+31.+extra,32.)
+	if caption.is_empty():extent.x=40.
 	var center:=indicator
 	if not visible_here or indicator.y < 25:
 		if not primary and local.length()>128.:return
@@ -132,6 +143,7 @@ func mark(unit):
 			break
 	if not slot.has_area():return
 	obstacles.append(slot)
+	if primary and not nearby:pins[kind]=slot
 	if not visible_here or indicator.y<25 or absf(slot.position.x-start.x)>8.:
 		var direction:=(pos-slot.get_center()).normalized()
 		var mid:=slot.get_center()
@@ -144,8 +156,8 @@ func mark(unit):
 		draw_line(bottom,bottom+Vector2.DOWN*9,hue,1)
 	draw_rect(slot,shade)
 	draw_rect(Rect2(slot.position,Vector2(3,extent.y)),hue)
-	if graphic!=null:draw_texture_rect(graphic,Rect2(slot.position+Vector2(8,0),Vector2(32,32)),false)
-	draw_string(face,slot.position+Vector2(15+extra,22),caption,HORIZONTAL_ALIGNMENT_LEFT,-1,text_size,hue)
+	if graphic!=null:draw_texture_rect(graphic,Rect2(slot.position+Vector2(5 if caption.is_empty() else 8,0),Vector2(32,32)),false)
+	if not caption.is_empty():draw_string(face,slot.position+Vector2(15+extra,22),caption,HORIZONTAL_ALIGNMENT_LEFT,-1,text_size,hue)
 	if not gate and d.durability>0 and d.durability<d.maximum:
 		draw_rect(Rect2(slot.position+Vector2(0,extent.y),Vector2(extent.x*d.durability/d.maximum,3)),Color("c98750"))
 
@@ -193,7 +205,7 @@ func combat_marks(protect_bodies:=false,separate_prompt:=false):
 		warnings.draw(self,actor,d,at,zoom,bodies,bars)
 		obstacles.append(bars[-1].grow(4))
 	if protect_bodies or not stage.people.visitors.is_empty():obstacles.append_array(bodies)
-	if guarding:
+	if guarding and not arena.session_context.shell.save_notice.visible:
 		var box:=Rect2(346,22,588,44)
 		draw_rect(box,shade)
 		var urgent:=Color("ff9981") if breached>0 else Screen.AMBER
@@ -235,6 +247,7 @@ func combat_marks(protect_bodies:=false,separate_prompt:=false):
 		obstacles.append(box)
 
 func _draw():
+	pins.clear()
 	if not is_instance_valid(arena) or arena.session_context.shell.interface_open():return
 	if not arena.placing_type.is_empty():
 		preview.draw(self)
@@ -247,6 +260,7 @@ func _draw():
 	var shell=arena.session_context.shell
 	if not arena.running and not arena.state.world.exploration.death_bags.is_empty():
 		obstacles.append(Rect2(307,23,666,46))
+	if shell.save_notice.visible:obstacles.append(Rect2(372,12,536,54))
 	if shell.phase_note.visible:obstacles.append(Rect2(shell.phase_note.position/factor,Vector2(510,44)))
 	if arena.hud.loss_warning.visible:obstacles.append(Rect2(328,76,624,56))
 	combat_marks()

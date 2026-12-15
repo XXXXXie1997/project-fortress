@@ -5,19 +5,22 @@ var menu_scroll:=ScrollContainer.new()
 var map_view:Control
 var navigator
 var full_map:=false
-var hint:=Label.new()
-var quest_list:=RichTextLabel.new()
+var hint:Label
+var quest_list:RichTextLabel
 var map_title:=Label.new()
 var map_help:=Label.new()
 func _ready():
  super._ready()
- charge_title.hide()
- quest_list.position=Vector2(1048,224);quest_list.size=Vector2(192,84);quest_list.set_meta("backdrop_rect",Rect2(-16,-14,224,112));quest_list.bbcode_enabled=true;quest_list.add_theme_font_size_override('normal_font_size',preload("res://scripts/ui/keeper_theme.gd").FONT_BODY);add_child(quest_list)
- # 地图拥有自己的任务追踪，明确释放父HUD同类控件。
- if is_instance_valid(task_tracker):task_tracker.queue_free();task_tracker=null
- for child in get_children():
-  if child is Label and child.text.begins_with('任务追踪：'):child.queue_free()
-  if child.get_script()!=null and child.get_script().resource_path.ends_with('combat_minimap.gd'):child.queue_free()
+ if not custom_hud:
+  quest_list=RichTextLabel.new()
+  hint=Label.new()
+  charge_title.hide()
+  quest_list.position=Vector2(1048,224);quest_list.size=Vector2(192,84);quest_list.set_meta("backdrop_rect",Rect2(-16,-14,224,112));quest_list.bbcode_enabled=true;quest_list.add_theme_font_size_override('normal_font_size',preload("res://scripts/ui/keeper_theme.gd").FONT_BODY);add_child(quest_list)
+  # 地图拥有自己的任务追踪，明确释放父HUD同类控件。
+  if is_instance_valid(task_tracker):task_tracker.queue_free();task_tracker=null
+  for child in get_children():
+   if child is Label and child.text.begins_with('任务追踪：'):child.queue_free()
+   if child.get_script()!=null and child.get_script().resource_path.ends_with('combat_minimap.gd'):child.queue_free()
  preload("res://scripts/ui/keeper_theme.gd").apply(menu)
  menu.position=Vector2(300,100);menu.custom_minimum_size=Vector2(680,450)
  menu_scroll.horizontal_scroll_mode=ScrollContainer.SCROLL_MODE_DISABLED
@@ -33,9 +36,10 @@ func _ready():
   map_view.set_meta('backdrop_rect',Rect2(-12,-12,224,174));preload('res://scripts/ui/keeper_backdrop.gd').attach(map_view)
  map_title.position=Vector2(4,136);map_title.add_theme_color_override('font_color',preload("res://scripts/ui/keeper_theme.gd").TEXT);map_view.add_child(map_title)
  map_help.position=Vector2(0,-48);map_help.text='[M] 关闭地图 / 世界仍在运行';map_help.hide();map_view.add_child(map_help)
- hint.position=Vector2(360,560);add_child(hint)
- preload("res://scripts/ui/keeper_backdrop.gd").attach(hint)
- preload("res://scripts/ui/keeper_backdrop.gd").attach(quest_list)
+ if not custom_hud:
+  hint.position=Vector2(360,560);add_child(hint)
+  preload("res://scripts/ui/keeper_backdrop.gd").attach(hint)
+  preload("res://scripts/ui/keeper_backdrop.gd").attach(quest_list)
 func clear_choices(title:String):
  for child in choices.get_children():choices.remove_child(child);child.queue_free()
  var heading:=Label.new();heading.text=title;heading.autowrap_mode=TextServer.AUTOWRAP_WORD_SMART;choices.add_child(heading)
@@ -107,6 +111,9 @@ func _input(event):
  super._input(event)
 func _process(dt):
  super._process(dt)
+ if custom_hud:
+  navigator.arrange()
+  return
  if navigator==null:
   menu.position=Vector2((get_viewport().get_visible_rect().size.x/hud_scale-680)*.5,100)
   menu.size=Vector2(680,450)

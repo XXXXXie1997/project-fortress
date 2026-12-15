@@ -16,6 +16,7 @@ var save_notice: HBoxContainer
 var save_notice_text: Label
 var phase_actions:Array[Callable]=[]
 var phases: VBoxContainer
+var custom_hud := false
 var phase_signature := ""
 var autosave_elapsed := 0.0
 var observed_inventory: InventoryPanel
@@ -66,7 +67,8 @@ func _ready() -> void:
 		if coordinator.shutdown().ok: save_notice.hide())
 	save_notice.hide()
 	phases = VBoxContainer.new();preload("res://scripts/ui/keeper_theme.gd").apply(phases); phases.position = Vector2(1022, 438);phases.custom_minimum_size=Vector2(224,0); overlay.add_child(phases)
-	var shortcuts=preload("res://scripts/ui/action_shortcuts.gd").new();shortcuts.shell=self;overlay.add_child(shortcuts)
+	if not custom_hud:
+		var shortcuts=preload("res://scripts/ui/action_shortcuts.gd").new();shortcuts.shell=self;overlay.add_child(shortcuts)
 	rows = VBoxContainer.new()
 	rows.add_theme_constant_override("separation", preload("res://scripts/ui/wasteland_theme.gd").GAP)
 	panel.add_child(rows)
@@ -240,8 +242,6 @@ func _process(delta: float) -> void:
 	save_notice.scale=Vector2.ONE*hud_factor
 	save_notice.position=Vector2((get_viewport().get_visible_rect().size.x-save_notice.size.x*hud_factor)*0.5,16*hud_factor)
 	panel.position=(Vector2(56,44) if overlay_mode!="start" else Vector2(390,70))*hud_factor
-	phases.scale=Vector2.ONE*hud_factor
-	phases.position=Vector2(get_viewport().get_visible_rect().size.x-(phases.size.x+34)*hud_factor,get_viewport().get_visible_rect().size.y-(phases.size.y+88)*hud_factor)
 	if exiting:return
 	if coordinator != null: coordinator.tick(delta)
 	if is_instance_valid(arena) and not mounting and not mount_queued:
@@ -268,6 +268,8 @@ func _process(delta: float) -> void:
 			button("继续生存", func():preload("res://scripts/ui/panel_transition.gd").dismiss(panel))
 			message_line()
 			coordinator.request_save()
+	phases.scale=Vector2.ONE*hud_factor
+	phases.position=Vector2(get_viewport().get_visible_rect().size.x-(phases.size.x+34)*hud_factor,get_viewport().get_visible_rect().size.y-(phases.size.y+88)*hud_factor)
 	phases.visible = not interface_open() and not mounting and not coordinator.state.is_empty() and coordinator.state.session.location == "base" and coordinator.state.phase in ["morning", "dusk"]
 
 # Presentation only: never hide a CanvasLayer that owns an active inventory.
@@ -311,6 +313,7 @@ func mount_current() -> void:
 		return
 	arena = resource.new()
 	arena.session_context = {"coordinator": coordinator, "shell": self, "ready": false}
+	if custom_hud: arena.set_meta("custom_hud",true)
 	world_host.add_child(arena)
 	var frames := 0
 	while not arena.session_context.ready and frames < 600:
@@ -377,7 +380,7 @@ func refresh_phase_controls() -> void:
 			return {"ok": EnergyService.transfer(trial.base.energy_store,trial.base.shield,trial.base.shield.capacity) > 0})))
 	if not coordinator.state.cycle.pending_loot.is_empty(): phase_button("领取守夜战利品", show_night_loot)
 
-	preload("res://scripts/ui/keeper_backdrop.gd").attach(phases)
+	if not custom_hud:preload("res://scripts/ui/keeper_backdrop.gd").attach(phases)
 
 func show_departures(night: bool) -> void:
 	overlay_mode = "stage"

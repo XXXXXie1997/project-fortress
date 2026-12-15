@@ -34,6 +34,7 @@ func _ready():
 	add_child(names)
 	var meters:=preload("res://scripts/relay/yard_meters.gd").new()
 	meters.arena=arena
+	meters.markers=names
 	add_child(meters)
 	arena.player.visual.modulate.a=0.
 	_process(0.)

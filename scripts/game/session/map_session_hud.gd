@@ -22,6 +22,9 @@ func _input(event):
 
 func _process(delta):
 	super._process(delta)
+	if custom_hud:
+		map_view.visible=not arena.session_context.shell.interface_open(false) and not menu.visible
+		return
 	var covered:bool=arena.session_context.shell.interface_open() or menu.visible
 	for element in [label,card,quick,weapon_icon,tactical_icon,hint]:element.visible=not covered
 	map_view.visible=not arena.session_context.shell.interface_open(false) and not menu.visible

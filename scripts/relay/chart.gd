@@ -82,6 +82,8 @@ func map_point(world:Vector2)->Vector2:
 func route_input(event:InputEvent)->bool:
 	var shell=arena.session_context.shell
 	if shell.panel.visible or not arena.ready_world:return false
+	if event is InputEventMouse and shell.save_notice.visible and shell.save_notice.get_global_rect().has_point(event.position):
+		return false
 	if hud.menu.visible:
 		if event.is_action_pressed("cancel"):
 			if not traveling:hud.close_menu()
@@ -203,7 +205,8 @@ func draw_mini():
 			_:draw_line(pt+Vector2(-2,-3),pt+Vector2(2,0),entry.color,2.);draw_line(pt+Vector2(2,0),pt+Vector2(-2,3),entry.color,2.)
 	draw_rect(Rect2(12,126,232,1),Line)
 	text_at(Vector2(13,151),Names[territory.id],Paper,17,true)
-	text_at(Vector2(127,151),"[ M ]  地图",Gold,15,true,116,HORIZONTAL_ALIGNMENT_RIGHT)
+	text_at(Vector2(184,151),"M",Gold,16,true)
+	draw_texture(preload("res://scripts/relay/signals.gd").icon("chart"),Vector2(213,133))
 
 func draw_header():
 	draw_rect(Rect2(0,0,1248,62),Color("14252e"))
@@ -211,7 +214,7 @@ func draw_header():
 	glyph(Vector2(35,31),"notes")
 	text_at(Vector2(62,41),territory.title.replace("：","  /  "),Paper,25,true)
 	var period:="昼间探索" if arena.state.expedition.period=="day" else "夜间探索"
-	text_at(Vector2(487,39),"第 %d 天    ·    %s"%[arena.state.day,period],Dim,17)
+	if not arena.session_context.shell.save_notice.visible:text_at(Vector2(487,39),"第 %d 天    ·    %s"%[arena.state.day,period],Dim,17)
 	text_at(Vector2(863,39),"地图打开时世界仍在运行",Gold,16,true)
 	draw_rect(Close,Color("3a5059") if Close.has_point(pointer) else Color("263943"))
 	text_at(Vector2(Close.position.x,39),"关闭  M",Paper,17,true,Close.size.x,HORIZONTAL_ALIGNMENT_CENTER)

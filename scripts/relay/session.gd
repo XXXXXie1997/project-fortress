@@ -21,6 +21,7 @@ func _create_coordinator() -> Coordinator:
 	return Coordinator.new("user://relay/saves")
 
 func _ready() -> void:
+	custom_hud = true
 	set_meta("inventory_view",preload("res://scripts/relay/pack.gd"))
 	add_child(preload("res://scripts/ui/pixel_layout.gd").new())
 	super._ready()
@@ -38,6 +39,13 @@ func _ready() -> void:
 	add_child(audio_manager)
 	audio_manager.play_context("menu")
 	Screen.style_button(save_notice.get_child(1), false, true)
+	save_notice.add_theme_constant_override("separation",0)
+	save_notice_text.add_theme_stylebox_override("normal",Screen.flat(Screen.INK,Screen.AMBER,18))
+	save_notice_text.add_theme_font_override("font",Screen.headline())
+	save_notice_text.add_theme_font_size_override("font_size",17)
+	save_notice_text.add_theme_color_override("font_color",Screen.AMBER)
+	save_notice_text.vertical_alignment=VERTICAL_ALIGNMENT_CENTER
+	save_notice_text.custom_minimum_size=Vector2(348,44)
 	phase_note = Screen.line(overlay,"",Screen.PAPER,19)
 	phase_note.add_theme_stylebox_override("normal", Screen.flat(Screen.INK,Screen.AMBER,16))
 	phase_note.horizontal_alignment = HORIZONTAL_ALIGNMENT_CENTER
@@ -129,6 +137,10 @@ func _process(delta: float) -> void:
 func _overlay_visibility() -> void:
 	if is_instance_valid(arena) and is_instance_valid(arena.player) and arena.player.handling != null:
 		arena.player.handling.capture_pointer()
+		arena.player.handling.visible=not panel.visible
+		if panel.visible:
+			if arena is BaseArena:arena.hud.loss_warning.hide()
+			elif arena.hud.get("map_view")!=null:arena.hud.map_view.hide()
 	curtain.visible = panel.visible
 	super._overlay_visibility()
 
@@ -168,7 +180,7 @@ func show_profile():
 
 func refresh_phase_controls() -> void:
 	super.refresh_phase_controls()
-	phases.custom_minimum_size.x = 248
+	phases.custom_minimum_size.x = 0
 	phases.reset_size()
 
 func show_base_containers() -> void:
@@ -522,26 +534,36 @@ const PhaseArt := {"白天出发":"depart","留在基地至黄昏":"dusk","亲�
 	"自动休息":"rest","夜间探索":"explore","遗物与地面箱":"relics",
 	"补充基地护盾":"shield","领取守夜战利品":"loot"}
 
+var phase_row:HBoxContainer
+
 func phase_button(label: String, action: Callable) -> void:
 	if phases.get_child_count()==0:
-		var heading := Screen.line(phases,label,Screen.AMBER,17)
-		heading.horizontal_alignment = HORIZONTAL_ALIGNMENT_CENTER
-		heading.custom_minimum_size.y = 32
+		phase_row=HBoxContainer.new()
+		phase_row.add_theme_constant_override("separation",4)
+		phases.add_child(phase_row)
 		return
 	phase_actions.append(action)
-	var pick := Button.new()
-	pick.text = label
+	var pick:=Button.new()
+	var key:="F%d"%phase_actions.size()
+	pick.accessibility_name=label
+	pick.tooltip_text=key+"    "+label
 	Screen.style_button(pick,false,true)
-	if label in PhaseArt: preload("res://scripts/relay/works.gd").decorate(pick,PhaseArt[label])
-	pick.alignment = HORIZONTAL_ALIGNMENT_LEFT
-	for style in ["normal","hover","pressed"]:
-		pick.get_theme_stylebox(style).content_margin_left = 52
-	pick.focus_mode = Control.FOCUS_NONE
-	var keycap := Screen.line(pick,"F%d" % phase_actions.size(),Screen.ICE,16)
-	keycap.position = Vector2(12,4)
-	keycap.mouse_filter = Control.MOUSE_FILTER_IGNORE
+	preload("res://scripts/relay/works.gd").decorate(pick,PhaseArt[label])
+	pick.icon_alignment=HORIZONTAL_ALIGNMENT_CENTER
+	pick.custom_minimum_size=Vector2(56,62)
+	for style in ["normal","hover","pressed","disabled"]:
+		var box:=pick.get_theme_stylebox(style)
+		box.content_margin_left=4
+		box.content_margin_right=4
+		box.content_margin_bottom=20
+	pick.focus_mode=Control.FOCUS_NONE
+	var keycap:=Screen.line(pick,key,Screen.ICE,16)
+	keycap.horizontal_alignment=HORIZONTAL_ALIGNMENT_CENTER
+	keycap.position=Vector2(0,34)
+	keycap.size=Vector2(56,24)
+	keycap.mouse_filter=Control.MOUSE_FILTER_IGNORE
 	pick.pressed.connect(action)
-	phases.add_child(pick)
+	phase_row.add_child(pick)
 
 func show_departures(night: bool) -> void:
 	overlay_mode = "stage"

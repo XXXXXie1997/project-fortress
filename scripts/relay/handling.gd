@@ -217,7 +217,7 @@ static func notice_position(foot:Vector2,width:float) -> Vector2:
 	return Vector2(x,foot.y-116. if foot.y>=252. else foot.y+27.).round()
 
 func _draw() -> void:
-	if not is_instance_valid(actor) or focus_lost or session.interface_open() or session.mounting: return
+	if not is_instance_valid(actor) or focus_lost or session.interface_open() or session.mounting or actor.arena.hud.opened: return
 	var state: Dictionary = actor.arena.state.player.combat
 	var factor := Layout.ui_scale(size)
 	var cursor := render_cursor
@@ -236,6 +236,10 @@ func _draw() -> void:
 	var arc_pos := cursor + Vector2.DOWN * 6
 	draw_arc(arc_pos,13,0.,PI,28,INK,5.)
 	if stamina_ratio > .001: draw_arc(arc_pos,13,0.,PI*stamina_ratio,28,tint,2.5)
+	if state.exhausted:
+		# Empty stamina has no filled arc. Keep the warning readable at zero.
+		draw_line(arc_pos+Vector2(-7,5),arc_pos+Vector2(7,5),INK,6.)
+		draw_line(arc_pos+Vector2(-7,5),arc_pos+Vector2(7,5),ALERT,3.)
 	if damage_flash > 0:
 		draw_arc(foot+Vector2.UP*27,34,0.,TAU,32,Color(ALERT,damage_flash*3.),2.)
 	if notice_left <= 0: return

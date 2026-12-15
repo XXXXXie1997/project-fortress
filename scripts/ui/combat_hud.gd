@@ -1,31 +1,50 @@
 extends CanvasLayer
 var arena:Node2D
 var opened:=false
+var custom_hud:=false
 var inventory_panel: InventoryPanel
-var label:=Label.new()
-var card:=Label.new()
-var panel:=PanelContainer.new()
-var text:=Label.new()
-var quick:=HBoxContainer.new()
+var label:Label
+var card:Label
+var panel:PanelContainer
+var text:Label
+var quick:HBoxContainer
 var quick_slots:Array[Label]=[]
-var charge_title:=Label.new()
+var charge_title:Label
 const QuestPresentation = preload("res://scripts/ui/progression/quest_presentation.gd")
-var task_tracker:=RichTextLabel.new()
+var task_tracker:RichTextLabel
 var quest_service:QuestService
 var sprint_toggle:=false
-var toggle:=CheckButton.new()
-var health_bar:=ProgressBar.new()
-var weapon_energy_bar:=ProgressBar.new()
+var toggle:CheckButton
+var health_bar:ProgressBar
+var weapon_energy_bar:ProgressBar
 var hud_scale:=1.0
 var mini_widget:Control
-var weapon_title:=Label.new()
-var energy_caption:=Label.new()
-var weapon_icon:=Sprite2D.new()
-var tactical_icon:=Sprite2D.new()
+var weapon_title:Label
+var energy_caption:Label
+var weapon_icon:Sprite2D
+var tactical_icon:Sprite2D
 func _ready():
  process_mode=Node.PROCESS_MODE_ALWAYS
  hud_scale=preload("res://scripts/ui/pixel_layout.gd").ui_scale(get_viewport().get_visible_rect().size)
  transform=Transform2D(Vector2(hud_scale,0),Vector2(0,hud_scale),Vector2.ZERO)
+ custom_hud=arena.get_meta("custom_hud",false)
+ quest_service=QuestService.new(arena.inventory)
+ # A custom view keeps the shared input and inventory controller only.
+ if custom_hud:return
+ panel=PanelContainer.new()
+ text=Label.new()
+ toggle=CheckButton.new()
+ label=Label.new()
+ card=Label.new()
+ quick=HBoxContainer.new()
+ task_tracker=RichTextLabel.new()
+ charge_title=Label.new()
+ health_bar=ProgressBar.new()
+ weapon_energy_bar=ProgressBar.new()
+ weapon_title=Label.new()
+ energy_caption=Label.new()
+ weapon_icon=Sprite2D.new()
+ tactical_icon=Sprite2D.new()
  for widget in [label,card,panel,text,quick,toggle,charge_title,task_tracker]:preload("res://scripts/ui/keeper_theme.gd").apply(widget)
  var heart:=TextureRect.new();heart.texture=preload('res://scripts/ui/keeper_theme.gd').symbol('heart');heart.position=Vector2(-44,2);heart.size=Vector2(32,32);heart.expand_mode=TextureRect.EXPAND_IGNORE_SIZE;heart.texture_filter=CanvasItem.TEXTURE_FILTER_NEAREST;label.add_child(heart)
  label.position=Vector2(84,38);label.set_meta("backdrop_rect",Rect2(-60,-14,232,74));label.custom_minimum_size=Vector2(212,58);add_child(label)
@@ -46,7 +65,6 @@ func _ready():
   var amount:=Label.new();amount.name='Amount';amount.position=Vector2(0,44);amount.size=Vector2(34,16);amount.horizontal_alignment=HORIZONTAL_ALIGNMENT_RIGHT;amount.add_theme_font_size_override('font_size',preload("res://scripts/ui/keeper_theme.gd").FONT_CAPTION);slot_label.add_child(amount)
  var minimap=load('res://scripts/ui/combat_minimap.gd').new();mini_widget=minimap;minimap.arena=arena;minimap.position=Vector2(1044,36);minimap.size=Vector2(200,126);minimap.set_meta("backdrop_rect",Rect2(-12,-12,224,174));add_child(minimap);preload("res://scripts/ui/keeper_backdrop.gd").attach(minimap)
  var map_title:=Label.new();map_title.text="避难所";map_title.position=Vector2(4,136);map_title.add_theme_color_override("font_color",preload("res://scripts/ui/keeper_theme.gd").MUTED);minimap.add_child(map_title)
- quest_service=QuestService.new(arena.inventory)
  task_tracker.position=Vector2(1048,224);task_tracker.set_meta("backdrop_rect",Rect2(-16,-14,224,112));task_tracker.size=Vector2(192,84);task_tracker.bbcode_enabled=true;task_tracker.add_theme_font_size_override('normal_font_size',preload("res://scripts/ui/keeper_theme.gd").FONT_BODY);task_tracker.text='任务追踪：尚无任务';add_child(task_tracker)
  charge_title.position=Vector2(980,640);charge_title.text='测试能源站：靠近无线充能\n靠近后 F 切换测试下挂\nV 开关灯 / 激光 / 发射器';add_child(charge_title)
  preload("res://scripts/ui/keeper_backdrop.gd").attach(label)
@@ -90,6 +108,7 @@ func _input(event):
     var box:Dictionary=exp.box(arena.state,id)
     if arena.player.global_position.distance_to(Vector2(box.position[0],box.position[1]))<90:
      open_inventory(id);get_viewport().set_input_as_handled();return
+ if custom_hud:return
  if event.is_action_pressed('cancel'):
   if opened:panel.hide();toggle.hide();opened=false;get_tree().paused=false
   else:show_panel('暂停\nEsc 继续',true)
@@ -101,8 +120,11 @@ func _input(event):
 func show_panel(content:String,pause:bool):
  text.text=content;panel.show();opened=true;get_tree().paused=pause;toggle.visible=pause
 func _process(_dt):
- hud_scale=preload("res://scripts/ui/pixel_layout.gd").ui_scale(get_viewport().get_visible_rect().size)
- transform=Transform2D(Vector2(hud_scale,0),Vector2(0,hud_scale),Vector2.ZERO)
+ var factor:=preload("res://scripts/ui/pixel_layout.gd").ui_scale(get_viewport().get_visible_rect().size)
+ if factor!=hud_scale:
+  hud_scale=factor
+  transform=Transform2D(Vector2(hud_scale,0),Vector2(0,hud_scale),Vector2.ZERO)
+ if custom_hud:return
  health_bar.size=Vector2(228,18)
  health_bar.max_value=arena.state.player.vitals.max_hp;health_bar.value=arena.state.player.vitals.hp
  if is_instance_valid(task_tracker) and not task_tracker.get_meta('minimal_hud',false):

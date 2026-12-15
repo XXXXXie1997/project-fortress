@@ -318,16 +318,20 @@ func _process(_dt: float) -> void:
 	message.position=Vector2((get_viewport().get_visible_rect().size.x-message.size.x*ui_scale)*0.5,8*ui_scale)
 	if is_instance_valid(activity_label) and state.base.buildings.has(activity_id):
 		activity_label.text=production_status(activity_id) if activity_kind=="production" else farm_status(activity_id)
-	var station_active:=false
-	for b:Dictionary in state.base.buildings.values():
-		if b.type=="warehouse":station_active=b.durability>0
-	resource_status.tooltip_text="基地储能"
-	resource_status.text="%.0f / %.0f\n无线充能站 / %s" % [state.base.energy_store.energy,state.base.energy_store.capacity,"运行中" if station_active else "废墟停用"]
-	inventory_energy.position=Vector2(-360,-52)
-	inventory_energy.size=Vector2(360,40);inventory_energy.clip_text=true
-	inventory_energy.visible=false
-	inventory_energy.text="\ue000 %.0f / %.0f" % [state.base.energy_store.energy,state.base.energy_store.capacity]
-	resource_status.visible=not presentation_obscured and not inventory_panel.visible and not root_panel.visible
+	if facility_layout==null:
+		var station_active:=false
+		for b:Dictionary in state.base.buildings.values():
+			if b.type=="warehouse":station_active=b.durability>0
+		resource_status.tooltip_text="基地储能"
+		resource_status.text="%.0f / %.0f\n无线充能站 / %s" % [state.base.energy_store.energy,state.base.energy_store.capacity,"运行中" if station_active else "废墟停用"]
+		inventory_energy.position=Vector2(-360,-52)
+		inventory_energy.size=Vector2(360,40);inventory_energy.clip_text=true
+		inventory_energy.visible=false
+		inventory_energy.text="\ue000 %.0f / %.0f" % [state.base.energy_store.energy,state.base.energy_store.capacity]
+		resource_status.visible=not presentation_obscured and not inventory_panel.visible and not root_panel.visible
+	else:
+		resource_status.hide()
+		inventory_energy.hide()
 	message.visible=not presentation_obscured and not feedback_obscured and not inventory_panel.visible
 	if facility_layout!=null:facility_layout.update_feedback(self,_dt)
 

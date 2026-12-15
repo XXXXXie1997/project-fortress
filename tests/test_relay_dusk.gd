@@ -11,10 +11,13 @@ func branch(source:Dictionary):
 	assert(state.phase=="dusk" and shell.phases.visible)
 
 func phase_buttons():
-	for b in shell.phases.get_children():
-		if b is Button:
-			assert(b.icon==Works.icon(shell.PhaseArt[b.text]))
-			assert(root.get_visible_rect().encloses(b.get_global_rect()),b.text)
+	var controls=shell.phase_row.get_children()
+	assert(controls.size()==shell.phase_actions.size() and controls.size()>=4)
+	for b in controls:
+		assert(b is Button and b.text.is_empty() and not b.accessibility_name.is_empty())
+		assert(b.icon==Works.icon(shell.PhaseArt[b.accessibility_name]))
+		assert(b.tooltip_text.contains(b.accessibility_name))
+		assert(root.get_visible_rect().encloses(b.get_global_rect()),b.accessibility_name)
 
 func inspect_dusk(key:String):
 	await frames(10)

@@ -45,43 +45,51 @@ static func read(arena) -> Dictionary:
 		"worst":target,"percent":ceili(worst*100.),"power":arena.station_active() and base.energy_store.energy>0,
 		"broken":start.shield.energy>0 and base.shield.energy<=0}
 
-static func line(hud,y:int,art:String,text:String,color:Color):
-	if art.is_empty():
-		hud.caption(Vector2(40,y+25),text,color,16)
-	else:
-		hud.draw_texture(Works.icon(art),Vector2(35,y+2))
-		hud.caption(Vector2(75,y+25),text,color,17,true)
-
-static func squad(hud, y:int, data:Dictionary):
-	var detail:=[]
-	if data.hurt or data.dead: detail.append(["受伤 %d    /    阵亡 %d"%[data.hurt,data.dead],Alert])
+static func squad(hud,y:int,data:Dictionary):
+	var rows:=[]
+	if data.hurt or data.dead:rows.append(["heal","受伤 %d    阵亡 %d"%[data.hurt,data.dead],Alert])
 	if data.returning or data.charging:
-		detail.append(["回站 %d    /    %s %d"%[data.returning,"补能" if data.power else "待电",data.charging],hud.Ice if data.power else hud.Gold])
-	var facilities:=[]
-	if data.damaged: facilities.append([data.worst+"耐久 %d%%"%data.percent,hud.Gold])
-	if data.refill: facilities.append(["炮塔%s %d 座"%["补能中" if data.power else "待电",data.refill],hud.Ice if data.power else hud.Gold])
-	hud.plate(24,y,258,90+27*(detail.size()+facilities.size()))
-	y+=4
-	line(hud,y,"resident","存活居民  %d 人"%data.living,hud.Paper)
-	y+=35
-	for row in detail:
-		line(hud,y,"",row[0],row[1])
-		y+=27
-	hud.draw_rect(Rect2(40,y+4,226,1),hud.Border)
-	y+=7
-	line(hud,y,"damage","受损 %d   停用 %d"%[data.damaged,data.ruins],Alert if data.ruins else hud.Paper)
-	y+=35
-	for row in facilities:
-		line(hud,y,"",row[0],row[1])
-		y+=27
+		rows.append(["wireless","回站 %d    %s %d"%[data.returning,"补能" if data.power else "待电",data.charging],hud.Ice if data.power else hud.Gold])
+	if data.damaged:rows.append(["condition",data.worst+"  %d%%"%data.percent,hud.Gold])
+	if data.refill:rows.append(["charge","炮塔%s  %d"%["补能" if data.power else "待电",data.refill],hud.Ice if data.power else hud.Gold])
+	hud.plate(24,y,222,52+30*rows.size())
+	for n in 3:
+		var x:=30+71*n
+		hud.draw_texture(Works.icon(["resident","repair","damage"][n]),Vector2(x,y+7))
+		hud.caption(Vector2(x+38,y+30),str([data.living,data.damaged,data.ruins][n]),Alert if n==2 and data.ruins else hud.Paper,17,true)
+		hud.hover(Rect2(x,y,70,45),["存活居民","受损设施","停用设施"][n])
+	if rows.is_empty():return
+	y+=46
+	hud.draw_rect(Rect2(36,y-2,198,1),hud.Border)
+	for row in rows:
+		hud.glyph(row[0],Vector2(36,y+4))
+		hud.caption(Vector2(68,y+24),row[1],row[2],16)
+		y+=30
 
-static func warning(hud):
-	if not hud.hud.loss_warning.visible: return
-	var failed:bool=hud.hud.warning_rules.warning_state(hud.arena.state).threshold_reached
-	var instruction:="守住剩余设施" if hud.arena.running else "尽快修复废墟"
+static func style_warning(label:Label):
+	var theme=preload("res://scripts/relay/screen.gd")
+	var style:=theme.flat(Color("0e1a21fa"),Alert,10)
+	style.content_margin_left=54
+	label.add_theme_stylebox_override("normal",style)
+	label.add_theme_font_override("font",theme.headline())
+	label.add_theme_color_override("font_color",Alert)
+	label.horizontal_alignment=HORIZONTAL_ALIGNMENT_CENTER
+	label.vertical_alignment=VERTICAL_ALIGNMENT_CENTER
+	label.position=Vector2(377,80)
+	label.size=Vector2(526,44)
+	var icon:=TextureRect.new()
+	icon.texture=Works.icon("damage")
+	icon.position=Vector2(14,6)
+	icon.mouse_filter=Control.MOUSE_FILTER_IGNORE
+	label.add_child(icon)
+
+static func update_warning(hud,running:bool,scale_factor:float):
+	var label:Label=hud.loss_warning
+	if not label.visible:return
+	var failed:bool=hud.warning_critical
+	var instruction:="守住剩余设施" if running else "尽快修复废墟"
 	var title:="已达到失守条件" if failed else "基地接近失守"
-	hud.plate(377,80,526,44)
-	hud.draw_rect(Rect2(377,80,4,44),Alert)
-	hud.draw_texture(Works.icon("damage"),Vector2(391,86))
-	if failed and hud.arena.running: instruction="本夜结束时结算"
-	hud.caption(Vector2(430,109),title+"    /    "+instruction,Alert,19,true,457,HORIZONTAL_ALIGNMENT_CENTER)
+	if failed and running:instruction="本夜结束时结算"
+	var px:=maxi(19,ceili(10./scale_factor))
+	if label.get_theme_font_size("font_size")!=px:label.add_theme_font_size_override("font_size",px)
+	label.text=title+"    /    "+instruction

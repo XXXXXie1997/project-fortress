@@ -1,5 +1,9 @@
 extends Control
 ## Live base readouts. They read the same inventory and HUD bindings as the session.
+const Signals=preload("res://scripts/relay/signals.gd")
+var markers
+var pointer:=Vector2.ZERO
+var explanation:=""
 const Art=preload("res://scripts/relay/supplies.gd")
 const Screen=preload("res://scripts/relay/screen.gd")
 const Kit=preload("res://scripts/ui/keeper_theme.gd")
@@ -14,7 +18,11 @@ const Gold=Color("edb669")
 var arena
 var factor:=1.
 var hud
-var keys
+const Overview=preload("res://scripts/relay/compound_map.gd")
+const Catalog=preload("res://scripts/content/catalog.gd")
+var total:=0.
+var charging_item:Dictionary={}
+var quantities:Dictionary={}
 var regular:Font
 var strong:Font
 var tasks:=[]
@@ -30,21 +38,24 @@ const Quests=preload("res://scripts/ui/progression/quest_presentation.gd")
 
 
 func _ready():
+	connect_overlay()
 	mouse_filter=Control.MOUSE_FILTER_IGNORE
 	texture_filter=CanvasItem.TEXTURE_FILTER_NEAREST
 	regular=Kit.pixel_font()
 	strong=Screen.headline()
 	hud=arena.hud
 	lost_bag=return_notice(arena)
-	hud.task_tracker.set_meta("minimal_hud",true)
-	for item in [hud.loss_warning,hud.label,hud.card,hud.quick,hud.task_tracker,hud.weapon_icon,hud.tactical_icon,hud.mini_widget,arena.management.resource_status]:
-		item.modulate.a=0.
-		if item is Control:item.mouse_filter=Control.MOUSE_FILTER_IGNORE
-	for node in arena.session_context.shell.overlay.get_children():
-		if node.get_script()==preload("res://scripts/ui/action_shortcuts.gd"):
-			keys=node
-			keys.modulate.a=0.
+	hud.navigator=Overview.new()
+	hud.add_child(hud.navigator)
+	Watch.style_warning(hud.loss_warning)
 	_process(0.)
+
+func connect_overlay():
+	arena.session_context.shell.panel.visibility_changed.connect(clear_overlay)
+
+func clear_overlay():
+	# A paused scene will not get another process tick to clear its previous HUD.
+	if arena.session_context.shell.panel.visible:hide()
 
 static func return_notice(world) -> String:
 	var s:Dictionary=world.state
@@ -59,8 +70,28 @@ static func return_notice(world) -> String:
 	var place:String=maps.get(bag.map_id,{}).get("title","野外").get_slice("：",0)
 	return "遗物袋留在%s    /    第 %d 天清晨消失    /    到达后按 M 定位"%[place,bag.expires_day]
 
-func _exit_tree():
-	if is_instance_valid(keys):keys.modulate.a=1.
+# Quick bindings are definition IDs. Sum each bag stack once, including
+# duplicates, without reading back the previous frame's hidden label text.
+func read_bag():
+	total=0.
+	charging_item={}
+	if arena.state.player.combat.charging:
+		charging_item=arena.state.items.get(arena.player.selected_charge_target,arena.player.item())
+	quantities.clear()
+	for id in arena.state.items:
+		var entry:Dictionary=arena.state.items[id]
+		if entry.container_id!="bag":continue
+		if entry.get("is_battery",false):total+=entry.energy
+		var kind:String=entry.definition_id
+		quantities[kind]=quantities.get(kind,0)+int(entry.quantity)
+
+func resize_hud():
+	var viewport:=get_viewport_rect().size
+	var next:=preload("res://scripts/ui/pixel_layout.gd").ui_scale(viewport)
+	if factor==next and size==viewport/next:return
+	factor=next
+	scale=Vector2.ONE*factor
+	size=viewport/factor
 
 func refresh_tasks():
 	var state:Dictionary=arena.state
@@ -110,9 +141,11 @@ func tracker():
 		caption(Vector2(1190,y),row.progress,row.color,16,true,52,HORIZONTAL_ALIGNMENT_RIGHT)
 
 func _process(_delta):
-	factor=preload("res://scripts/ui/pixel_layout.gd").ui_scale(get_viewport_rect().size)
-	scale=Vector2.ONE*factor
-	size=get_viewport_rect().size/factor
+	resize_hud()
+	Watch.update_warning(hud,arena.running,factor)
+	visible=not arena.session_context.shell.interface_open()
+	if not visible:return
+	read_bag()
 	refresh_tasks()
 	assessment_left-=_delta
 	if arena.running:
@@ -143,102 +176,174 @@ func bar(x:int,y:int,w:int,ratio:float,c:Color):
 	draw_rect(Rect2(x,y,w,6),Color("344149"))
 	draw_rect(Rect2(x,y,round(w*clampf(ratio,0.,1.)),6),c)
 
-func icon(id:String,pos:Vector2):
-	draw_texture(Art.icon("hud_"+id),pos)
+func glyph(id:String,where:Vector2):
+	var graphic:=Art.icon(id) if id.begins_with("hud_") else Signals.icon(id)
+	draw_texture(graphic,where)
 
-func vitals():
-	var hp:Dictionary=arena.state.player.vitals
-	var store:Dictionary=arena.state.base.energy_store
-	var armor:Dictionary=arena.state.items.get(arena.state.player.equipment.armor,{})
-	plate(24,24,258,146 if armor.is_empty() else 175)
-	icon("heart",Vector2(36,32))
-	caption(Vector2(68,53),"生命",Paper,16,true)
-	caption(Vector2(106,53),"%d / %d"%[ceili(hp.hp),hp.max_hp],Paper,20,true,160.,HORIZONTAL_ALIGNMENT_RIGHT)
-	bar(41,64,224,hp.hp/hp.max_hp,Red)
-	icon("station",Vector2(36,77))
-	caption(Vector2(68,97),"基地储能",Dim)
-	caption(Vector2(147,97),"%d / %d"%[int(store.energy),int(store.capacity)],Ice,16,true,119.,HORIZONTAL_ALIGNMENT_RIGHT)
-	bar(41,109,224,store.energy/maxf(store.capacity,1.),Ice)
-	var shield:Dictionary=arena.state.base.shield
-	var text:="护盾门" if shield.energy>0 else "护盾未启用"
-	if watch.get("broken",false):text="护盾已破"
-	caption(Vector2(41,149),text,Ice if shield.energy>0 else (Watch.Alert if watch.get("broken",false) else Gold),16,true)
-	caption(Vector2(151,149),"%d / %d"%[shield.energy,shield.capacity],Paper,16,true,115.,HORIZONTAL_ALIGNMENT_RIGHT)
-	var notes:=[]
-	if not arena.station_active():notes.append("能源站停用")
-	elif store.energy<=0:notes.append("储能已耗尽")
-	elif arena.player.position.distance_to(arena.station)<80.:notes.append("无线供电范围内")
+func hover(area:Rect2,title:String):
+	if area.has_point(pointer):explanation=title
+
+func start_strip():
+	pointer=get_local_mouse_position()
+	explanation=""
+	if markers!=null:
+		for kind in markers.pins:hover(markers.pins[kind],markers.Text[kind])
+
+func finish_strip():
+	if explanation.is_empty():return
+	var px:=maxi(17,ceili(10./factor))
+	var width:=ceili(strong.get_string_size(explanation,HORIZONTAL_ALIGNMENT_LEFT,-1,px).x)+26
+	var pos:=Vector2(pointer.x+16,pointer.y+19)
+	if pos.x+width>1260:pos.x=pointer.x-width-16
+	if pos.y>643:pos.y=pointer.y-53
+	if pointer.x<286:
+		pos=Vector2(295,pointer.y-18)
+	elif pointer.x>=990 and pointer.y<208:
+		pos=Vector2(976-width,pointer.y-18)
+	elif pointer.x>845 and pointer.y>650:
+		pos=Vector2(860-width,568)
+	elif pointer.y>633:
+		pos.y=586
+	pos=pos.clamp(Vector2(10,10),Vector2(1270-width,670)).round()
+	plate(int(pos.x),int(pos.y),width,36)
+	caption(pos+Vector2(13,24),explanation,Paper,px,true)
+
+func stat(y:int,key:String,tip:String,value:String,tint:Color,ratio:=-1.):
+	glyph(key,Vector2(34,y))
+	caption(Vector2(62,y+19),value,tint,18,true,142,HORIZONTAL_ALIGNMENT_RIGHT)
+	if ratio>=0.:bar(36,y+28,168,ratio,Red if key=="hud_heart" else Ice)
+	hover(Rect2(24,y-3,192,36 if ratio>=0. else 29),tip)
+
+func vitals(field:=false):
+	var state:Dictionary=arena.state
+	var hp:Dictionary=state.player.vitals
+	var armor:Dictionary=state.items.get(state.player.equipment.armor,{})
+	var height:=(86 if field else 122)+(31 if not armor.is_empty() else 0)
+	plate(24,24,192,height)
+	stat(33,"hud_heart","生命值","%d / %d"%[ceili(hp.hp),hp.max_hp],Paper,hp.hp/hp.max_hp)
+	var y:=74
 	if not armor.is_empty():
-		caption(Vector2(41,179),"护甲耐久",Dim)
-		caption(Vector2(148,179),str(ceili(armor.durability)),Red if armor.durability<=0 else Paper,16,true,118.,HORIZONTAL_ALIGNMENT_RIGHT)
-	if not arena.player.heals.is_empty():notes.append("正在治疗")
-	if arena.state.player.combat.exhausted:notes.append("力竭    等待体力恢复")
-	if not notes.is_empty():
-		plate(24,207,258,13+28*notes.size())
-		for i in notes.size():
-			caption(Vector2(39,235+i*28),notes[i],Gold,16,true)
-
-	var y:=207+(21+notes.size()*28 if not notes.is_empty() else 0)
+		stat(y,"armor","护甲耐久",str(ceili(armor.durability)),Red if armor.durability<=0 else Paper)
+		y+=31
+	if field:
+		var night:bool=state.expedition.period=="night"
+		stat(y,"moon" if night else "sun","夜间探索" if night else "白天探索","第 %d 天"%state.day,Ice if night else Gold)
+	else:
+		var store:Dictionary=state.base.energy_store
+		stat(y,"hud_station","基地储能","%d / %d"%[int(store.energy),int(store.capacity)],Ice,store.energy/maxf(store.capacity,1.))
+		y+=40
+		var shield:Dictionary=state.base.shield
+		var broken:bool=watch.get("broken",false)
+		stat(y,"shield","护盾已破" if broken else ("护盾未启用" if shield.energy<=0 else "护盾门"),"%d / %d"%[shield.energy,shield.capacity],Ice if shield.energy>0 else (Watch.Alert if broken else Gold))
+	var notes:=[]
+	if not field:
+		if not arena.station_active():notes.append(["hud_station","停用","能源站停用",Red])
+		elif state.base.energy_store.energy<=0:notes.append(["hud_station","耗尽","基地储能已耗尽",Red])
+		elif arena.player.position.distance_to(arena.station)<80.:notes.append(["wireless","","无线供电范围内",Ice])
+		if watch.get("broken",false):notes.append(["shield","已破","护盾已破",Red])
+	if not arena.player.heals.is_empty():notes.append(["heal","","正在治疗",Ice])
+	if state.player.combat.exhausted:notes.append(["exhausted","力竭","等待体力恢复",Red])
+	y=24+height+8
+	var x:=24
+	for note in notes:
+		var width:=38 if note[1]=="" else 86
+		if x+width>284:
+			x=24
+			y+=42
+		plate(x,y,width,36)
+		glyph(note[0],Vector2(x+7,y+6))
+		if width>38:caption(Vector2(x+36,y+25),note[1],note[3],16,true)
+		hover(Rect2(x,y,width,36),note[2])
+		x+=width+5
+	if field:return
+	if not notes.is_empty():y+=44
 	if not watch.is_empty():Watch.squad(self,y,watch)
 	if not defense.is_empty():
 		var signs:=Dusk.signs(defense).split("    /    ",false)
 		var tint:=Dusk.tone(defense)
-		plate(24,y,258,108+27*signs.size())
-		draw_texture(Works.icon("manual"),Vector2(35,y+5))
-		caption(Vector2(74,y+28),"自动防守",Paper,17,true)
-		caption(Vector2(185,y+28),defense.label,tint,19,true,81,HORIZONTAL_ALIGNMENT_RIGHT)
-		draw_rect(Rect2(40,y+40,226,1),Border)
-		caption(Vector2(40,y+65),"战力 "+Dusk.number(defense.power),Paper,16,true)
-		caption(Vector2(150,y+65),"怪潮 "+Dusk.number(defense.enemy),Gold,16,true,116,HORIZONTAL_ALIGNMENT_RIGHT)
-		caption(Vector2(40,y+92),defense.reason,tint,16)
+		plate(24,y,226,74+27*signs.size())
+		draw_texture(Works.icon("manual"),Vector2(32,y+5))
+		caption(Vector2(70,y+28),Dusk.number(defense.power),Paper,18,true)
+		draw_texture(Works.icon("wave"),Vector2(106,y+5))
+		caption(Vector2(146,y+28),Dusk.number(defense.enemy),Gold,18,true)
+		caption(Vector2(186,y+28),defense.label,tint,17,true,54,HORIZONTAL_ALIGNMENT_RIGHT)
+		hover(Rect2(24,y,226,40),"自动防守    /    我方战力与怪潮强度")
+		draw_rect(Rect2(36,y+41,202,1),Border)
+		caption(Vector2(36,y+64),defense.reason,tint,16)
 		for i in signs.size():
-			caption(Vector2(40,y+119+27*i),signs[i],Gold)
+			caption(Vector2(36,y+90+27*i),signs[i],Gold)
 
 func equipment():
-	var gear: Dictionary=arena.player.item()
-	var charging: bool=arena.state.player.combat.charging
+	var gear:Dictionary=arena.player.item()
+	var extra:Dictionary=arena.player.tactical.battery()
+	var charging:=not charging_item.is_empty()
+	var active:=charging_item if charging else gear
+	var left:int=int(active.get("energy",0.))
+	var cap:int=int(active.get("capacity",0.))
+	var tinted:=Gold if charging else Ice
+	var y:=564 if not extra.is_empty() else 599
+	plate(24,y,240,696-y)
+	if not extra.is_empty():
+		draw_texture_rect(Art.icon(extra.definition_id),Rect2(32,y+2,32,32),false)
+		caption(Vector2(74,y+25),"V",Gold,16,true)
+		var level:=int(extra.energy)
+		caption(Vector2(101,y+25),"开" if arena.player.tactical.enabled else "关",Ice if arena.player.tactical.enabled else Dim,16,true)
+		caption(Vector2(135,y+25),"%d / %d"%[level,int(extra.capacity)],Ice if level else Red,17,true,115,HORIZONTAL_ALIGNMENT_RIGHT)
+		hover(Rect2(24,y,240,35),"V    "+Catalog.item_name(extra.definition_id)+"    /    装置电量")
+		draw_rect(Rect2(34,599,218,1),Border)
 	if not gear.is_empty():
-		plate(24,531,276,165)
-		caption(Vector2(40,557),"耐久  %d"%ceili(gear.durability),Red if gear.durability<=0 else Dim)
-		if not arena.player.tactical.battery().is_empty():
-			caption(Vector2(153,557),"装置开启" if arena.player.tactical.enabled else "装置关闭",Ice,16,true,130.,HORIZONTAL_ALIGNMENT_RIGHT)
-		draw_rect(Rect2(39,566,244,1),Border)
-	else:plate(24,566,276,130)
-	if not gear.is_empty():
-		draw_texture_rect(Art.icon(gear.definition_id),Rect2(39,574,40,40),false)
-		var extra:Dictionary=arena.player.tactical.battery()
-		if not extra.is_empty():draw_texture_rect(Art.icon(extra.definition_id),Rect2(244,574,40,40),false)
-	caption(Vector2(94,601),"空槽位" if gear.is_empty() else hud.weapon_title.text,Paper,19,true)
-	var left:float=gear.get("energy",0.)
-	var cap:float=gear.get("capacity",0.)
-	caption(Vector2(39,633),"充电中" if charging else "电容",Gold if charging else Dim)
-	caption(Vector2(149,633),"%d / %d"%[int(left),int(cap)],Gold if charging else Ice,20,true,134.,HORIZONTAL_ALIGNMENT_RIGHT)
-	bar(40,644,243,left/maxf(cap,1.),Ice if not charging else Gold)
-	icon("battery",Vector2(35,659))
-	var total:=0.
-	for item in arena.inventory.items_in(arena.state,"bag"):
-		if item.get("is_battery",false):total+=item.energy
-	caption(Vector2(67,679),"随身 %d"%int(total),Ice,17,true)
-	if cap>0 or charging:
-		caption(Vector2(163,679),"[ R ] 停止" if charging else "[ R ] 充电",Paper,16,false,120.,HORIZONTAL_ALIGNMENT_RIGHT)
+		draw_texture_rect(Art.icon(gear.definition_id),Rect2(32,606,40,40),false)
+		hover(Rect2(24,600,51,62),Catalog.item_name(gear.definition_id))
+		glyph("condition",Vector2(83,607))
+		caption(Vector2(116,627),str(ceili(gear.durability)),Red if gear.durability<=0 else Paper,16,true)
+		hover(Rect2(78,600,115,31),"装备耐久")
+	else:
+		caption(Vector2(38,630),"空槽",Dim,17,true)
+	caption(Vector2(170,626),"Q   %d   E"%arena.player.slot,Dim,16,true,80,HORIZONTAL_ALIGNMENT_RIGHT)
+	hover(Rect2(168,602,96,30),"Q / E    切换装备")
+	if cap>0:
+		glyph("charge" if charging else "capacitor",Vector2(83,635))
+		if charging and active.id!=gear.get("id",""):
+			draw_texture_rect(Art.icon(active.definition_id),Rect2(110,634,26,26),false)
+		caption(Vector2(137,654),"%d / %d"%[left,cap],tinted,18,true,113,HORIZONTAL_ALIGNMENT_RIGHT)
+		bar(36,662,216,float(left)/cap,tinted)
+		hover(Rect2(78,632,183,36),("充电中    " if charging else "电容    ")+Catalog.item_name(active.definition_id))
+	glyph("hud_battery",Vector2(34,670))
+	caption(Vector2(67,689),str(int(total)),Ice,17,true)
+	hover(Rect2(24,669,131,30),"背包电池总电量")
+	if cap>0:
+		caption(Vector2(189,689),"R",Gold if charging else Paper,16,true)
+		if charging:draw_rect(Rect2(219,676,12,12),Gold)
+		else:glyph("charge",Vector2(215,670))
+		hover(Rect2(178,670,83,26),"R    停止充电" if charging else "R    充电")
 
 func strip(field:=false):
 	for i in 6:
-		var x=455+i*62
-		var current:Label=hud.quick_slots[i]
-		var graphic:=Art.icon(arena.state.player.quick[i])
+		var x:=455+i*62
+		var key:String=arena.state.player.quick[i]
+		var count:int=quantities.get(key,0)
+		var graphic:=Art.icon(key)
 		plate(x,635,56,61)
 		caption(Vector2(x+7,655),str(i+1),Gold if graphic!=null else Dim,14,true)
 		if graphic!=null:
-			draw_texture_rect(graphic,Rect2(x+9,643,40,40),false,Color.WHITE if arena.inventory.quick_count(arena.state,i)>0 else Color("607079"))
-			caption(Vector2(x+3,689),current.get_node("Amount").text,Paper,14,true,45.,HORIZONTAL_ALIGNMENT_RIGHT)
+			draw_texture_rect(graphic,Rect2(x+9,643,40,40),false,Color.WHITE if count>0 else Color("607079"))
+			caption(Vector2(x+3,689),str(count),Paper if count>0 else Gold,14,true,45.,HORIZONTAL_ALIGNMENT_RIGHT)
+			hover(Rect2(x,635,56,61),"%d    %s    × %d"%[i+1,Catalog.item_name(key),count])
 		else:
 			draw_rect(Rect2(x+22,668,12,2),Border)
-	plate(853,656,403,40)
-	var x:=863.
-	for text in ["Tab  背包","P  玩家","M  地图" if field else "B  经营","J  任务","T  天赋"]:
-		caption(Vector2(x,682),text,Dim,15,false)
-		x+=99. if text.begins_with("Tab") else 74.
+			hover(Rect2(x,635,56,61),"在背包内拖放消耗品绑定")
+	var start:=1256-(5 if field else 6)*58-24
+	plate(start,656,1256-start,40)
+	var left:=start+3
+	for entry in Signals.Shortcuts:
+		if field and entry[1]=="base":continue
+		var width:=76 if entry[0]=="Tab" else 58
+		var rect:=Rect2(left,657,width,38)
+		if rect.has_point(pointer):draw_rect(rect,Color("27414a"))
+		caption(Vector2(left+2,683),entry[0],Paper,16,true,width-30,HORIZONTAL_ALIGNMENT_CENTER)
+		glyph(entry[1],Vector2(left+width-28,664))
+		hover(rect,entry[0]+"    "+entry[2])
+		left+=width
 
 func minimap():
 	var actual:Rect2=Geometry.bounds_rect(arena.state.base.bounds)
@@ -267,24 +372,28 @@ func minimap():
 	draw_circle(p,6.8,PLATE_INK)
 	draw_circle(p,4.3,Paper)
 	for obj in arena.targets:
-		if not is_instance_valid(obj) or not obj.visible or obj.get_meta("hp",0)<=0:continue
-		if not get_viewport_rect().has_point(arena.get_canvas_transform()*obj.global_position):continue
-		if not arena.clear_line(arena.player.global_position,obj.global_position):continue
+		if not Overview.seen(arena,obj):continue
 		var where:Vector2=origin+obj.global_position*zoom
 		if Rect2(1036,30,214,120).has_point(where):draw_circle(where,3.,Red)
 	draw_rect(Rect2(1045,151,196,1),Border)
-	caption(Vector2(1049,176),"幸存者基地",Paper,16,true)
-	caption(Vector2(1150,176),"第%d天"%arena.state.day,Gold,16,true,88.,HORIZONTAL_ALIGNMENT_RIGHT)
+	var phase:String=arena.state.phase
+	if phase=="dusk":draw_texture(Works.icon("dusk"),Vector2(1046,152))
+	else:glyph("moon" if phase=="night" else "sun",Vector2(1050,157))
+	hover(Rect2(1032,151,224,36),{"morning":"清晨","dusk":"黄昏","night":"守夜"}.get(phase,"基地"))
+	caption(Vector2(1080,176),"第 %d 天"%arena.state.day,Gold,17,true)
+	caption(Vector2(1188,176),"M",Paper,16,true)
+	glyph("chart",Vector2(1213,157))
 
 func _draw():
 	if not is_instance_valid(arena) or arena.session_context.shell.interface_open():return
+	start_strip()
 	vitals()
 	equipment()
 	strip()
 	minimap()
 	tracker()
-	Watch.warning(self)
-	if not lost_bag.is_empty() and not arena.running:
+	if not lost_bag.is_empty() and not arena.running and not arena.session_context.shell.save_notice.visible:
 		plate(307,23,666,46)
 		draw_texture(Works.icon("relics"),Vector2(316,30))
 		caption(Vector2(352,53),lost_bag,Gold,17,true,610,HORIZONTAL_ALIGNMENT_CENTER)
+	finish_strip()
