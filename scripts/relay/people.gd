@@ -21,6 +21,12 @@ var cooldown:=0.
 var recoil:=0.
 var health:=0.
 var last_pos:=Vector2.ZERO
+var held_id:=""
+var fall:=0.
+var crowded:=false
+var prints:Array[MeshInstance3D]=[]
+var print_time:=0.
+var evading:=false
 
 func setup(world):
 	stage=world
@@ -35,11 +41,25 @@ func setup(world):
 	carried=hero.piece(stage.parts.Carry0,Vector3.ZERO)
 	cell=hero.piece(stage.parts.PowerCell,Vector3.ZERO)
 	socket=hero.piece(stage.parts.Sensor,Vector3.ZERO)
+	# Two flattened boot silhouettes reuse the ground shadow material.
+	for boot in hero.boots:
+		var mark:=MeshInstance3D.new()
+		mark.mesh=boot.mesh
+		mark.cast_shadow=GeometryInstance3D.SHADOW_CASTING_SETTING_OFF
+		mark.material_override=stage.shadow.mesh.material
+		mark.hide()
+		stage.add_child(mark)
+		prints.append(mark)
 	last_pos=stage.arena.player.position
 	health=stage.arena.state.player.vitals.hp
+	fall=1. if health<=0 else 0.
+	held_id=stage.arena.player.item().get("id","")
+	cooldown=stage.arena.player.cooldown
 
 func add_visitor(child:Node):
 	if not is_instance_valid(child) or child.is_queued_for_deletion():return
+	for pair in visitors:
+		if pair[0]==child:return
 	child.modulate.a=0.
 	var guest=Figure.new()
 	stage.add_child(guest)
@@ -50,6 +70,26 @@ func add_visitor(child:Node):
 func direction(vector:Vector2)->Vector2:
 	return stage.projection.world_to_logical(vector+stage.projection.origin)
 
+func foot_marks(dodging:bool,motion:Vector2,dt:float):
+	print_time=maxf(0.,print_time-dt)
+	if motion.length_squared()>40000. or health<=0.:
+		print_time=0.
+	elif dodging and not evading and motion.length_squared()>.01:
+		print_time=.24
+		var delta:Vector3=stage.flat(last_pos)-stage.flat(last_pos-motion)
+		for i in prints.size():
+			var mark:=prints[i]
+			var boot:MeshInstance3D=stage.hero.boots[i]
+			mark.transform=stage.hero.transform*boot.transform
+			mark.position-=delta
+			mark.position.y=stage.shadow.position.y+.012
+			mark.scale.y=.05
+	# A key event can precede the first physics displacement by a render frame.
+	evading=dodging and (evading or motion.length_squared()>.01)
+	for mark in prints:
+		mark.visible=print_time>0.
+		if mark.visible:mark.transparency=1.-print_time/.24
+
 func update_hero(dt:float):
 	var arena=stage.arena
 	var player=arena.player
@@ -58,41 +98,57 @@ func update_hero(dt:float):
 	var motion:Vector2=player.position-last_pos
 	last_pos=player.position
 	var velocity:Vector2=player.get_real_velocity()
-	if motion.length_squared()>40000:velocity=Vector2.ZERO
+	if motion.length_squared()>40000:
+		stride=0.
+		velocity=Vector2.ZERO
 	var face:=direction(visual.aim).normalized()
 	stride=move_toward(stride,minf(1.46,velocity.length()/180.),dt*12.)
 	var hp:float=arena.state.player.vitals.hp
 	if hp<health:hit=1.
 	health=hp
-	if player.cooldown>cooldown:recoil=1.
+	foot_marks(visual.dodging,motion,dt)
+	var item:Dictionary=player.item()
+	var next_id:String=item.get("id","")
+	var gear:int=Gear.get(item.get("definition_id",""),-1)
+	var close:=gear>=3
+	# Cooldown belongs to the actor and can outlive the action or the item.
+	if next_id!=held_id:recoil=0.
+	held_id=next_id
+	if hp<=0. or gear<0 or visual.dodging or visual.charging or (close and not arena.state.player.combat.melee):
+		recoil=0.
+	elif player.cooldown>cooldown:recoil=1.
 	cooldown=player.cooldown
 	recoil=move_toward(recoil,0.,dt*7.)
 	hit=move_toward(hit,0.,dt*5.)
-	roll=move_toward(roll,1. if visual.dodging else 0.,dt*12.)
+	fall=move_toward(fall,1. if hp<=0. else 0.,dt*3.8)
+	roll=move_toward(roll,1. if visual.dodging and hp>0. else 0.,dt*12.)
 	var forward:=direction(velocity).normalized()
 	var travel:=Vector2(-face.cross(forward),face.dot(forward))
-	hero.aim(face,stride,dt,travel,roll*.22)
+	hero.aim(face if fall==0. else Vector2.ZERO,stride*(1.-fall),dt,travel,roll*.22)
 	var lift:float=hero.body.position.y
 	hero.body.rotation.x=roll*.41-hit*.19
 	hero.body.position.z=-sin(hero.body.rotation.x)*.59
 	hero.head.position.y=1.142+lift
 	hero.head.position.z=roll*.23-hit*.11
 	hero.head.rotation.x=roll*.38-hit*.17+(.23 if visual.charging else 0.)
-	hero.rotation.x=1.45 if hp<=0 else 0.
-	var gear:int=Gear.get(player.item().get("definition_id",""),-1)
-	carried.visible=gear>=0
-	cell.visible=visual.charging
-	socket.visible=gear>=0 and gear<3 and visual.attachment.visible
-	if gear<0:return
+	var down:=smoothstep(0.,1.,fall)
+	hero.rotation.x=-1.51*down
+	# The stage sets the foot anchor on every frame, including during recovery.
+	hero.position.y+=down*.19
+	carried.visible=gear>=0 and hp>0.
+	cell.visible=carried.visible and not close and visual.charging
+	socket.visible=carried.visible and not close and visual.attachment.visible
+	if not carried.visible:return
 	carried.mesh=stage.parts["Carry"+str(gear)]
-	var close:=gear>=3
 	var kick:=recoil*(1.29 if close else .139)
 	pose_gear(hero,carried,close,kick,roll,visual.charging)
 	if cell.visible:
 		cell.position=Vector3(-.124,.879+lift,.288)
 		hero.grasp(0,cell.position+Vector3(-.019,-.054,0))
-	socket.position=carried.transform*Vector3(0,.108,.166)
-	socket.rotation=carried.rotation
+	if socket.visible:
+		socket.position=carried.transform*Vector3(0,.108,.166)
+		socket.rotation=carried.rotation
+		socket.transparency=0. if visual.attachment.self_modulate==Color.WHITE else .47
 
 func pose_gear(fig,item:MeshInstance3D,close:bool,kick:=0.,dodge:=0.,charging:=false):
 	var lift:float=fig.body.position.y
@@ -121,7 +177,20 @@ func create(actor,infected:bool)->Dictionary:
 	var prop:MeshInstance3D
 	if not infected:
 		prop=fig.piece(stage.parts.Carry0,Vector3(.053,.98,.48))
-	return {"fig":fig,"shadow":shade,"prop":prop,"dead":0.,"wind":0.,"hurt":0.,"hp":0.}
+	return {"fig":fig,"shadow":shade,"prop":prop,"dead":0.,"wind":0.,"hurt":0.,"hp":0.,"alert":0.}
+
+func overlaps_player(point:Vector2)->bool:
+	var relative:Vector2=point-stage.arena.player.global_position
+	return absf(relative.x)<38. and relative.y>-43. and relative.y<68.
+
+# Apply after each map has culled its hidden visitors. Only the player is outlined.
+func reveal_player(obstructed:=false):
+	if not crowded:
+		for pair in visitors:
+			if pair[1].visible and overlaps_player(pair[0].global_position):
+				crowded=true
+				break
+	stage.hero.reveal((crowded or obstructed) and fall==0.)
 
 func sync_actor(actor,infected:bool,dt:float,alive:Dictionary):
 	if not is_instance_valid(actor) or actor.is_queued_for_deletion():return
@@ -143,6 +212,7 @@ func sync_actor(actor,infected:bool,dt:float,alive:Dictionary):
 	v.shadow.position=fig.position+Vector3.UP*.036
 	var hp:float=actor.record().vitals.hp if infected else actor.data().get("hp",0.)
 	var dead:=hp<=0.
+	if not dead and not crowded: crowded=overlaps_player(actor.global_position)
 	if hp<v.hp:v.hurt=1.
 	v.hp=hp
 	v.hurt=move_toward(v.hurt,0.,dt*5.)
@@ -152,17 +222,25 @@ func sync_actor(actor,infected:bool,dt:float,alive:Dictionary):
 	if infected:
 		if actor.kind=="fast":speed*=1.12
 		elif actor.kind in ["armored","boss"]:speed*=.82
-	fig.aim(direction(facing),speed,dt)
+	var face:=direction(facing).normalized()
+	if infected:
+		fig.aim(face,speed,dt)
+	else:
+		var walk:=direction(actor.velocity).normalized()
+		fig.aim(face,speed,dt,Vector2(-face.cross(walk),face.dot(walk)))
 	if not infected:
 		var gear:Dictionary=stage.arena.state.items.get(actor.data().get("weapon_instance",""),{})
 		var index:int=Gear.get(gear.get("definition_id",""),-1)
-		v.prop.visible=index>=0
+		v.prop.visible=index>=0 and not dead
 		if index>=0:
 			v.prop.mesh=stage.parts["Carry"+str(index)]
-			pose_gear(fig,v.prop,index>=3)
+			pose_gear(fig,v.prop,index>=3,clampf((actor.cooldown-.22)/.13,0.,1.)*.13)
+		fig.body.rotation.x=-v.hurt*.14
+		fig.head.position.z=-v.hurt*.08
 		return
 	var data:Dictionary=actor.record()
-	var calling:bool=data.call_left>0.
+	var calling:bool=data.call_left>0. and not dead
+	v.alert=move_toward(v.alert,1. if data.alerted and not dead else 0.,dt*5.)
 	var striking:bool=data.cooldown>float(actor.spec.interval)-.21 and not dead and not calling
 	var winding:bool=not dead and (data.attack_left>0. or calling)
 	v.wind=move_toward(v.wind,1. if winding else 0.,dt*7.)
@@ -170,8 +248,8 @@ func sync_actor(actor,infected:bool,dt:float,alive:Dictionary):
 	var release:=clampf((actor.spec.interval-data.cooldown)/.21,0.,1.) if striking else 0.
 	var impact:=sin(release*PI)
 	var lift:float=v.wind*(.34+.66*progress)
-	var pitch:float=.17+.34*impact-v.hurt*.26
-	var reach:=1.12
+	var pitch:float=.11+.13*v.alert+.34*impact-v.hurt*.26
+	var reach:float=.74+.53*v.alert
 	var raise:=.85
 	var spread:=0.
 	if calling:
@@ -204,14 +282,43 @@ func sync_actor(actor,infected:bool,dt:float,alive:Dictionary):
 		arm.position.z=sin(pitch)*.44
 		arm.rotation.z=spread*(1. if i else -1.)
 		arm.rotation.x-=lerpf(reach if i==0 else reach*.54,1.62,impact)+lift*raise
-	fig.rotation.x=1.54*v.dead
-	fig.position.y+=.17*v.dead
-	fig.scale.y=Builds[actor.kind].y*(1.-.26*v.dead)
+	if v.dead>0. or fig.rotation.x!=0.:
+		if not v.has("rest_yaw"):v.rest_yaw=rest_yaw(actor.enemy_id,data)
+		fallen(v,actor.kind)
+
+# Animation facing isn't saved. Use the last observed point in the existing
+# record so a restored body lies in the same direction, even without its actor.
+func rest_yaw(id:String,data:Dictionary)->float:
+	var point:Array=data.get("position",[])
+	var last:Array=data.get("last_known",[])
+	if point.size()==2 and last.size()==2:
+		var dir:=direction(Vector2(last[0]-point[0],last[1]-point[1]))
+		if dir.length_squared()>.01:return atan2(dir.x,dir.y)
+	return float(id.hash()%16)*PI/8.
+
+# Use the same resting pose for a live fall and a restored ground record.
+func fallen(v:Dictionary,kind:String):
+	var fig=v.fig
+	var weight:=smoothstep(0.,1.,v.dead)
+	fig.rotation.y=lerp_angle(fig.rotation.y,v.rest_yaw,weight)
+	fig.rotation.x=1.54*weight
+	fig.position.y+=.17*weight
+	fig.scale.y=Builds[kind].y*(1.-.26*weight)
+	fig.body.rotation.x*=1.-weight
+	fig.body.position.z*=1.-weight
+	fig.head.position.z=lerpf(fig.head.position.z,.047,weight)
+	fig.head.position.y=lerpf(fig.head.position.y,1.142,weight)
+	fig.head.rotation=fig.head.rotation.lerp(Vector3(0,.42,-.16),weight)
+	for i in 2:
+		var arm=fig.arms[i]
+		arm.position.z*=1.-weight
+		arm.rotation=arm.rotation.lerp(Vector3(.03,0.,.38 if i else -.52),weight)
 
 func sync_fallen(alive:Dictionary):
 	var blood=stage.arena.blood_visual
 	if not is_instance_valid(blood):return
-	for source in blood.corpses.values():
+	for id in blood.corpses:
+		var source=blood.corpses[id]
 		if not is_instance_valid(source):continue
 		var key:int=source.get_instance_id()
 		alive[key]=true
@@ -220,20 +327,29 @@ func sync_fallen(alive:Dictionary):
 			var v:=create(source,true)
 			views[key]=v
 			v.dead=1.
-			v.fig.position=stage.flat(source.global_position)+Vector3.UP*.21
-			v.fig.rotation.x=1.54
-			v.fig.scale.y*=.74
-			v.shadow.position=v.fig.position-Vector3.UP*.14
+			var exp:Dictionary=stage.arena.state.expedition
+			var enemies:Dictionary=exp.get("maps",{}).get(exp.get("map_id",""),{}).get("enemies",{})
+			v.rest_yaw=rest_yaw(str(id),enemies.get(id,{}).get("ai",{}))
+			v.fig.position=stage.flat(source.global_position)+Vector3.UP*.04
+			v.shadow.position=v.fig.position+Vector3.UP*.036
+			fallen(v,source.kind)
 		var visible_here:bool=source.is_visible_in_tree()
 		if "geometry" in stage:visible_here=visible_here and stage.geometry.scenery.visible_at(source.global_position)
 		views[key].fig.visible=visible_here
 		views[key].shadow.visible=visible_here
 
 func sync(dt:float):
+	crowded=false
 	update_hero(dt)
-	for pair in visitors:
+	for i in range(visitors.size()-1,-1,-1):
+		var pair=visitors[i]
 		var guest=pair[1]
-		guest.visible=is_instance_valid(pair[0]) and pair[0].is_visible_in_tree()
+		if not is_instance_valid(pair[0]) or pair[0].is_queued_for_deletion():
+			guest.hide()
+			guest.queue_free()
+			visitors.remove_at(i)
+			continue
+		guest.visible=pair[0].is_visible_in_tree()
 		if guest.visible:
 			guest.position=stage.flat(pair[0].position)+Vector3.UP*.04
 			guest.aim(direction(pair[0].position.direction_to(stage.arena.player.position)),0.,dt)

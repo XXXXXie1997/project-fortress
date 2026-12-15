@@ -256,6 +256,7 @@ func update_field(dt:float):
 		if is_instance_valid(pair[0]):
 			var p:Vector2=pair[0].global_position
 			pair[1].visible=pair[1].visible and geometry.scenery.visible_at(p) and arena.clear_line(pos,p,1)
+	people.reveal_player()
 	var count:=1
 	# Only the simulation can reveal an actor. Never make a hidden actor cut a hole.
 	for record in people.views.values():

@@ -8,6 +8,7 @@ var stage
 var preview
 const Works=preload("res://scripts/relay/works.gd")
 const Gate=preload("res://scripts/base/base_geometry.gd")
+var talk_boxes:Dictionary={}
 var near_gate:=0
 var breached:=0
 const Art=preload("res://scripts/relay/supplies.gd")
@@ -163,6 +164,16 @@ func combat_marks(protect_bodies:=false,separate_prompt:=false):
 	var bars:Array[Rect2]=[]
 	var hero:Vector2=canvas*arena.player.global_position/factor
 	bodies.append(Rect2(hero-Vector2(24,92)*zoom,Vector2(48,96)*zoom))
+	talk_boxes.clear()
+	if "residents" in arena:
+		for resident in arena.residents:
+			if is_instance_valid(resident) and resident.is_visible_in_tree():
+				var pt:Vector2=canvas*resident.global_position/factor
+				bodies.append(Rect2(pt-Vector2(22,82)*zoom,Vector2(44,86)*zoom))
+	for pair in stage.people.visitors:
+		if not is_instance_valid(pair[0]) or not pair[1].visible:continue
+		var pt:Vector2=canvas*pair[0].global_position/factor
+		bodies.append(Rect2(pt-Vector2(22,82)*zoom,Vector2(44,86)*zoom))
 	for actor in arena.targets:
 		if not is_instance_valid(actor) or not actor.visible or not actor.art_visual.visible or actor.get_meta("hp",0)<=0:continue
 		var base:Vector2=canvas*actor.global_position/factor
@@ -181,7 +192,7 @@ func combat_marks(protect_bodies:=false,separate_prompt:=false):
 		if not Rect2(-64,-32,1408,880).has_point(at):continue
 		warnings.draw(self,actor,d,at,zoom,bodies,bars)
 		obstacles.append(bars[-1].grow(4))
-	if protect_bodies:obstacles.append_array(bodies)
+	if protect_bodies or not stage.people.visitors.is_empty():obstacles.append_array(bodies)
 	if guarding:
 		var box:=Rect2(346,22,588,44)
 		draw_rect(box,shade)
@@ -201,11 +212,26 @@ func combat_marks(protect_bodies:=false,separate_prompt:=false):
 		var close:bool=visitor.label.text.contains("[F]")
 		if close and (separate_prompt or primary!=visitor.candidate_id):continue
 		if not Rect2(0,0,1280,720).has_point(pos):continue
-		var box:=Rect2((pos-Vector2(81,110*zoom)).clamp(Vector2(16,78),Vector2(1100,581)),Vector2(162,32))
-		for obstacle in obstacles:
-			if obstacle.intersects(box):box.position.y=obstacle.position.y-40
+		var caption:String="[ F ]  交谈" if close else visitor.label.text
+		var width:=clampf(ceilf(face.get_string_size(caption,HORIZONTAL_ALIGNMENT_LEFT,-1,text_size).x)+50.,134.,296.)
+		var start:=pos-Vector2(width*.5,87.*zoom+36.)
+		var box:=Rect2()
+		for offset in [Vector2.ZERO,Vector2(0,-40),Vector2(0,-80),Vector2(0,-120),
+				Vector2(0,87.*zoom+54.),Vector2(width*.5+42.,44.),Vector2(-width*.5-42.,44.)]:
+			var area:=Rect2((start+offset).clamp(Vector2(16,14),Vector2(1264-width,673)).round(),Vector2(width,32))
+			var free:=true
+			for obstacle in obstacles:
+				if area.grow(4.).intersects(obstacle):
+					free=false
+					break
+			if free:
+				box=area
+				break
+		if not box.has_area():continue
+		talk_boxes[visitor.candidate_id]=box
 		draw_rect(box,shade)
-		draw_string(face,box.position+Vector2.DOWN*22,"[ F ]  交谈" if close else visitor.label.text,HORIZONTAL_ALIGNMENT_CENTER,162,text_size,Screen.ICE)
+		draw_texture(Works.icon("resident"),box.position+Vector2(3,0))
+		draw_string(face,box.position+Vector2(36,22),caption,HORIZONTAL_ALIGNMENT_CENTER,width-42,text_size,Screen.ICE)
 		obstacles.append(box)
 
 func _draw():

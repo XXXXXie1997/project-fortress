@@ -42,8 +42,8 @@ func reveal(active:bool):
 		shader.code="""shader_type spatial;
 render_mode unshaded,depth_test_disabled,depth_draw_never;
 void fragment() {
-	ALBEDO = mix(COLOR.rgb,vec3(.75,.56,.21),.27);
-	ALPHA=.47;
+	ALBEDO = mix(COLOR.rgb,vec3(.61,.41,.155),.21);
+	ALPHA=.145 + .18 * (1.0 - abs(dot(NORMAL, VIEW)));
 }"""
 		outline.shader=shader
 		outline.render_priority=60
@@ -80,11 +80,14 @@ func walk(i:int,pace:float,travel:Vector2,lift:float):
 
 func aim(direction:Vector2,speed:float,dt:float,travel:=Vector2.DOWN,crouch:=0.):
 	if direction.length_squared()>.0001:rotation.y=atan2(direction.x,direction.y)
-	phase=fmod(phase+dt*speed*10.,TAU)
-	var stride:=sin(phase)*speed
 	var human:=not boots.is_empty()
+	# Lengthen the stride before increasing cadence on a run. Preserve the
+	# stance phase while reversing or sidestepping with a fixed facing.
+	var cadence:=minf(speed,1.)*12.2+maxf(speed-1.,0.)*6. if human else speed*10.
+	phase=fmod(phase+dt*cadence,TAU)
+	var stride:=sin(phase)*speed
 	# Lower the hips at full extension. The planted boot stays on the ground.
-	var step:=stride*.119
+	var step:=stride*.184
 	body.position.y=(-.5+sqrt(maxf(0.,.25-step*step))-crouch) if human else absf(stride)*.024
 	for i in 2:
 		var side:=1. if i else -1.

@@ -296,11 +296,13 @@ func update_yard(dt: float):
 	var gate_delta:=projection.logical_to_world(Perimeter.GATE)-pos
 	var near_gate:=absf(gate_delta.x)<103. and gate_delta.y> -39. and gate_delta.y<171.
 	gate.transparency=.78 if near_gate else 0.
+	var obstructed:=false
 	for segment in wire_segments:
 		var over:=false
 		for sample in segment[1]:
 			if absf(sample.x-pos.x)<37. and sample.y<pos.y and sample.y>pos.y-93.:
 				over=true
+				obstructed=true
 				break
 		segment[0].transparency=.94 if over else 0.
 	for fade in fades:
@@ -309,6 +311,7 @@ func update_yard(dt: float):
 		var tall:bool=wall.mesh==parts.Flood
 		var across:bool=absf(relative.x)<67. and relative.y> -8. and relative.y<(231. if tall else 120.)
 		wall.transparency=(.975 if tall else .86) if across else 0.
+		if across and not tall and absf(relative.x)<39.:obstructed=true
 	var alive:={}
 	for unit in arena.fixtures:
 		if not is_instance_valid(unit) or unit.retired:continue
@@ -331,6 +334,7 @@ func update_yard(dt: float):
 			model.mesh=parts.GateFoot if near_gate else parts.Gate
 			covered=false
 		model.transparency=.79 if covered else 0.
+		if covered and unit.kind!="farm":obstructed=true
 		for child in model.get_children():
 			if child is OmniLight3D:
 				child.light_energy=(1.8 if desired==0 else (3.1 if desired==2 else 1.1)) if power_level>0 else .0
@@ -346,6 +350,7 @@ func update_yard(dt: float):
 				if unit.kind=="turret":
 					var aim:Vector2=projection.world_to_logical(unit.art_visual.aim)-projection.origin
 					child.rotation.y=atan2(aim.x,aim.y)
+	people.reveal_player(obstructed)
 	for key in models.keys():
 		if not alive.has(key):
 			models[key].mesh.queue_free()

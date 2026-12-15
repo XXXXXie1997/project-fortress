@@ -1,0 +1,163 @@
+extends "res://tests/test_relay_orders.gd"
+var crew
+var actor
+func pulse(k:Key):
+	for pressed in [true,false]:
+		var e:=InputEventKey.new()
+		e.physical_keycode=k
+		e.keycode=k
+		e.pressed=pressed
+		root.push_input(e,true)
+		await process_frame
+func strike():
+	Input.action_press("fire")
+	await frames(2)
+	Input.action_release("fire")
+var stage
+var scene
+
+func connect_view():
+	scene=shell.arena.get_node("Compound")
+	actor=shell.arena.player
+	stage=scene.stage
+	crew=stage.people
+
+func interruptions():
+	actor.item().energy=32.
+	await frames()
+	await strike()
+	assert(actor.cooldown>0. and crew.recoil>0.)
+	await pulse(KEY_E)
+	assert(actor.slot==2 and crew.recoil==0. and actor.cooldown>0.)
+	await frames(18)
+	await strike()
+	assert(crew.recoil>0. and state.player.combat.melee)
+	await pulse(KEY_SPACE)
+	assert(crew.roll>0. and crew.recoil==0. and not state.player.combat.melee)
+	await frames(3)
+	assert(crew.prints.size()==2 and crew.prints[0].visible and crew.prints[1].visible)
+	await snapshot("interrupted")
+	await frames(33)
+	await pulse(KEY_Q)
+	await pulse(KEY_R)
+	await frames(3)
+	assert(crew.roll==0. and crew.cell.visible and not crew.prints[0].visible)
+	await snapshot("charge")
+	await pulse(KEY_E)
+	assert(not crew.cell.visible and not state.player.combat.charging)
+	await pulse(KEY_E)
+	assert(crew.recoil==0. and not crew.carried.visible and not crew.cell.visible and not crew.socket.visible)
+	await snapshot("empty")
+	await pulse(KEY_E)
+	assert(actor.slot==1)
+	print("ACTION_INTERRUPTS_PASS")
+
+func equipment_models():
+	var id:String=actor.item().id
+	for kind in ["light","laser","launcher"]:
+		var mod_id:String=inv.spawn(state,"tactical_"+kind,"warehouse").id
+		assert(c.services.workstation.modify(state,Station,id,"install",mod_id))
+		state.items[mod_id].energy=15.
+		await frames(4)
+		assert(crew.socket.visible and crew.socket.transparency>0.)
+		await pulse(KEY_V)
+		assert(crew.socket.visible and is_zero_approx(crew.socket.transparency))
+		await snapshot(kind)
+		await pulse(KEY_V)
+		assert(c.services.workstation.modify(state,Station,id,"uninstall","tactical"))
+		await frames()
+		assert(not crew.socket.visible)
+	var count:=0
+	for kind in crew.Gear:
+		var next:Dictionary=inv.spawn(state,kind,"warehouse")
+		if next.is_empty():
+			for entry in state.items.values():
+				if entry.definition_id==kind:
+					next=entry
+					break
+		assert(not next.is_empty(),kind)
+		id=actor.item().id
+		assert(inv.equip(state,next.id,"weapon_1").ok)
+		assert(inv.move(state,id,"warehouse").ok)
+		await frames(3)
+		assert(crew.held_id==next.id and crew.carried.visible and not crew.socket.visible)
+		assert(crew.carried.mesh==stage.parts["Carry"+str(crew.Gear[kind])])
+		await snapshot(kind)
+		count+=1
+	assert(count==11)
+	print("EQUIPMENT_MODELS_PASS ",count)
+
+func contacts():
+	assert(ResidentService.new(inv).recruit(state,"contact").ok)
+	c.services.recruitment.create_candidate(state,"guest","base",[1090,470],"来访的幸存者")
+	assert(c.install_choice(state).ok)
+	await mounted()
+	bind()
+	connect_view()
+	var a=shell.arena
+	var resident=a.residents[0]
+	var visitor=crew.visitors.front()[0]
+	var guest=crew.visitors.front()[1]
+	var guard=crew.views[resident.get_instance_id()].fig
+	assert(guard.body.mesh!=guest.body.mesh and guest.head.mesh!=stage.hero.head.mesh)
+	actor.position=visitor.position+Vector2(9,42)
+	resident.position=visitor.position-Vector2(21,-19)
+	await frames(9)
+	assert(shell.near_candidate()=="guest" and stage.hero.revealed)
+	await snapshot("group")
+	var labels=scene.get_child(-2)
+	if DisplayServer.get_name()!="headless":
+		var box:Rect2=labels.talk_boxes.guest
+		assert(Rect2(0,0,1280,720).encloses(box))
+		for unit in [actor,resident,visitor]:
+			var point:Vector2=a.get_canvas_transform()*unit.position/labels.factor
+			var zoom:float=actor.camera.zoom.x/labels.factor
+			assert(not box.intersects(Rect2(point-Vector2(20,80)*zoom,Vector2(40,80)*zoom)))
+	visitor.queue_free()
+	await frames(4)
+	assert(crew.visitors.is_empty() and not is_instance_valid(guest))
+	actor.position=Vector2(380,660)
+	await frames(4)
+	assert(not stage.hero.revealed)
+	print("CONTACTS_PASS")
+
+func reactions():
+	var a=shell.arena
+	var original:float=state.player.vitals.hp
+	actor.receive_attack({"damage":4,"penetration":100})
+	await frames(3)
+	assert(crew.hit>0. and state.player.vitals.hp<original)
+	await snapshot("hurt")
+	# Briefly freeze the simulation to exercise the view before a remount.
+	a.process_mode=Node.PROCESS_MODE_DISABLED
+	scene.process_mode=Node.PROCESS_MODE_ALWAYS
+	state.player.vitals.hp=0.
+	await frames(9)
+	assert(crew.fall>0. and crew.fall<1.)
+	await snapshot("fall")
+	await frames(20)
+	assert(crew.fall==1. and not crew.carried.visible)
+	await snapshot("down")
+	state.player.vitals.hp=original
+	await frames(22)
+	assert(crew.fall==0. and crew.carried.visible)
+	scene.process_mode=Node.PROCESS_MODE_INHERIT
+	a.process_mode=Node.PROCESS_MODE_INHERIT
+	await frames(4)
+	assert(c.shutdown().ok and c.restore().ok)
+	await mounted()
+	bind()
+	connect_view()
+	assert(crew.fall==0. and crew.recoil==0. and crew.hit==0.)
+	await snapshot("restored")
+	print("HURT_RESTORE_PASS")
+
+func run():
+	await start()
+	connect_view()
+	await interruptions()
+	await equipment_models()
+	await contacts()
+	await reactions()
+	print("RELAY_POSES_PASS ",root.size)
+	shell.request_exit()
