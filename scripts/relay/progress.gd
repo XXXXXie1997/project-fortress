@@ -20,7 +20,7 @@ const Text := {
 }
 var layout := Layout.new()
 var ui
-var original:StyleBox
+var journal
 var state:Dictionary
 var skills:PlayerGrowth
 var inv:InventoryService
@@ -32,21 +32,18 @@ var tiles := {}
 
 func _init(panel):
 	ui = panel
-	original = panel.box.get_theme_stylebox("panel")
+	journal = preload("res://scripts/relay/journal.gd").new(panel)
 	state = panel.actor.arena.state
 	skills = panel.actor.growth_bridge.growth
 	inv = panel.actor.arena.inventory
 	panel.get_window().focus_exited.connect(disarm)
 
 func handles() -> bool:
-	return ui.mode in ["talents", "technology"]
+	return ui.mode in ["talents", "technology", "quests"]
 
 func begin():
 	resetting = false
-	if not handles():
-		ui.box.add_theme_stylebox_override("panel", original)
-		ui.rows.remove_theme_constant_override("separation")
-		return
+	journal.begin()
 	var frame := Screen.frame()
 	for edge in [SIDE_LEFT, SIDE_TOP, SIDE_RIGHT, SIDE_BOTTOM]: frame.set_content_margin(edge, 16)
 	ui.box.add_theme_stylebox_override("panel", frame)
@@ -55,7 +52,8 @@ func begin():
 	ui.rows.add_theme_constant_override("separation", 12)
 
 func disarm():
-	if is_instance_valid(ui) and ui.visible and resetting:
+	if is_instance_valid(ui) and ui.visible and (resetting or journal.abandoning):
+		journal.abandoning = false
 		resetting = false
 		ui.refresh()
 
@@ -71,6 +69,7 @@ func terminal(kind:String) -> bool:
 	return ui.terminal and permitted() and facility(kind).get("durability", 0) > 0
 
 func signature() -> Array:
+	if ui.mode == "quests": return journal.signature()
 	var key := [ui.mode, permitted(), int(state.player.get("growth", {}).get("revision", 0))]
 	if ui.mode == "technology" or (ui.mode == "talents" and permitted()):
 		key.append(state.base.energy_store.energy)
@@ -83,12 +82,14 @@ func signature() -> Array:
 
 func tick():
 	if signature() != stamp:
+		journal.abandoning = false
 		resetting = false
 		ui.refresh()
 
 func live(token:int) -> bool:
 	if not ui.visible or not ui.box.visible or ui.get_tree().paused or token != serial: return false
 	if signature() == stamp: return true
+	journal.abandoning = false
 	resetting = false
 	ui.refresh()
 	ui.feedback.text = "状态有变化，请重新核对"
@@ -138,8 +139,10 @@ func refresh():
 	serial += 1
 	stamp = signature()
 	tiles.clear()
-	if ui.mode == "talents": talents()
-	else: technology()
+	match ui.mode:
+		"talents": talents()
+		"technology": technology()
+		"quests": journal.draw()
 
 func select(key:String, token:int):
 	if not live(token): return
@@ -311,7 +314,7 @@ func technology():
 	var home:BaseManagementUI = ui.actor.arena.get("management")
 	if home == null:
 		header("科技终端", "storage", "需在基地准备阶段使用")
-		line(ui.rows, "返回基地，在科技终端旁按 E 研究科技。")
+		line(ui.rows, "返回基地，在科技终端旁按 %s 研究科技。" % OS.get_keycode_string(InputBindings.KEYS.interact))
 		return
 	var service:TechnologyService = home.services.technology
 	var store:Dictionary = state.base.energy_store

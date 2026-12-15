@@ -1,0 +1,104 @@
+extends RefCounted
+## Read the current offer or accepted instance. Never expire, reserve or turn
+## in a task just because its summary is being displayed.
+const Catalog = preload("res://scripts/content/catalog.gd")
+const Main = ["main_1", "main_2"]
+const Places = {"suburbs":"城郊", "city":"废弃城区", "armory":"武器库"}
+const Goals = {"main_1":"调查城郊的中继记录。", "main_2":"前往城区发射站，恢复外界通信。",
+	"daily_kill":"接取后击败感染者。", "daily_scrap":"将废料存入基地仓库，交付时扣除。"}
+var service:QuestService
+var inv:InventoryService
+var s:Dictionary
+
+func _init(world:Dictionary, inventory:InventoryService):
+	s = world
+	inv = inventory
+	service = QuestService.new(inv)
+
+func daily_count() -> int:
+	var daily := 0
+	for task in s.quests.active.values():
+		if task.deadline > 0 and s.day >= task.deadline: continue
+		if service.config.definitions[task.definition].kind == "daily": daily += 1
+	return daily
+
+func order(terminal:bool) -> Array:
+	var ids := []
+	for key in Main:
+		if s.quests.active.has(key) or terminal: ids.append(key)
+	for id in s.quests.active:
+		if id not in ids: ids.append(id)
+	if terminal and s.quests.refresh_day == s.day:
+		for id in s.quests.offers:
+			if id not in ids: ids.append(id)
+	return ids
+
+func describe(id:String, terminal:bool, home:bool) -> Dictionary:
+	var active:bool = s.quests.active.has(id)
+	var status:Dictionary = service.status(s,id) if active else {}
+	var key:String = status.definition if active else s.quests.offers.get(id,id)
+	var d:Dictionary = service.config.definitions[key]
+	var main:bool = d.kind == "main"
+	var done:bool = main and s.quests.completed.has(key)
+	var amount:int = d.count
+	var progress:int = status.get("progress",0)
+	if done: progress = amount
+	if active and d.objective == "deliver":
+		progress = mini(inv.count(s,d.target,"warehouse"),amount) if home else 0
+	var q := {"id":id, "key":key, "main":main, "done":done, "active":active,
+		"instance":status.get("instance",0), "days":int(status.get("days_remaining",d.get("duration",-1))),
+		"expired":status.get("expired",false), "near":status.get("near_deadline",false),
+		"progress":progress, "total":amount, "area":Places[d.region], "goal":Goals[key],
+		"cost":d.materials, "reward":d.reward, "ready":false, "reason":"", "tag":"",
+		"action":"", "stage":d.get("threat_stage",0)}
+	if not main:
+		# Daily IDs are persistent issue and slot pairs. Never renumber after accepting.
+		var parts := id.split(":")
+		q.number = int(parts[2])+1 if parts.size()==3 else int(q.instance)
+		q.issued = int(parts[1]) if parts.size()==3 else int(s.day)
+	if done:
+		q.tag = "已完成"
+		q.reason = "已领取奖励"
+	elif not active:
+		q.tag = "可接取"
+		for need in d.get("requires",[]):
+			if not s.quests.completed.has(need):
+				q.reason = "需先完成上一条主线"
+				q.tag = "未解锁"
+		if not main and daily_count() >= 5:
+			q.reason = "每日委托已达 5 项上限"
+			q.tag = "名额已满"
+		if terminal and q.reason.is_empty(): q.action = "accept"
+	elif q.expired:
+		q.tag = "已过期"
+		q.reason = "期限已过，不能交付或领取奖励"
+	else:
+		q.tag = "进行中"
+		q.reason = delivery_limit(d, progress, home)
+		if q.reason.is_empty():
+			q.ready = true
+			q.tag = "待交付"
+			if terminal: q.action = "deliver"
+			else: q.reason = "请到任务终端交付"
+		elif not home and (progress >= amount or d.objective == "deliver"):
+			q.tag = "返站核对"
+		elif progress >= amount or d.objective == "deliver":
+			q.tag = "待入库" if d.objective == "deliver" and progress < amount else "待核对"
+	return q
+
+func delivery_limit(d:Dictionary, progress:int, home:bool) -> String:
+	if d.objective != "deliver" and progress < d.count: return "目标尚未完成"
+	if not home: return "返回基地后在任务终端核对交付"
+	for key in d.materials:
+		var need:int = d.materials[key]-inv.count(s,key,"warehouse")
+		if need <= 0: continue
+		var bag := inv.count(s,key,"bag")
+		var title := Catalog.item_name(key)
+		if bag >= need: return "请先从背包转入仓库 %s × %d" % [title,need]
+		return "仓库还差 %s × %d，背包有 %d" % [title,need,bag]
+	var excess:float = s.base.energy_store.energy + d.reward.energy - s.base.energy_store.capacity
+	if excess > 0: return "储能空间不足，需腾出 %d" % ceili(excess)
+	# The shared exchange calculates reward space after consuming the materials.
+	if not inv.exchange(s, d.materials, d.reward.materials, false).ok:
+		return "仓库放不下奖励，请先腾出空间"
+	return ""

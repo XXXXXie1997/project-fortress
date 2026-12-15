@@ -1,0 +1,259 @@
+extends RefCounted
+## The J view and the terminal share one record. Only the terminal exposes
+## offers and settlement. The player may abandon an active task in either view.
+const Summary = preload("res://scripts/relay/quest_quote.gd")
+const Badge = preload("res://scripts/relay/insignia.gd")
+const Screen = preload("res://scripts/relay/screen.gd")
+const Art = preload("res://scripts/relay/supplies.gd")
+const Works = preload("res://scripts/relay/works.gd")
+const Catalog = preload("res://scripts/content/catalog.gd")
+const Dim := Color("aec1bb")
+const Danger := Color("ff9778")
+var ui
+var report
+var current := ""
+var abandoning := false
+var list:ScrollContainer
+var cards := {}
+var selected := {}
+var offset := 0
+
+func _init(owner_ui):
+	ui = owner_ui
+	report = Summary.new(ui.actor.arena.state, ui.actor.arena.inventory)
+
+func begin():
+	current = ""
+	offset = 0
+	abandoning = false
+
+func signature() -> Array:
+	var p = ui.presentation
+	var s:Dictionary = report.s
+	var sig := [s.day,hash(s.quests),p.terminal("quest"),p.permitted()]
+	if p.permitted():
+		sig.append_array([s.base.energy_store.energy,s.base.energy_store.capacity,
+			p.inv.count(s,"scrap","bag"),hash(ui.actor.arena.warehouse_signature)])
+	return sig
+
+func label(q:Dictionary) -> String:
+	if q.main: return "主线 · " + ui.quest_name(q.key)
+	return "每日委托 %d    /    第 %d 天" % [q.number,q.issued]
+
+func draw():
+	var p = ui.presentation
+	var terminal:bool = p.terminal("quest")
+	var home:bool = p.permitted()
+	var ids:Array = report.order(terminal)
+	var active:int = report.daily_count()
+	var caption := "任务终端" if terminal else "任务记录"
+	var hint := "第 %d 天    /    每日委托 %d / 5" % [report.s.day,active]
+	p.header(caption, "main_1", hint)
+	if ids.is_empty():
+		cards.clear()
+		list = null
+		selected = {}
+		current = ""
+		abandoning = false
+		empty_page(home)
+		return
+	var body := p.row(ui.rows,14) as HBoxContainer
+	var tasks:VBoxContainer = p.layout.plate(body,Vector2(370,518))
+	var detail:VBoxContainer = p.layout.plate(body,Vector2(364,518))
+	var bill:VBoxContainer = p.layout.plate(body,Vector2(358,518))
+	cards.clear()
+	p.line(tasks, "主线与每日委托" if terminal else "正在追踪", Screen.PAPER,20,true)
+	list = ScrollContainer.new()
+	list.horizontal_scroll_mode = ScrollContainer.SCROLL_MODE_DISABLED
+	list.follow_focus = true
+	list.size_flags_vertical = Control.SIZE_EXPAND_FILL
+	tasks.add_child(list)
+	var stack := VBoxContainer.new()
+	stack.size_flags_horizontal = Control.SIZE_EXPAND_FILL
+	stack.add_theme_constant_override("separation",5)
+	list.add_child(stack)
+	if current not in ids:
+		abandoning = false
+		current = ids.front() if not ids.is_empty() else ""
+		for id in ids:
+			if report.s.quests.active.has(id):
+				current = id
+				break
+			if report.s.quests.completed.has(current): current = id
+	selected = {}
+	for id in ids:
+		var q:Dictionary = report.describe(id,terminal,home)
+		if id==current: selected = q
+		add_card(stack,q)
+	p.copy(tasks, "选择任务可核对交付条件" if terminal else "接取与交付请前往任务终端",Dim,16)
+	details(detail,selected,home)
+	invoice(bill,selected,home,terminal)
+	restore_scroll.call_deferred(p.serial)
+
+func empty_page(home:bool):
+	var p = ui.presentation
+	var panel:VBoxContainer = p.layout.plate(ui.rows,Vector2(1120,518))
+	panel.alignment = BoxContainer.ALIGNMENT_CENTER
+	if home:
+		ui.actor.arena.management.facility_layout.art(panel, "quest", p.facility("quest").get("durability",0)<=0, 186)
+	else:
+		Works.badge(panel,Badge.icon("map"),80)
+	p.line(panel,"当前没有进行中的任务",Screen.PAPER,22,true).horizontal_alignment = HORIZONTAL_ALIGNMENT_CENTER
+	p.line(panel,"清晨或黄昏，靠近基地任务终端按 %s 查看主线与今日委托。" % OS.get_keycode_string(InputBindings.KEYS.interact),Screen.ICE,18).horizontal_alignment = HORIZONTAL_ALIGNMENT_CENTER
+	p.line(panel,"主线没有期限。每日委托最多同时接取 5 项，完成目标后仍需在期限内交付。").horizontal_alignment = HORIZONTAL_ALIGNMENT_CENTER
+	stage_note(panel)
+
+func stage_note(host:Control):
+	var p = ui.presentation
+	for stage in report.s.quests.pending_stages:
+		p.copy(host,"第 %d 天起进入威胁阶段 %d" % [stage.effective_day,stage.stage],Screen.AMBER,16)
+	if not report.s.quests.ending.is_empty():
+		p.copy(host,"已恢复外界通信，可继续生存。",Screen.ICE,16)
+
+func restore_scroll(token:int):
+	if not is_instance_valid(ui) or ui.presentation.serial!=token or not is_instance_valid(list): return
+	list.scroll_vertical = offset
+	if cards.has(current): list.ensure_control_visible(cards[current])
+
+func add_card(host:Control, q:Dictionary):
+	var p = ui.presentation
+	var b:Button = p.button(host,"",select.bind(q.id,p.serial),"")
+	cards[q.id] = b
+	b.accessibility_name = label(q) + "    " + q.tag
+	b.custom_minimum_size.y = 84
+	var chosen:bool = current==q.id
+	var accent := Screen.AMBER if q.main else Screen.ICE
+	b.add_theme_stylebox_override("normal",Screen.flat(Color("215057") if chosen else Color("0e202a"),accent if chosen else Color("39505c")))
+	b.add_theme_stylebox_override("pressed",Screen.flat(Color("245060"),accent))
+	var entry := HBoxContainer.new()
+	entry.mouse_filter = Control.MOUSE_FILTER_IGNORE
+	entry.add_theme_constant_override("separation",8)
+	b.add_child(entry)
+	entry.set_anchors_and_offsets_preset(Control.PRESET_FULL_RECT)
+	entry.offset_left = 9
+	entry.offset_right = -8
+	Works.badge(entry,Badge.icon(q.key),40)
+	var text := VBoxContainer.new()
+	text.mouse_filter = Control.MOUSE_FILTER_IGNORE
+	text.alignment = BoxContainer.ALIGNMENT_CENTER
+	text.add_theme_constant_override("separation",2)
+	entry.add_child(text)
+	p.line(text,ui.quest_name(q.key),Screen.PAPER,18,true)
+	var prefix := "主线" if q.main else "每日委托 %d" % q.number
+	if q.active and not q.main: prefix = "委托 %d · 剩 %d 天" % [q.number,q.days]
+	if q.expired: prefix = "每日委托"
+	var tone := Danger if q.near or q.expired else (Screen.ICE if q.ready else Dim)
+	p.line(text,"%s    /    %s" % [prefix, q.tag],tone,16)
+
+func details(host:Control, q:Dictionary, home:bool):
+	var p = ui.presentation
+	var heading:HBoxContainer = p.row(host)
+	Works.badge(heading,Badge.icon(q.key),80)
+	var title:Label = p.line(heading,ui.quest_name(q.key),Screen.PAPER,20,true)
+	title.vertical_alignment = VERTICAL_ALIGNMENT_CENTER
+	p.line(host, "主线任务" if q.main else label(q), Screen.AMBER if q.main else Screen.ICE, 17,true)
+	p.copy(host,q.goal,Screen.PAPER,18)
+	var target := "目标位置" if q.main else "推荐区域"
+	p.price(host,Badge.icon("map"),target + "    " + q.area,40)
+	var deadline := "主线不限期"
+	if not q.main:
+		deadline = "%d 天内交付" % q.days
+		if q.expired: deadline = "已过期"
+		elif q.near: deadline = "仅剩今天，需在今日交付"
+		elif q.active: deadline = "剩余 %d 天" % q.days
+	var timer:HBoxContainer = p.row(host)
+	Works.badge(timer, Badge.icon("time"),40)
+	p.line(timer,deadline,Danger if q.near or q.expired else Dim,17).vertical_alignment = VERTICAL_ALIGNMENT_CENTER
+	if q.active and not q.expired:
+		var meter := ProgressBar.new()
+		meter.custom_minimum_size.y = 7
+		meter.show_percentage = false
+		meter.max_value = q.total
+		meter.value = q.progress
+		meter.add_theme_stylebox_override("background",Screen.flat(Screen.INK))
+		meter.add_theme_stylebox_override("fill",Screen.flat(Screen.ICE))
+		host.add_child(meter)
+		if q.key=="daily_scrap" and not home: p.line(host,"交付时核对仓库库存",Dim)
+		else: p.line(host,"目标进度    %d / %d" % [q.progress,q.total],Screen.ICE,18,true)
+	p.spacer(host)
+	if q.expired:
+		p.line(host,"已释放委托名额",Dim)
+	elif q.done:
+		p.line(host,"已交付",Screen.ICE)
+	elif not q.cost.is_empty():
+		for key in q.cost:
+			p.price(host,Art.icon(key),"交付扣除    %s × %d" % [Catalog.item_name(key),q.cost[key]],40)
+			if home:
+				p.line(host,"仓库 %d    /    背包 %d" % [p.inv.count(report.s,key,"warehouse"),p.inv.count(report.s,key,"bag")],Dim)
+			else: p.line(host,"背包携带 %d，回基地后先入库" % p.inv.count(report.s,key,"bag"),Dim,16)
+	else:
+		p.line(host,"交付无需扣除物品",Dim)
+
+func invoice(host:Control, q:Dictionary, home:bool, terminal:bool):
+	var p = ui.presentation
+	if abandoning and q.active:
+		p.line(host,"确认放弃",Danger,21,true)
+		p.copy(host,ui.quest_name(q.key),Screen.PAPER,20)
+		p.copy(host,"放弃后清除这次的任务进度，已用物资不会返还。",Dim,18)
+		if not q.main: p.copy(host,"释放 1 个每日委托名额，本次委托不会回到可接列表。")
+		p.spacer(host)
+		var confirm:Button = p.button(host,"确认放弃",perform.bind("abandon",p.serial),"cancel",true,true)
+		confirm.add_theme_stylebox_override("normal",Screen.flat(Danger,Screen.PAPER,14))
+		p.button(host,"保留任务",ask.bind(false,p.serial),"return")
+		return
+	p.line(host,"已领取奖励" if q.done else ("原定奖励" if q.expired else "交付奖励"),Screen.PAPER,20,true)
+	p.price(host,Badge.icon("experience"),"经验    +%d" % q.reward.xp,40)
+	p.price(host,Art.icon("hud_station"),"储能    +%d" % q.reward.energy,24)
+	for key in q.reward.materials:
+		p.price(host,Art.icon(key),"%s    × %d" % [Catalog.item_name(key), q.reward.materials[key]],40)
+	if home and not q.done and not q.expired:
+		var store:Dictionary = report.s.base.energy_store
+		var after:float = store.energy+q.reward.energy
+		var color := Danger if after>store.capacity else Dim
+		p.line(host,"交付后储能    %d / %d" % [ceili(after),store.capacity],color,16)
+	if q.stage>0 and not q.done and q.tag != "未解锁":
+		p.copy(host,"交付次日进入威胁阶段 %d" % q.stage,Screen.AMBER,16)
+	stage_note(host)
+	p.spacer(host)
+	if q.reason and not q.done:
+		p.copy(host,q.reason,Danger if q.expired or q.near or terminal else Dim,17)
+	if q.expired or q.done: return
+	if terminal:
+		var label_text := "确认交付" if q.active else "接取任务"
+		var command:String = "deliver" if q.active else "accept"
+		p.button(host,label_text,perform.bind(command,p.serial),"approve",q.action==command,true)
+	if q.active:
+		p.button(host,"放弃任务",ask.bind(true,p.serial),"cancel")
+
+func select(id:String, token:int):
+	if not ui.presentation.live(token): return
+	current = id
+	abandoning = false
+	offset = list.scroll_vertical
+	ui.refresh()
+
+func ask(yes:bool, token:int):
+	if not ui.presentation.live(token): return
+	abandoning = yes
+	offset = list.scroll_vertical
+	ui.refresh()
+
+func perform(action:String, token:int):
+	var p = ui.presentation
+	if not p.live(token) or selected.is_empty(): return
+	var terminal:bool = p.terminal("quest")
+	if selected != report.describe(current, terminal, p.permitted()):
+		abandoning = false
+		ui.refresh()
+		ui.feedback.text = "任务有变化，请重新核对"
+		return
+	if action == "abandon":
+		if not abandoning or not selected.active or selected.expired: return
+		abandoning = false
+	elif not terminal or selected.action!=action or abandoning:
+		return
+	offset = list.scroll_vertical
+	var previous:int = report.s.progression.get("ui_revision",0)
+	ui.quest_action(action,current)
+	if report.s.progression.get("ui_revision",0) > previous:
+		ui.feedback.text = {"accept":"已接取，开始追踪","deliver":"已交付，奖励已发放","abandon":"已放弃任务"}[action]

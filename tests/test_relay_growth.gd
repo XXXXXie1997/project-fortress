@@ -78,7 +78,7 @@ func run():
 	art()
 	panel = shell.arena.player.progression_panel
 	await profile("player")
-	await activate("talents")
+	await hotkey(KEY_T)
 	await screen("empty")
 	assert(command("投入 1 点").disabled and command("尚未投入天赋点").disabled)
 	var growth:PlayerGrowth = c.services.growth
@@ -133,7 +133,7 @@ func tech():
 	for fixture in shell.arena.fixtures:
 		if fixture.kind == "technology": shell.arena.player.position = fixture.position
 	await frames(4)
-	await activate("interact")
+	await hotkey(KEY_F)
 	assert(panel.terminal and panel.mode=="technology")
 	await screen("locked")
 	assert(command("解锁稳定返种").disabled and command("升级仓库").disabled)
@@ -157,7 +157,7 @@ func tech():
 	assert(command("升级仓库").disabled and scrap()==75)
 	await activate("quests")
 	assert(panel.mode == "quests" and not panel.terminal)
-	await activate("talents")
+	await hotkey(KEY_T)
 	await tile_pick("accuracy")
 	await use("投入 1 点")
 	await use("关闭")
@@ -176,7 +176,7 @@ func field():
 	panel = shell.arena.player.progression_panel
 	state = c.state
 	for enemy in shell.arena.targets: enemy.set_physics_process(false)
-	await activate("talents")
+	await hotkey(KEY_T)
 	assert(not panel.terminal and not panel.at_base() and not paused)
 	assert(command("预览重置").disabled)
 	state.player.combat.stamina = 40
@@ -185,10 +185,11 @@ func field():
 	await screen("field")
 	assert(state.player.growth.ranks.stealth == 1 and state.player.growth.points == 9)
 	assert(state.player.combat.stamina > 40 and is_equal_approx(state.player.vitals.visual_accumulation_factor, 0.8))
-	await activate("talents")
+	await hotkey(KEY_T)
 	assert(not panel.visible)
 	await profile("outside")
 	panel.open_view("technology",true)
 	await frames(5)
 	assert(not panel.terminal and find_button(panel.rows,"升级仓库") == null)
+	assert(panel.rows.find_children("*","Label",true,false).any(func(node): return node.text.contains("按 F ")))
 	await activate("cancel")
