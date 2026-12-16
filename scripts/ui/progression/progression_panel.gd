@@ -172,7 +172,9 @@ func materials(cost:Dictionary)->String:
  for id in cost:parts.append('%s×%s'%[{'scrap':'废料','seed_material':'材料作物种子','seed_catalyst':'催化作物种子'}.get(id,'材料'),cost[id]])
  return '无需材料' if parts.is_empty() else '、'.join(parts)
 func quest_name(id:String)->String:
- return {'main_1':'调查郊区中继记录','main_2':'恢复城区外界通信','daily_kill':'清理感染者','daily_scrap':'提交废料'}.get(id,'委托')
+ if id=='main_1':return '调查郊区中继记录'
+ if id=='main_2':return '恢复城区外界通信'
+ return preload("res://scripts/ui/progression/quest_presentation.gd").title(id)
 
 func bind_button(item:Button,callback:Callable):
  item.gui_input.connect(func(event):
@@ -200,7 +202,7 @@ func try_terminal()->bool:
  return false
 func quest_details(definition:Dictionary)->String:
  var region:String={'suburbs':'郊区','city':'城区','armory':'武器库'}.get(definition.get('region',''),'待探索区域')
- var objective:String={'kill':'击败感染者','reach':'调查目标','deliver':'提交废料'}.get(definition.objective,'完成目标')
+ var objective:String={'kill':'击败感染者','reach':'调查目标','deliver':'提交'+preload("res://scripts/content/catalog.gd").item_name(definition.target)}.get(definition.objective,'完成目标')
  var reward:Dictionary=definition.reward
  return '%s ×%d · %s · %s\n奖励：经验%d、\ue000 %d、%s'%[objective,definition.count,region,'无限期' if definition.kind=='main' else '%d天内交付'%definition.duration,reward.xp,reward.energy,materials(reward.materials)]
 

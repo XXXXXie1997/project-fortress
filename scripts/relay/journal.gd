@@ -1,6 +1,7 @@
 extends RefCounted
 ## The J view and the terminal share one record. Only the terminal exposes
 ## offers and settlement. The player may abandon an active task in either view.
+const Book = preload("res://scripts/relay/station_book.gd")
 const Summary = preload("res://scripts/relay/quest_quote.gd")
 const Badge = preload("res://scripts/relay/insignia.gd")
 const Screen = preload("res://scripts/relay/screen.gd")
@@ -13,6 +14,7 @@ var ui
 var report
 var current := ""
 var abandoning := false
+var reading := false
 var list:ScrollContainer
 var cards := {}
 var selected := {}
@@ -23,6 +25,7 @@ func _init(owner_ui):
 	report = Summary.new(ui.actor.arena.state, ui.actor.arena.inventory)
 
 func begin():
+	reading = false
 	current = ""
 	offset = 0
 	abandoning = false
@@ -30,10 +33,15 @@ func begin():
 func signature() -> Array:
 	var p = ui.presentation
 	var s:Dictionary = report.s
-	var sig := [s.day,hash(s.quests),p.terminal("quest"),p.permitted()]
+	var sig := [s.day,hash(s.quests),p.terminal("quest"),p.permitted(),hash(s.world.get("story",{}))]
 	if p.permitted():
 		sig.append_array([s.base.energy_store.energy,s.base.energy_store.capacity,
-			p.inv.count(s,"scrap","bag"),hash(ui.actor.arena.warehouse_signature)])
+			hash(ui.actor.arena.warehouse_signature),s.world.get("exploration",{}).get("unlocked",[]).size()])
+		for field in ["offers","active"]:
+			for task in s.quests[field].values():
+				var key:String = task if field == "offers" else task.definition
+				for cost in report.service.config.definitions[key].materials:
+					sig.append(p.inv.count(s,cost,"bag"))
 	return sig
 
 func label(q:Dictionary) -> String:
@@ -48,7 +56,16 @@ func draw():
 	var active:int = report.daily_count()
 	var caption := "任务终端" if terminal else "任务记录"
 	var hint := "第 %d 天    /    每日委托 %d / 5" % [report.s.day,active]
-	p.header(caption, "main_1", hint)
+	p.header("站务簿" if reading else caption, "main_1", hint)
+	if Book.available(report.s):
+		var top:HBoxContainer = ui.rows.get_child(-1)
+		var toggle:Button = p.button(top, "返回任务" if reading else "站务簿",toggle_book.bind(p.serial),"return" if reading else "receipt")
+		top.move_child(toggle,top.get_child_count()-2)
+		if reading:
+			cards.clear()
+			selected = {}
+			Book.draw(ui)
+			return
 	if ids.is_empty():
 		cards.clear()
 		list = null
@@ -90,6 +107,12 @@ func draw():
 	invoice(bill,selected,home,terminal)
 	restore_scroll.call_deferred(p.serial)
 
+func toggle_book(token:int):
+	if not ui.presentation.live(token): return
+	reading = not reading
+	abandoning = false
+	ui.refresh()
+
 func empty_page(home:bool):
 	var p = ui.presentation
 	var panel:VBoxContainer = p.layout.plate(ui.rows,Vector2(1120,518))
@@ -115,6 +138,11 @@ func restore_scroll(token:int):
 	list.scroll_vertical = offset
 	if cards.has(current): list.ensure_control_visible(cards[current])
 
+func task_icon(q:Dictionary) -> Texture2D:
+	if q.objective == "deliver": return Art.icon(q.target)
+	if not q.main and q.objective == "reach": return Badge.icon("map")
+	return Badge.icon(q.key)
+
 func add_card(host:Control, q:Dictionary):
 	var p = ui.presentation
 	var b:Button = p.button(host,"",select.bind(q.id,p.serial),"")
@@ -132,7 +160,7 @@ func add_card(host:Control, q:Dictionary):
 	entry.set_anchors_and_offsets_preset(Control.PRESET_FULL_RECT)
 	entry.offset_left = 9
 	entry.offset_right = -8
-	Works.badge(entry,Badge.icon(q.key),40)
+	Works.badge(entry,task_icon(q),40)
 	var text := VBoxContainer.new()
 	text.mouse_filter = Control.MOUSE_FILTER_IGNORE
 	text.alignment = BoxContainer.ALIGNMENT_CENTER
@@ -148,12 +176,12 @@ func add_card(host:Control, q:Dictionary):
 func details(host:Control, q:Dictionary, home:bool):
 	var p = ui.presentation
 	var heading:HBoxContainer = p.row(host)
-	Works.badge(heading,Badge.icon(q.key),80)
+	Works.badge(heading,task_icon(q),80)
 	var title:Label = p.line(heading,ui.quest_name(q.key),Screen.PAPER,20,true)
 	title.vertical_alignment = VERTICAL_ALIGNMENT_CENTER
 	p.line(host, "主线任务" if q.main else label(q), Screen.AMBER if q.main else Screen.ICE, 17,true)
 	p.copy(host,q.goal,Screen.PAPER,18)
-	var target := "目标位置" if q.main else "推荐区域"
+	var target := "目标位置" if q.objective=="reach" else "推荐区域"
 	p.price(host,Badge.icon("map"),target + "    " + q.area,40)
 	var deadline := "主线不限期"
 	if not q.main:
@@ -173,7 +201,7 @@ func details(host:Control, q:Dictionary, home:bool):
 		meter.add_theme_stylebox_override("background",Screen.flat(Screen.INK))
 		meter.add_theme_stylebox_override("fill",Screen.flat(Screen.ICE))
 		host.add_child(meter)
-		if q.key=="daily_scrap" and not home: p.line(host,"交付时核对仓库库存",Dim)
+		if q.objective=="deliver" and not home: p.line(host,"交付时核对仓库库存",Dim)
 		else: p.line(host,"目标进度    %d / %d" % [q.progress,q.total],Screen.ICE,18,true)
 	p.spacer(host)
 	if q.expired:

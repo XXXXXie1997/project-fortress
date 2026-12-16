@@ -1,0 +1,149 @@
+extends RefCounted
+## Small original, non-colliding story details in field/yard cell units.
+const Road = preload("res://scripts/game/session/road_story.gd")
+
+static func block(parent:Node3D, at:Vector3, size:Vector3, color:Color) -> MeshInstance3D:
+	var part := MeshInstance3D.new()
+	var box := BoxMesh.new()
+	box.size = size
+	var surface := StandardMaterial3D.new()
+	surface.albedo_color = color
+	surface.roughness = .92
+	box.material = surface
+	part.mesh = box
+	part.position = at
+	parent.add_child(part)
+	return part
+
+static func plate(parent:Node3D) -> Node3D:
+	var sign := Node3D.new()
+	parent.add_child(sign)
+	sign.rotation.y = PI*.25
+	sign.rotation.z = -.09
+	block(sign, Vector3.ZERO, Vector3(.88,.56,.085),Color("432e26"))
+	block(sign, Vector3(0,0,.052), Vector3(.81,.49,.035),Color("29494a"))
+	# Chipped enamel number 17. The bent arrow points back down the road.
+	var ink := Color("e0cd9b")
+	for bar in [[-.19,.04,.05,.24],[-.23,.13,.08,.05],[-.19,-.075,.15,.05],
+			[.06,.14,.21,.05],[.13,.063,.05,.12],[.08,-.018,.05,.09],[.03,-.09,.05,.09]]:
+		block(sign,Vector3(bar[0],bar[1],.076),Vector3(bar[2],bar[3],.018),ink)
+	block(sign,Vector3(.235,-.16,.076),Vector3(.18,.036,.018),ink)
+	block(sign,Vector3(.154,-.16,.078),Vector3(.045,.1,.018),ink)
+	return sign
+
+static func stop(parent:Node3D) -> Dictionary:
+	var pole := Node3D.new()
+	parent.add_child(pole)
+	pole.position = Vector3(-.57,0,.54)
+	block(pole,Vector3(0,.75,0),Vector3(.085,1.5,.085),Color("503d31"))
+	block(pole,Vector3(0,.12,0),Vector3(.23,.24,.23),Color("574f44"))
+	var pivot := Node3D.new()
+	pole.add_child(pivot)
+	pivot.position = Vector3(0,1.55,0)
+	pivot.rotation.y = PI*.25
+	var board := plate(pivot)
+	board.rotation.y = 0.
+	# Once a route has been chosen, the back of the enamel sign points east.
+	block(board,Vector3(0,0,-.052),Vector3(.81,.49,.035),Color("6b4233"))
+	var paint := Color("e1c591")
+	block(board,Vector3(0,0,-.078),Vector3(.54,.065,.023),paint)
+	for i in 3:
+		for side in [-1,1]:
+			block(board,Vector3(-.22+i*.065,side*(i+1)*.052,-.078),Vector3(.082,.056,.023),paint)
+	block(pole,Vector3(0,1.87,0),Vector3(.26,.1,.25),Color("242e2d"))
+	var lamp := block(pole,Vector3(0,1.97,0),Vector3(.15,.14,.15),Color("305244"))
+	var mat:StandardMaterial3D = lamp.mesh.material
+	mat.emission_enabled = true
+	mat.emission = Color("9aeebb")
+	return {"pivot":pivot,"lamp":mat,"initialized":false}
+
+static func update_stop(sign:Dictionary, s:Dictionary, elapsed:float, dt:float) -> void:
+	var target := PI*.25 + (PI if Road.locked(s) else 0.)
+	var pivot:Node3D = sign.pivot
+	pivot.rotation.y = rotate_toward(pivot.rotation.y,target,dt*6.) if sign.initialized else target
+	sign.initialized = true
+	sign.lamp.emission_energy_multiplier = signal_level(s,elapsed)
+
+static func keepsakes(model:Node3D, mask:int) -> void:
+	if mask==0: return
+	var rail := Node3D.new()
+	rail.name = "Keepsakes"
+	model.add_child(rail)
+	rail.position = Vector3(0,1.22,1.03)
+	block(rail,Vector3.ZERO,Vector3(1.53,.048,.065),Color("3d3026"))
+	if mask & 1:
+		var ticket := block(rail,Vector3(-.51,-.17,.06),Vector3(.3,.38,.044),Color("b89e71"))
+		ticket.rotation.z = .13
+		block(ticket,Vector3(0,.09,.028),Vector3(.3,.054,.025),Color("8f4631"))
+		for n in 3:
+			block(ticket,Vector3(-.09+.09*n,-.07,.028),Vector3(.048,.028,.025),Color("514b39"))
+	if mask & 2:
+		var sign := plate(rail)
+		sign.position = Vector3(0,-.15,.07)
+		sign.rotation = Vector3(0,0,-.08)
+		sign.scale = Vector3.ONE*.61
+	if mask & 4:
+		var tag := block(rail,Vector3(.52,-.19,.07),Vector3(.24,.34,.05),Color("a8b09b"))
+		tag.rotation.z = -.14
+		block(tag,Vector3(0,.12,.032),Vector3(.046,.046,.024),Color("44382a"))
+		for n in 3:
+			block(tag,Vector3(-.016,.04-.063*n,.031),Vector3(.146-n*.022,.022,.022),Color("495345"))
+
+static func clinic(parent:Node3D,night:bool) -> void:
+	# Aligned to the record inside the clinic. The parent handles roof visibility.
+	var marks := Node3D.new()
+	marks.name = "Emergency" if night else "Tracks"
+	parent.add_child(marks)
+	if night:
+		for i in 4:
+			var unit := block(marks,Vector3(-.54-i*.79,.18,1.+i*.62),Vector3(.23,.082,.13),Color("658579"))
+			var mat:StandardMaterial3D = unit.mesh.material
+			mat.emission_enabled = true
+			mat.emission = Color("86d3b5")
+			mat.emission_energy_multiplier = 1.85
+		var light := OmniLight3D.new()
+		light.position = Vector3(.1,1.24,.38)
+		light.light_color = Color("92d1bc")
+		light.omni_range = 2.45
+		light.light_energy = 1.85
+		marks.add_child(light)
+	else:
+		for i in 9:
+			for side in [-1,1]:
+				var track := block(marks,Vector3(-.62-i*.355+side*.15,.065,.62+i*.36+side*.15),
+					Vector3(.056,.017,.36),Color("493931" if i%3!=0 else "61564a"))
+				track.rotation.y = -.77
+		var trolley := Node3D.new()
+		trolley.position = Vector3(-.92,0,.52)
+		trolley.rotation.y = -.68
+		marks.add_child(trolley)
+		for side in [-1,1]:
+			block(trolley,Vector3(side*.25,.36,-.36),Vector3(.038,.63,.044),Color("72645b"))
+			block(trolley,Vector3(side*.25,.13,.26),Vector3(.08,.14,.14),Color("2d3538"))
+		block(trolley,Vector3(0,.26,0),Vector3(.59,.08,.83),Color("696f6b"))
+		block(trolley,Vector3(0,.665,-.36),Vector3(.53,.053,.053),Color("564845"))
+	block(marks,Vector3(.32,.12,.45),Vector3(.38,.032,.56),Color("c4b68d"))
+
+static func clock_model(parent:Node3D, at:Vector3) -> Node3D:
+	var prop := Node3D.new()
+	prop.name = "FreightClock"
+	prop.position = at
+	prop.rotation.y = PI*.25
+	parent.add_child(prop)
+	block(prop,Vector3(0,.11,0),Vector3(.94,.21,.72),Color("503d33"))
+	block(prop,Vector3(0,.48,0),Vector3(.85,.71,.55),Color("405d5b"))
+	for side in [-1,1]:
+		block(prop,Vector3(.37*side,.48,.28),Vector3(.087,.7,.05),Color("986445"))
+		block(prop,Vector3(.22*side,.88,0),Vector3(.065,.17,.09),Color("674535"))
+	block(prop,Vector3(0,.97,0),Vector3(.51,.07,.1),Color("aa7950"))
+	block(prop,Vector3(0,.53,.3),Vector3(.51,.49,.065),Color("cfb687"))
+	block(prop,Vector3(0,.6,.343),Vector3(.045,.19,.024),Color("342f2b"))
+	block(prop,Vector3(.078,.514,.343),Vector3(.185,.041,.024),Color("342f2b"))
+	block(prop,Vector3(0,.14,.365),Vector3(.43,.11,.029),Color("b79563"))
+	return prop
+
+static func signal_level(s:Dictionary, elapsed:float) -> float:
+	if Road.locked(s):
+		return 1.7 if Road.bus(s).get("route")=="broadcast" else 0.
+	var t := fmod(elapsed,2.65)
+	return 3.4 if t<.2 or (t>.41 and t<.61) else .05

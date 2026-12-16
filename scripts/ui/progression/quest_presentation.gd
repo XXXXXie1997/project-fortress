@@ -5,8 +5,10 @@ const MAIN := preload("res://scripts/ui/wasteland_theme.gd").ACCENT
 const URGENT := preload("res://scripts/ui/wasteland_theme.gd").WARNING
 const EXPIRED := preload("res://scripts/ui/wasteland_theme.gd").DANGER
 
+static var definitions:Dictionary = preload("res://scripts/content/catalog.gd").read("data/quests.json").definitions
+
 static func title(definition: String) -> String:
-	return {"main_1":"调查郊区中继", "main_2":"恢复外界通信", "daily_kill":"清理感染者", "daily_scrap":"提交废料"}.get(definition, "委托")
+	return definitions.get(definition,{}).get("title", "委托")
 
 static func describe(status: Dictionary) -> Dictionary:
 	if status.is_empty(): return {"text":"", "color":NORMAL}

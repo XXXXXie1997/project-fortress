@@ -523,6 +523,36 @@
       ],
       "label": "调查中继记录",
       "quest_target": "map_1_relay"
+    },
+    {
+      "id": "survey_meter",
+      "position": [
+        948,
+        960
+      ],
+      "label": "旧站表针",
+      "quest_target": "survey_meter",
+      "note": "电表停在停电前一刻。玻璃上刻着一个「北」字。"
+    },
+    {
+      "id": "survey_camp",
+      "position": [
+        2016,
+        480
+      ],
+      "label": "北营值守簿",
+      "quest_target": "survey_camp",
+      "note": "最后两班都由同一个人代签。"
+    },
+    {
+      "id": "survey_water",
+      "position": [
+        1944,
+        1512
+      ],
+      "label": "农棚水表",
+      "quest_target": "survey_water",
+      "note": "水表还在走。有人在浇这一季的苗。"
     }
   ],
   "events": [
@@ -532,7 +562,7 @@
         2110,
         980
       ],
-      "label": "异常求救广播"
+      "label": "收听十七路电台"
     }
   ]
 }

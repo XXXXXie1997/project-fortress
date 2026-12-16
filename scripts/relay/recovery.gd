@@ -97,6 +97,13 @@ func checkpoint(key:String) -> Dictionary:
 
 func select(key:String):
 	if writing:return
+	# A just-finished night can still have its last playable snapshot queued.
+	# Restore previews already flush in checkpoint(). Settle the same writes
+	# before pinning a version for a replacement, never after confirmation.
+	if key in ["plus","new"] and not shell.coordinator.saver.flush().ok:
+		reset()
+		shell.status.text="失守记录尚未写入，当前残局已保留。请重新选择。"
+		return
 	begin(key,Names[key])
 	shell.status.text=""
 	commit.text="确认"+Names[key]
@@ -131,6 +138,7 @@ func select(key:String):
 			caption("从第 1 天清晨开始。新角色拿到初始装备和物资，基地恢复初始布局。",Screen.PAPER)
 			caption("旧基地、居民、库存、个人成长、任务、交通点和遗物均不继承。")
 			caption("将覆盖存档 0%s，无法从这里找回旧进度。"%shell.coordinator.slot.trim_prefix("slot_"),Danger)
+	shell.save_notice.hide()
 	version=shell.slot_version(shell.coordinator.slot)
 	choice=key
 	commit.disabled=false

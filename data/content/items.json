@@ -547,6 +547,18 @@
       "name": "强化能量刀",
       "quality": 2,
       "display_name": "强化能量刀"
+    },
+    "freight_clock": {
+      "category": "keepsake",
+      "size": [
+        2,
+        2
+      ],
+      "weight": 4.5,
+      "unique": true,
+      "price": 10,
+      "name": "报站钟样机",
+      "display_name": "报站钟样机"
     }
   }
 }

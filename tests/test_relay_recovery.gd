@@ -24,10 +24,12 @@ func pick_loss(key:String):
 	assert(WorldState.encode(state)==before)
 	await overview(key)
 
-func lose():
+func lose(check_pending:=false):
 	assert(c.create_world(232).ok)
 	await mounted()
 	bind()
+	if check_pending:
+		c.saver.debounce_seconds=3600.
 	epoch=state.recovery_epoch
 	gun=state.player.equipment.weapon_1
 	state.items[gun].energy=19
@@ -55,6 +57,28 @@ func lose():
 	await press(find_button(shell.rows,"确认行动"))
 	await frames(18)
 	assert(state.run_failed and state.cycle.results.size()==1 and state.cycle.failed)
+	if check_pending:
+		await overview("pending")
+		assert(c.saver.pending.has(c.slot+"/latest"))
+		c.saver.fail_next="write"
+		await press(page_view.buttons.new)
+		assert(page_view.commit.disabled and page_view.choice.is_empty())
+		print("QUEUED_WRITE_FAIL ",shell.status.text," notice=",shell.save_notice.visible)
+		assert(shell.save_notice.visible and shell.status.text.contains("尚未写入") and c.saver.is_failure_locked(c.slot))
+		await pick_loss("plus")
+		assert(c.saver.worker==null and c.saver.pending.is_empty())
+		assert(not shell.save_notice.visible and page_view.version==shell.slot_version(c.slot))
+		# Simulate a genuine new revision after the player has read the preview.
+		var other:=SaveService.new(c.saver.root)
+		var changed:Dictionary=other.load_snapshot(c.slot).state
+		changed.session.revision+=1
+		assert(other.request(c.slot,changed).ok and other.flush().ok)
+		await press(page_view.commit)
+		assert(shell.status.text.contains("已变化") and page_view.commit.disabled)
+		assert(c.state.run_failed and c.saver.is_failure_locked(c.slot))
+		await hotkey(KEY_ESCAPE)
+		c.saver.debounce_seconds=1.
+		print("RECOVERY_PENDING_PASS retry=true stale_blocked=true")
 	assert(c.shutdown().ok and c.saver.is_failure_locked(c.slot))
 	assert(c.saver.load_snapshot(c.slot,"failure").state.run_failed)
 	var latest:Dictionary=c.saver.load_snapshot(c.slot).state
@@ -177,7 +201,7 @@ func drop_bag(night:bool):
 
 func run():
 	await start()
-	await lose()
+	await lose(true)
 	await cancellation()
 	await load_last()
 	await restore_choice("morning")

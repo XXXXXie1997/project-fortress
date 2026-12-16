@@ -1,0 +1,57 @@
+extends RefCounted
+const Report = preload("res://scripts/base/morning_report.gd")
+const Screen = preload("res://scripts/relay/screen.gd")
+const Works = preload("res://scripts/relay/works.gd")
+const Map = preload("res://scripts/relay/compound_map.gd")
+const Dusk = preload("res://scripts/relay/dusk.gd")
+const Modes := {"manual":"亲自守夜","rest":"自动休息","explore":"夜间探索"}
+
+static func metric(host:Control, icon:String, caption:String, tone:=Screen.PAPER) -> void:
+	var row := HBoxContainer.new()
+	row.add_theme_constant_override("separation",12)
+	host.add_child(row)
+	Works.badge(row,Works.icon(icon),32)
+	Screen.line(row,caption,tone,18).vertical_alignment = VERTICAL_ALIGNMENT_CENTER
+
+static func show_report(shell, report:Dictionary) -> void:
+	var mode:String = Modes[report.mode]
+	if report.converted: mode += "　/　倒下后转自动" if report.downed else "　/　转自动结算"
+	var signals:Dictionary = report.get("signals",{})
+	if not signals.is_empty() and not Dusk.signs(signals).is_empty(): mode+="　/　"+Dusk.signs(signals)
+	metric(shell.rows,report.mode,mode+"　·　守住基地",Screen.ICE)
+	var auto := "　　自动防守消耗 "+Dusk.number(report.automatic) if report.automatic>0 else ""
+	metric(shell.rows,"power","夜间储能　%s → %s%s" % [Dusk.number(report.before),Dusk.number(report.after),auto])
+	if report.has("shield"):
+		metric(shell.rows,"shield","护盾　%s → %s" % [Dusk.number(report.shield.before),Dusk.number(report.shield.after)])
+	metric(shell.rows,"resident","守夜 %d 人　　阵亡 %d 人　　设施受损 %d 处" % [report.guards.size(),report.fallen,report.damage.size()],
+		Screen.AMBER if report.fallen>0 else Screen.PAPER)
+	if report.has("bulletin"):
+		metric(shell.rows,"station","收录　%s　·　另付 %d 电　/　J 站务簿重读" % [report.bulletin.title,report.bulletin.fee],Screen.ICE)
+	if not report.damage.is_empty():
+		var scroll := ScrollContainer.new()
+		scroll.custom_minimum_size.y = mini(156 if report.has("bulletin") else 206,report.damage.size()*55)
+		scroll.horizontal_scroll_mode = ScrollContainer.SCROLL_MODE_DISABLED
+		scroll.follow_focus = true
+		shell.rows.add_child(scroll)
+		var list := VBoxContainer.new()
+		list.size_flags_horizontal = Control.SIZE_EXPAND_FILL
+		scroll.add_child(list)
+		for entry in report.damage:
+			var b:Dictionary = Report.locate(shell.coordinator.state,entry)
+			var label:String = Map.Names.get(entry.type,"设施")
+			var status := "已移除" if b.is_empty() else ("已修复" if b.durability>=entry.before else "地图定位")
+			if not b.is_empty() and b.durability<=0: status = "废墟定位"
+			var caption := "%s　　%s → %s　　/　%s" % [label,Dusk.number(entry.before),Dusk.number(entry.after),status]
+			var target:Button = shell.button(caption,locate.bind(shell,report.id,entry))
+			target.disabled = b.is_empty()
+			Works.decorate(target,Map.Symbols.get(entry.type,"damage"))
+			target.reparent(list,false)
+	Screen.line(shell.rows,"数据截至清晨生产前。选择受损设施可查看它现在的位置。",Color("adc3bf"),16)
+	shell.button("关闭　Esc",shell.cancel_overlay)
+
+static func locate(shell,id:String,entry:Dictionary) -> void:
+	var s:Dictionary = shell.coordinator.state
+	if s.phase!="morning" or s.session.location!="base" or Report.current(s).get("id")!=id: return
+	if Report.locate(s,entry).is_empty() or not is_instance_valid(shell.arena.hud.navigator): return
+	shell.cancel_overlay()
+	shell.arena.hud.navigator.locate(entry.id)

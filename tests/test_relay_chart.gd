@@ -341,7 +341,8 @@ func run():
 	inv=c.services.inventory
 	assert(c.services.quests.accept(state,"main_1",true).ok)
 	for key in state.quests.offers.keys():
-		if c.services.quests.config.definitions[state.quests.offers[key]].get("region","")!="":
+		var definition:Dictionary=c.services.quests.config.definitions[state.quests.offers[key]]
+		if definition.objective!="reach" and not definition.region.is_empty():
 			assert(c.services.quests.accept(state,key,true).ok)
 			break
 	assert(c.depart("suburbs","south").ok)

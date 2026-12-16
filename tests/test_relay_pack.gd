@@ -54,10 +54,14 @@ func dismiss():
 
 func catalog():
 	var images:={}
-	assert(inv.definitions.size()==Art.Cells.size())
+	assert(inv.definitions.size()==Art.Cells.size()+1 and inv.definitions.has("freight_clock"))
 	for code in inv.definitions:
 		var tex:=Art.icon(code)
-		assert(tex is AtlasTexture and tex.atlas==Art.Sheet and tex.get_size()==Vector2(40,40))
+		assert(tex!=null and tex.get_size()==Vector2(40,40),code)
+		if code=="freight_clock":
+			assert(tex is ImageTexture and tex==FortressArt.item_icon(code))
+		else:
+			assert(tex is AtlasTexture and tex.atlas==Art.Sheet,code)
 		var pixels:=tex.get_image()
 		var key:=hash(pixels.get_data())
 		assert(not images.has(key) and pixels.get_used_rect().has_area(),code)
@@ -71,7 +75,7 @@ func catalog():
 		var key:=hash(pixels.get_data())
 		assert(not images.has(key) and pixels.get_used_rect().has_area(),code)
 		images[key]=code
-	assert(images.size()==48)
+	assert(images.size()==49 and Art.Cells.size()+Art.Guides.size()==48)
 	print("RELAY_PACK_ATLAS_PASS ",images.size())
 
 func sources():

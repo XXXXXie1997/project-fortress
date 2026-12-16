@@ -66,6 +66,33 @@ func transact(operation: Callable) -> Dictionary:
 	busy = false
 	return result
 
+# Rare, irreversible story decisions must reach disk before they become visible.
+# Flush older snapshots separately so a failed choice can never be retried by
+# the autosave queue after the player has chosen another route.
+func commit_story(operation:Callable) -> Dictionary:
+	if busy or state.is_empty() or state.get("run_failed",false): return {"ok":false,"reason":"unavailable"}
+	busy = true
+	if capture_runtime.is_valid(): capture_runtime.call(state)
+	var trial := state.duplicate(true)
+	var result:Dictionary = operation.call(trial)
+	if result.ok:
+		trial.session.revision = int(trial.session.get("revision",0))+1
+		var saved := saver.flush()
+		if saved.ok:
+			var request := saver.request(slot,trial)
+			saved = request
+			if request.ok:
+				saved = saver.flush()
+				if not saved.ok: saver.cancel_pending_version(slot,"latest",int(request.version))
+		if saved.ok:
+			InventoryService.commit(state,trial)
+			committed.emit(int(state.session.revision))
+		else:
+			result = {"ok":false,"reason":"save"}
+			save_error.emit(saved)
+	busy = false
+	return result
+
 func depart(map_id: String, spawn_id: String) -> Dictionary:
 	return transact(func(trial: Dictionary) -> Dictionary:
 		services.exploration.maps = Bundle.projected_maps()
@@ -78,8 +105,9 @@ func depart(map_id: String, spawn_id: String) -> Dictionary:
 func to_dusk() -> Dictionary:
 	return transact(func(trial: Dictionary) -> Dictionary: return {"ok": services.cycle.to_dusk(trial)})
 
-func begin_night(mode: String, confirmed := false, map_id := "", spawn_id := "") -> Dictionary:
-	return transact(func(trial: Dictionary) -> Dictionary:
+func begin_night(mode: String, confirmed := false, map_id := "", spawn_id := "", order:Dictionary={}) -> Dictionary:
+	var previous_maps:Dictionary = services.exploration.maps
+	var prepare := func(trial: Dictionary) -> Dictionary:
 		if mode == "explore":
 			services.exploration.maps = Bundle.projected_maps()
 			var rng := RandomNumberGenerator.new()
@@ -88,7 +116,7 @@ func begin_night(mode: String, confirmed := false, map_id := "", spawn_id := "")
 				map.enemies.append_array(map.night_enemies)
 				if not map.containers.is_empty() and rng.randf() < 0.7: map.containers[-1].loot.append({"definition_id": "catalyst", "quantity": 1})
 			trial.rng_state = str(rng.state)
-		var result: Dictionary = services.cycle.begin_night(trial, mode, confirmed, map_id, spawn_id)
+		var result: Dictionary = services.cycle.begin_night(trial, mode, confirmed, map_id, spawn_id, order)
 		if result.ok:
 			if mode == "explore": trial.expedition.catalog = services.exploration.maps.duplicate(true)
 			if mode == "manual":
@@ -96,7 +124,10 @@ func begin_night(mode: String, confirmed := false, map_id := "", spawn_id := "")
 				if plan.is_empty(): return {"ok": false, "reason": "wave_plan"}
 			trial.session.location = "exploration" if mode == "explore" else "base"
 			if mode == "explore": trial.session.erase("runtime")
-		return result)
+		return result
+	var transaction:Dictionary = transact(prepare) if order.is_empty() else commit_story(prepare)
+	if not transaction.ok: services.exploration.maps = previous_maps
+	return transaction
 
 func finish_exploration(died: bool, position: Array, extraction_id := "") -> Dictionary:
 	return transact(func(trial: Dictionary) -> Dictionary:

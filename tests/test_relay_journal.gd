@@ -51,8 +51,12 @@ func prepare():
 	jobs = c.services.quests
 	assert(inv.consume(state, "scrap", 90, "warehouse"))
 	assert(not inv.spawn(state, "scrap","bag",2).is_empty())
-	state.quests.offers[Fetch] = "daily_scrap"
-	state.quests.offers[Hunt] = "daily_kill"
+	# Keep the whole slate consistent, including the cross-day rotation history.
+	state.quests.offers.clear()
+	state.quests.posted.clear()
+	for key in ["daily_scrap","daily_kill","daily_window","daily_repair","daily_camp"]:
+		state.quests.offers["daily:1:%d"%state.quests.offers.size()] = key
+		state.quests.posted.append(jobs.board.key(jobs.config.definitions[key]))
 	await tracked()
 	assert(ledger.cards.is_empty())
 	assert(panel.rows.find_children("*","Label",true,false).any(func(node): return node.text.contains("按 F ")))

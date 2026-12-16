@@ -14,12 +14,15 @@ var mode:String
 var region:String
 var spawn:String
 var confirming := false
+const Receiver = preload("res://scripts/base/night_receiver.gd")
+var offer:Dictionary
+var order := {}
 
-static func assess(s:Dictionary, cycle:DayCycle) -> Dictionary:
+static func assess(s:Dictionary, cycle:DayCycle, fee:=0) -> Dictionary:
 	var threat := cycle.threat
-	var source := {"day":s.day}
-	if s.has("threat"): source.threat = s.threat.duplicate(true)
-	var snap := cycle.defense.capture(s,threat.strength(source),"preview")
+	var signals := threat.forecast(s)
+	var snap := cycle.defense.capture(s,signals.enemy,"preview")
+	snap.base.energy_store.energy -= fee
 	var score := cycle.defense.evaluate(snap)
 	var station := false
 	var turrets := 0
@@ -39,12 +42,8 @@ static func assess(s:Dictionary, cycle:DayCycle) -> Dictionary:
 	elif score.rating == "critical": reason = "双方战力接近"
 	else: reason = "基地战力占优"
 	var day:int = s.day
-	var period:int = threat.config.period
-	var surge:bool = (day-int(source.threat.entered_day)+1)%period == 0
-	var disturbance := false
-	for event in source.threat.events.values():
-		if event.day == day and event.strength > 0: disturbance = true
-	var next:int = source.threat.stage
+	var stage:int = s.get("threat",{}).get("stage",1)
+	var next:int = stage
 	for pending in s.quests.get("pending_stages",[]):
 		if pending.effective_day == day+1: next = maxi(next,int(pending.stage))
 	var gate:Dictionary = snap.base.shield
@@ -52,14 +51,25 @@ static func assess(s:Dictionary, cycle:DayCycle) -> Dictionary:
 		"raw":score.raw_power,"enemy":snap.enemy_power,"usable":score.energy,
 		"store":snap.base.energy_store.energy,"shield":gate.energy,"maximum":gate.capacity,
 		"turrets":turrets,"residents":residents,"reason":reason,"station":station,
-		"day":day,"stage":source.threat.stage,"tomorrow":next,"surge":surge,"disturbance":disturbance,
+		"day":day,"stage":stage,"tomorrow":next,"surge":signals.surge,"disturbance":signals.disturbance,
+		"broadcast":signals.broadcast,"capped":signals.capped,
 		"warning":cycle.defense.warning_state(s).visible}
+
+static func sources(view:Dictionary) -> Array:
+	var flags := []
+	if view.surge: flags.append(["wave","周期怪潮"])
+	if view.disturbance:
+		var title := "广播回声" if view.get("broadcast",false) else "异常动静"
+		flags.append(["station",title])
+	if flags.size()==2:
+		flags = [["damage","周期 + "+flags[1][1]]]
+	if view.get("tomorrow",0)>view.get("stage",0):
+		flags.append(["morning","明晨进入阶段 %d" % view.tomorrow])
+	return flags
 
 static func signs(view:Dictionary) -> String:
 	var flags := PackedStringArray()
-	if view.surge: flags.append("周期怪潮")
-	if view.disturbance: flags.append("出现异常动静")
-	if view.tomorrow > view.stage: flags.append("明晨进入阶段 %d" % view.tomorrow)
+	for flag in sources(view): flags.append(flag[1])
 	return "    /    ".join(flags)
 
 static func tone(view:Dictionary) -> Color:
@@ -87,12 +97,14 @@ func spacer(host:Control):
 	gap.size_flags_vertical = Control.SIZE_EXPAND_FILL
 	host.add_child(gap)
 
-func setup(session, action:String, map_id:String, point:String):
+func setup(session, action:String, map_id:String, point:String, receive:=false):
 	shell = session
 	mode = action
 	region = map_id
 	spawn = point
-	plan = assess(shell.coordinator.state, shell.coordinator.services.cycle)
+	offer = Receiver.offer(shell.coordinator.state)
+	if receive and offer.get("enabled",false): order = offer.duplicate(true)
+	plan = assess(shell.coordinator.state, shell.coordinator.services.cycle,order.get("fee",0))
 	add_theme_constant_override("separation", 14)
 	var left := layout.plate(self, Vector2(464,454))
 	var right := layout.plate(self, Vector2(468,454))
@@ -101,8 +113,20 @@ func setup(session, action:String, map_id:String, point:String):
 	reading(left,"基地战力",number(plan.power),"manual",tint)
 	reading(left,"怪潮战力",number(plan.enemy),"wave",Screen.AMBER)
 	reading(left,"存活居民  /  可用炮塔","%d 人    /    %d 座" % [plan.residents,plan.turrets],"resident")
-	reading(left,"可用储能  /  总储能","%s  /  %s" % [number(plan.usable),number(plan.store)],"station",Screen.ICE)
+	reading(left,"付费后可用  /  总储能" if not order.is_empty() else "可用储能  /  总储能","%s  /  %s" % [number(plan.usable),number(plan.store)],"station",Screen.ICE)
 	reading(left,"护盾门","%s  /  %s" % [number(plan.shield),number(plan.maximum)],"shield",Screen.ICE if plan.shield else Screen.AMBER)
+	if not offer.is_empty():
+		var prefix := "收录" if order.is_empty() else "取消收录"
+		if not offer.enabled: prefix = "供电不足"
+		var pick:Button = shell.button("%s  %s   ·   %d 电" % [prefix,offer.title,offer.fee],toggle_receiver)
+		pick.disabled = not offer.enabled
+		pick.reparent(left,false)
+		Works.decorate(pick,"station")
+		if order.is_empty():
+			caption(left,"确认行动才扣费，守住后在清晨收录。",Screen.AMBER,16)
+		else:
+			var before := assess(shell.coordinator.state,shell.coordinator.services.cycle)
+			caption(left,"储能 %s → %s　　战力 %s → %s" % [number(before.store),number(plan.store),number(before.power),number(plan.power)],Screen.AMBER,16)
 	spacer(left)
 	layout.line(left,"自动防守    %s    /    %s" % [plan.label,plan.reason],tint,18,true)
 	caption(left,"战力来自居民和炮塔，受可用储能限制。\n玩家装备不计入战力，护盾单独消耗。")
@@ -111,17 +135,19 @@ func setup(session, action:String, map_id:String, point:String):
 	right.add_child(top)
 	Works.badge(top,Works.icon(mode),64)
 	var explore := mode == "explore"
-	layout.line(top, "夜间探索" if explore else "自动休息",Screen.PAPER,24,true).vertical_alignment = VERTICAL_ALIGNMENT_CENTER
+	layout.line(top, {"explore":"夜间探索","manual":"亲自守夜","rest":"自动休息"}[mode],Screen.PAPER,24,true).vertical_alignment = VERTICAL_ALIGNMENT_CENTER
 	if explore:
 		var map:Dictionary = shell.coordinator.services.exploration.maps[region]
 		layout.line(right, "%s    /    %s" % [map.title,map.points[spawn].get("label","已知起点")], Screen.ICE,19,true)
 		caption(right,"按出发时的基地状态守夜，返回后结算。\n带回的物资赶不上今晚的防守。",Screen.PAPER)
+	elif mode=="manual":
+		caption(right,"你亲自上阵。倒下后由基地接手，按当时的状态结算。",Screen.PAPER)
 	else:
 		caption(right,"你留在基地休息。守住后进入次日清晨。",Screen.PAPER)
 	if not signs(plan).is_empty(): caption(right, signs(plan), Screen.AMBER)
 	if plan.warning: caption(right, "基地损毁已接近失守条件。",Danger)
 	match plan.rating:
-		"weak": caption(right, "基地可能失守。取消后可继续整备，或按 F1 亲自守夜。",Danger,18)
+		"weak": caption(right, "自动防线薄弱，留意设施损失。" if mode=="manual" else "基地可能失守。取消后可继续整备，或按 F1 亲自守夜。",Danger,18)
 		"critical": caption(right, "战况接近，可能出现人员伤亡和设施损毁。",Screen.AMBER)
 		"advantage": caption(right, "战力占优，守夜仍会消耗储能，设施可能受损。",Screen.ICE)
 	spacer(right)
@@ -133,16 +159,20 @@ func setup(session, action:String, map_id:String, point:String):
 	cancel.reparent(right,false)
 	Works.decorate(cancel,"return")
 
+func toggle_receiver():
+	if not is_visible_in_tree() or confirming or shell.mounting or shell.mount_queued: return
+	shell.confirm_night(mode,region,spawn,order.is_empty())
+
 func submit():
 	if not is_visible_in_tree() or confirming or shell.mounting or shell.mount_queued: return
 	var c = shell.coordinator
 	if c.state.phase!="dusk" or c.state.session.location!="base": return
-	if assess(c.state,c.services.cycle) != plan:
+	if Receiver.offer(c.state)!=offer or assess(c.state,c.services.cycle,order.get("fee",0)) != plan:
 		shell.confirm_night(mode,region,spawn)
 		shell.status.text = "基地状态已变化，请重新核对。"
 		return
 	confirming = true
-	var result:Dictionary = c.begin_night(mode,true,region,spawn)
+	var result:Dictionary = c.begin_night(mode,true,region,spawn,order)
 	if result.ok and mode=="rest": result = c.finish_night()
 	if result.ok:
 		shell.queue_mount()

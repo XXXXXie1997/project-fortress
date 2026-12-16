@@ -122,8 +122,17 @@ func interact():
    if exploration.unlock_door(state,id,catalog[state.expedition.map_id].doors[id]):
     geometry.doors[id].collision_layer=0;geometry.doors[id].queue_free();geometry.doors.erase(id);await get_tree().physics_frame;rebuild_navigation();message='门已永久解锁'
    else:message='缺少附近的专用钥匙'
-  'objective':services.quests.record(state,'reach',entry.data.quest_target,id);message='调查已记录，返回基地交付主线'
-  'event':cycle.threat.schedule(state,id,true,state.expedition.period=='night');message='异常广播已触发：怪潮强度按此刻冻结'
+  'objective':
+   message=preload('res://scripts/game/session/field_records.gd').examine(state,services.quests,entry.data)
+  'event':
+   if id=='freight_sample':
+    if not session_context.is_empty():preload('res://scripts/game/session/sample_dialog.gd').show_sample(session_context.shell)
+    return
+   if id=='distress':
+    if not session_context.is_empty():session_context.shell.show_road_radio()
+    else:message='十七路的末班车到了。电台仍在接收。'
+    return
+   if cycle.threat.schedule(state,id,true,state.expedition.period=='night'):message='远处传来了回声。'
  if not session_context.is_empty() and before_session!=WorldState.encode(state):session_context.coordinator.request_save.call_deferred()
 func finish(died:bool,exit_id:=''):
  if not session_context.is_empty():

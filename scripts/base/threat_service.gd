@@ -13,12 +13,24 @@ func morning(s: Dictionary) -> void:
 				s.threat.entered_day = s.day
 func strength(s: Dictionary) -> float:
 	setup(s)
-	var age := int(s.day) - int(s.threat.entered_day)
-	var base := float(s.threat.stage) * minf(config.stage_cap, config.stage_base + age * config.daily_growth)
-	var total := base * (float(config.period_multiplier) if (age + 1) % int(config.period) == 0 else 1.0)
-	for event in s.threat.events.values():
-		if event.day == s.day: total += float(event.strength)
-	return minf(total, base * float(config.merge_cap))
+	return forecast(s).enemy
+
+func forecast(s: Dictionary) -> Dictionary:
+	var data:Dictionary = s.get("threat",{"stage":1,"entered_day":s.day,"events":{}})
+	var age := int(s.day) - int(data.entered_day)
+	var base := float(data.stage) * minf(config.stage_cap, config.stage_base + age * config.daily_growth)
+	var surge:bool = (age + 1) % int(config.period) == 0
+	var total := base * (float(config.period_multiplier) if surge else 1.0)
+	var causes := []
+	for id in data.events:
+		var event:Dictionary = data.events[id]
+		if event.day != s.day: continue
+		total += float(event.strength)
+		if event.strength>0: causes.append(id)
+	var cap := base * float(config.merge_cap)
+	return {"surge":surge,"disturbance":not causes.is_empty(),"broadcast":"distress" in causes,
+		"enemy":minf(total,cap),"capped":total>cap}
+
 func schedule(s: Dictionary, id: String, major: bool, at_night: bool, multiplier: float = 0.5) -> bool:
 	setup(s)
 	if id.is_empty() or s.threat.events.has(id) or multiplier < 0 or not is_finite(multiplier): return false

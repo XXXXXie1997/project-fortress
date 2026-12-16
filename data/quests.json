@@ -1,1 +1,259 @@
-{"provisional":true,"daily_count":5,"definitions":{"daily_kill":{"kind":"daily","duration":2,"objective":"kill","target":"infected","count":3,"region":"suburbs","materials":{},"reward":{"xp":50,"energy":10,"materials":{"scrap":1}}},"daily_scrap":{"kind":"daily","duration":2,"objective":"deliver","target":"scrap","count":2,"region":"suburbs","materials":{"scrap":2},"reward":{"xp":40,"energy":15,"materials":{}}},"main_1":{"kind":"main","requires":[],"objective":"reach","target":"map_1_relay","count":1,"region":"suburbs","marker":[1360,860],"materials":{},"threat_stage":2,"reward":{"xp":100,"energy":20,"materials":{}}},"main_2":{"kind":"main","requires":["main_1"],"objective":"reach","target":"map_2_transmitter","count":1,"region":"city","marker":[2530,330],"materials":{"scrap":5},"ending":"contact_restored","threat_stage":3,"reward":{"xp":200,"energy":30,"materials":{}}}}}
+{
+  "provisional": true,
+  "daily_count": 5,
+  "definitions": {
+    "daily_kill": {
+      "kind": "daily",
+      "duration": 2,
+      "objective": "kill",
+      "target": "infected",
+      "count": 3,
+      "region": "suburbs",
+      "materials": {},
+      "reward": {
+        "xp": 50,
+        "energy": 10,
+        "materials": {
+          "scrap": 1
+        }
+      },
+      "title": "清理感染者",
+      "goal": "接取后在任意区域击败三名感染者。"
+    },
+    "daily_scrap": {
+      "kind": "daily",
+      "duration": 2,
+      "objective": "deliver",
+      "target": "scrap",
+      "count": 2,
+      "region": "suburbs",
+      "materials": {
+        "scrap": 2
+      },
+      "reward": {
+        "xp": 40,
+        "energy": 15,
+        "materials": {}
+      },
+      "title": "提交废料",
+      "goal": "将废料存入基地仓库，交付时扣除。"
+    },
+    "main_1": {
+      "kind": "main",
+      "requires": [],
+      "objective": "reach",
+      "target": "map_1_relay",
+      "count": 1,
+      "region": "suburbs",
+      "marker": [
+        1360,
+        860
+      ],
+      "materials": {},
+      "threat_stage": 2,
+      "reward": {
+        "xp": 100,
+        "energy": 20,
+        "materials": {}
+      },
+      "title": "调查郊区中继",
+      "goal": "调查城郊的中继记录。"
+    },
+    "main_2": {
+      "kind": "main",
+      "requires": [
+        "main_1"
+      ],
+      "objective": "reach",
+      "target": "map_2_transmitter",
+      "count": 1,
+      "region": "city",
+      "marker": [
+        2530,
+        330
+      ],
+      "materials": {
+        "scrap": 5
+      },
+      "ending": "contact_restored",
+      "threat_stage": 3,
+      "reward": {
+        "xp": 200,
+        "energy": 30,
+        "materials": {}
+      },
+      "title": "恢复外界通信",
+      "goal": "前往城区发射站，恢复外界通信。"
+    },
+    "daily_window": {
+      "kind": "daily",
+      "title": "西窗留种",
+      "goal": "民宅西窗还有一小块日照。交一颗材料作物种子。",
+      "duration": 2,
+      "objective": "deliver",
+      "target": "seed_material",
+      "count": 1,
+      "region": "suburbs",
+      "materials": {
+        "seed_material": 1
+      },
+      "reward": {
+        "xp": 60,
+        "energy": 16,
+        "materials": {}
+      }
+    },
+    "daily_medicine": {
+      "kind": "daily",
+      "title": "值班药箱",
+      "goal": "补齐值班药箱缺的两支医疗针。",
+      "duration": 2,
+      "objective": "deliver",
+      "target": "medical_needle",
+      "count": 2,
+      "region": "suburbs",
+      "materials": {
+        "medical_needle": 2
+      },
+      "reward": {
+        "xp": 70,
+        "energy": 19,
+        "materials": {
+          "scrap": 1
+        }
+      }
+    },
+    "daily_greenhouse": {
+      "kind": "daily",
+      "title": "温室试种",
+      "goal": "从城郊花园带回一颗催化作物种子，或用库存交付。",
+      "duration": 2,
+      "objective": "deliver",
+      "target": "seed_catalyst",
+      "count": 1,
+      "region": "suburbs",
+      "materials": {
+        "seed_catalyst": 1
+      },
+      "reward": {
+        "xp": 60,
+        "energy": 16,
+        "materials": {}
+      }
+    },
+    "daily_substrate": {
+      "kind": "daily",
+      "title": "备用温床",
+      "goal": "实验室的温床还没冷透。交一份催化剂。",
+      "duration": 2,
+      "objective": "deliver",
+      "target": "catalyst",
+      "count": 1,
+      "region": "city",
+      "materials": {
+        "catalyst": 1
+      },
+      "reward": {
+        "xp": 75,
+        "energy": 18,
+        "materials": {}
+      }
+    },
+    "daily_meter": {
+      "kind": "daily",
+      "title": "旧站表针",
+      "goal": "抄下旧电站西墙外的电表读数。",
+      "duration": 2,
+      "objective": "reach",
+      "target": "survey_meter",
+      "count": 1,
+      "region": "suburbs",
+      "materials": {},
+      "reward": {
+        "xp": 60,
+        "energy": 16,
+        "materials": {}
+      }
+    },
+    "daily_camp": {
+      "kind": "daily",
+      "title": "北营值守簿",
+      "goal": "翻阅北侧营地南边的值守簿。",
+      "duration": 2,
+      "objective": "reach",
+      "target": "survey_camp",
+      "count": 1,
+      "region": "suburbs",
+      "materials": {},
+      "reward": {
+        "xp": 60,
+        "energy": 16,
+        "materials": {}
+      }
+    },
+    "daily_water": {
+      "kind": "daily",
+      "title": "农棚水表",
+      "goal": "核实东南农棚旁的用水记录。",
+      "duration": 2,
+      "objective": "reach",
+      "target": "survey_water",
+      "count": 1,
+      "region": "suburbs",
+      "materials": {},
+      "reward": {
+        "xp": 60,
+        "energy": 16,
+        "materials": {}
+      }
+    },
+    "daily_freight": {
+      "kind": "daily",
+      "title": "货运签收",
+      "goal": "查看装卸区南侧的签收夹。",
+      "duration": 2,
+      "objective": "reach",
+      "target": "survey_freight",
+      "count": 1,
+      "region": "armory",
+      "materials": {},
+      "reward": {
+        "xp": 80,
+        "energy": 21,
+        "materials": {}
+      }
+    },
+    "daily_repair": {
+      "kind": "daily",
+      "title": "工坊返修签",
+      "goal": "到工坊内东侧核对返修标签。",
+      "duration": 2,
+      "objective": "reach",
+      "target": "survey_repair",
+      "count": 1,
+      "region": "armory",
+      "materials": {},
+      "reward": {
+        "xp": 80,
+        "energy": 21,
+        "materials": {}
+      }
+    },
+    "daily_clinic": {
+      "kind": "daily",
+      "title": "夜班换页",
+      "goal": "去城区诊所东侧核对夜班值班表。",
+      "duration": 2,
+      "objective": "reach",
+      "target": "survey_clinic",
+      "count": 1,
+      "region": "city",
+      "materials": {},
+      "reward": {
+        "xp": 80,
+        "energy": 21,
+        "materials": {}
+      }
+    }
+  }
+}

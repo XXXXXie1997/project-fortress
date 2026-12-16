@@ -83,6 +83,7 @@ func plus(failure: Dictionary) -> Dictionary:
  # Survivors retain all fields including equipment IDs and current HP.
  s.base.residents=s.base.get("residents",[]).filter(func(r: Dictionary)->bool: return r.get("hp",0)>0)
  reset_cycle(s)
+ preload("res://scripts/game/session/succession.gd").transfer(s)
  s.erase("run_start_snapshot")
  s.erase("recovery_epoch")
  s.run_number=int(s.get("run_number",1))+1

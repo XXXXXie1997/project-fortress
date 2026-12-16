@@ -10,7 +10,7 @@ func refresh_recommended_regions():
  var counts:Dictionary={}
  for q in arena.state.quests.active.values():
   var definition:Dictionary=arena.services.quests.config.definitions.get(q.definition,{})
-  if definition.get('kind','')!='daily':continue
+  if definition.get('kind','')!='daily' or definition.get('objective')=='reach':continue
   if q.get('deadline',0)>0 and arena.state.day>=q.deadline:continue
   var region:String=definition.get('region','')
   if region.is_empty() or not arena.catalog.has(region):continue

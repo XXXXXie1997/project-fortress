@@ -6,6 +6,9 @@ const Models = {"warehouse":"Depot","generator":"Plant","quest":"Radio","technol
 	"workstation":"Shop","trade":"Market","turret":"Defense","farm":"Beds","shield":"Gate"}
 var arena
 var models := {}
+const Sample = preload("res://scripts/game/session/freight_sample.gd")
+const Memories = preload("res://scripts/game/session/resident_memories.gd")
+const Props = preload("res://scripts/relay/story_props.gd")
 var walls := Node3D.new()
 var screen: MeshInstance3D
 var gate: MeshInstance3D
@@ -247,6 +250,8 @@ func build_model(unit,record:Dictionary) -> MeshInstance3D:
 	model.mesh=parts[id]
 	model.position=flat(unit.position)
 	add_child(model)
+	if id=="Depot" and Sample.displayed(arena.state): Props.clock_model(model,Vector3(.9,.09,1.5))
+	if id=="Radio": Props.keepsakes(model,Memories.display_mask(arena.state))
 	if id=="Plant":exhaust(model)
 	if id=="Defense":
 		var head:=MeshInstance3D.new()
@@ -320,6 +325,8 @@ func update_yard(dt: float):
 		alive[key]=true
 		var record:Dictionary=unit.data()
 		var stamp:=int(record.get("durability",1)>0)
+		if stamp and unit.kind=="warehouse" and Sample.displayed(arena.state): stamp += 2
+		if stamp and unit.kind=="quest": stamp += Memories.display_mask(arena.state)*2
 		if stamp and unit.kind=="farm":
 			for row in record.get("batches",[]):
 				var growth:=3 if not row.harvest.is_empty() else (2 if row.age>0 else 1)
@@ -336,7 +343,8 @@ func update_yard(dt: float):
 		model.transparency=.79 if covered else 0.
 		if covered and unit.kind!="farm":obstructed=true
 		for child in model.get_children():
-			if child is OmniLight3D:
+			if child.name in ["Keepsakes","FreightClock"]: child.visible=not covered
+			elif child is OmniLight3D:
 				child.light_energy=(1.8 if desired==0 else (3.1 if desired==2 else 1.1)) if power_level>0 else .0
 			elif child is MeshInstance3D:
 				if child.mesh==smoke_mesh:

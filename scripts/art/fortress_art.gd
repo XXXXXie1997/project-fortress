@@ -9,7 +9,41 @@ static func region(path:String,index:int,cols:int,cell:Vector2i)->AtlasTexture:
  var key:=path+str(index)
  if cache.has(key):return cache[key]
  var t:=AtlasTexture.new();t.atlas=load(path);t.region=Rect2((index%cols)*cell.x,(index/cols)*cell.y,cell.x,cell.y);cache[key]=t;return t
+# The clock has no sprite-sheet cell. Build its original pixel tile once.
+static func clock_icon()->Texture2D:
+ if cache.has("clock"):return cache.clock
+ var tile:=Image.create(40,40,false,Image.FORMAT_RGBA8)
+ var colors:={"s":"11191f","b":"25373c","t":"446463","g":"67867a","l":"a2baa1","o":"925d3b","r":"68412f","c":"d79b55","p":"ddc295","h":"fff0c2"}
+ var pixels:=[
+  "......ssssssss......",
+  ".....scccccccso.....",
+  ".....scs....sro.....",
+  "..sssssossssrsssss..",
+  ".sgllllllgggggggtts.",
+  ".sccttttggtttttcorb.",
+  ".sotgsssosssssgcorb.",
+  ".sotscphshhhposcorb.",
+  ".sotsphphshpppscorb.",
+  ".sotsphphshpppscorb.",
+  ".sotsspprsssssscorb.",
+  ".sotspppppppcpscorb.",
+  ".sotsoppspppocscorb.",
+  ".sotbsssssssssbcorb.",
+  ".scrttbbbtbbbbtcrob.",
+  "scccccccccccccccccos",
+  "soooorrphphhprroooos",
+  "srrrrrrororrorrrooos",
+  ".ssssssssssssssssss.",
+  "..ss............ss.."]
+ for y in pixels.size():
+  for x in pixels[y].length():
+   var code:String=pixels[y][x]
+   if colors.has(code):tile.fill_rect(Rect2i(x*2,y*2,2,2),Color(colors[code]))
+ cache.clock=ImageTexture.create_from_image(tile)
+ return cache.clock
+
 static func item_icon(id:String)->Texture2D:
+ if id=="freight_clock":return clock_icon()
  if ALIASES.has(id):id=ALIASES[id]
  if id in ['muzzle_basic','muzzle_advanced','capacitor_basic','capacitor_advanced']:
   return region('res://assets/runtime/items/hd/items_hd.png',28 if id.begins_with('muzzle_') else 29,8,Vector2i(30,30))

@@ -22,6 +22,7 @@ var scale_map:=1.
 var offset:=Vector2.ZERO
 var groups:Dictionary={}
 var selected:=""
+var pinned:=""
 var contacts:=PackedVector2Array()
 var player_at:=Vector2.ZERO
 
@@ -34,7 +35,13 @@ func _ready():
 	hide()
 	set_process(false)
 
+func locate(id:String):
+	open(true)
+	pinned=id
+	queue_redraw()
+
 func open(value:bool):
+	pinned=""
 	hud.full_map=value
 	visible=value
 	set_process(value)
@@ -151,6 +158,10 @@ func facilities():
 			draw_circle(center,13,Ink)
 			draw_circle(center,13,color,false,1.5)
 			if key==selected:draw_circle(center,19,Gold,false,2.)
+			if not pinned.is_empty() and unit.id==pinned:
+				draw_circle(center,25,Gold,false,3.)
+				draw_line(center+Vector2(0,-27),center+Vector2(0,-43),Gold,3.)
+				line(Vector2(435,114),"昨夜受损　/　"+Names[key],Gold)
 			line(center+Vector2(-13,7),str(index),color,17,26,HORIZONTAL_ALIGNMENT_CENTER)
 		var tone:=Gold if key==selected else Paper
 		draw_rect(area,Color("35444a") if key==selected else Color("1c3039"))

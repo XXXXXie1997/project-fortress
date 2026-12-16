@@ -21,6 +21,8 @@ func _settle(s: Dictionary, phase: String) -> bool:
 	if not services.farming.settle(s, id, s.base.get("technology", {}).has("agriculture")): return false
 	if phase == "morning":
 		threat.morning(s)
+		# The board sees regions unlocked by this morning’s stage change.
+		if s.threat.stage >= 2: services.exploration.unlock_map(s,"city")
 		services.quests.expire(s)
 		var rng := RandomNumberGenerator.new()
 		rng.state = int(s.rng_state)
@@ -46,15 +48,19 @@ func depart_day(s: Dictionary, map_id: String, spawn_id: String) -> bool:
 	t.phase = "day"
 	InventoryService.commit(s,t)
 	return true
-func begin_night(s: Dictionary, mode: String, confirmed: bool = false, map_id: String = "", spawn_id: String = "") -> Dictionary:
+func begin_night(s: Dictionary, mode: String, confirmed: bool = false, map_id: String = "", spawn_id: String = "", order: Dictionary = {}) -> Dictionary:
 	setup(s)
 	if s.phase != "dusk" or mode not in ["manual", "rest", "explore"] or s.cycle.failed: return {"ok":false}
 	var t := s.duplicate(true)
-	var snapshot := defense.capture(t, threat.strength(t), "night:%s" % t.day)
+	if not order.is_empty() and not confirmed: return {"ok":false,"reason":"confirmation"}
+	if not preload("res://scripts/base/night_receiver.gd").debit(t,order): return {"ok":false,"reason":"receiver"}
+	var signals := threat.forecast(t)
+	var snapshot := defense.capture(t, signals.enemy, "night:%s" % t.day)
 	var assessment := defense.evaluate(snapshot)
 	if mode != "manual" and assessment.rating == "weak" and not confirmed: return {"ok":false,"confirmation_required":true,"assessment":assessment}
 	if mode == "explore" and not services.exploration.start(t,map_id,spawn_id,"night"): return {"ok":false}
-	t.cycle.night = {"mode":mode,"snapshot":snapshot}
+	t.cycle.night = {"mode":mode,"snapshot":snapshot,"signals":signals}
+	if not order.is_empty(): t.cycle.night.order = order.duplicate(true)
 	t.phase = "night"
 	t.base.combat = true
 	InventoryService.commit(s,t)
@@ -95,6 +101,8 @@ func finish_night(s: Dictionary, manual_remaining: Dictionary = {}, manual_compl
 	if night.mode == "manual" and manual_complete:
 		for r in t.base.get("residents", []):
 			if r.get("hp",0) > 0: r.hp = r.get("max_hp",r.hp)
+	preload("res://scripts/game/session/resident_memories.gd").settled(t,original)
+	t.cycle.last_report = preload("res://scripts/base/morning_report.gd").capture(t,night,result.result,manual_complete)
 	t.cycle.results[original.id] = result.result
 	t.cycle.pending_loot[original.id] = result.result.loot
 	t.cycle.night = {}
@@ -105,6 +113,9 @@ func finish_night(s: Dictionary, manual_remaining: Dictionary = {}, manual_compl
 		t.cycle.failed = true
 		t.cycle.failure_snapshot = {"day":t.day,"base":t.base.duplicate(true),"result_id":original.id}
 	else:
+		if night.has("order"):
+			preload("res://scripts/base/night_receiver.gd").deliver(t,night.order)
+			t.cycle.last_report.bulletin = night.order.duplicate(true)
 		t.day += 1
 		t.phase = "morning"
 		if not _settle(t,"morning"): return {"ok":false}

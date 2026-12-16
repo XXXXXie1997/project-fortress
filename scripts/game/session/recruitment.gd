@@ -1,5 +1,6 @@
 extends RefCounted
 const Catalog = preload("res://scripts/content/catalog.gd")
+const Road = preload("res://scripts/game/session/road_story.gd")
 var config: Dictionary = Catalog.read("scripts/game/session/recruitment.json")
 var resident_config: Dictionary = Catalog.read("data/defenders.json").resident
 
@@ -9,7 +10,8 @@ func refresh(s: Dictionary) -> void:
 	for entry: Dictionary in config.field_candidates:
 		if not data.candidates.has(entry.id): create_candidate(s, entry.id, entry.map_id, entry.logical_position, entry.name)
 	if s.phase != "morning": return
-	var key := "%s:%s" % [s.get("run_number", 1), s.day]
+	Road.morning(s,self)
+	var key := "%d:%d" % [s.get("run_number", 1), s.day]
 	if key in data.checked: return
 	data.checked.append(key)
 	if int(s.day) < int(config.visitor_start_day) or (int(s.day) - int(config.visitor_start_day)) % int(config.visitor_interval) != 0: return
@@ -41,5 +43,6 @@ func accept(s: Dictionary, id: String, inventory: InventoryService) -> Dictionar
 			resident.hp = candidate.hp; resident.max_hp = candidate.hp; resident.power = candidate.power
 			resident.attributes = {"max_hp": candidate.hp, "power": candidate.power}
 	trial.world.recruitment.candidates[id].accepted = true
+	preload("res://scripts/game/session/resident_memories.gd").joined(trial,id,result.id)
 	InventoryService.commit(s, trial)
 	return result

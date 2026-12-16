@@ -496,6 +496,16 @@
       ],
       "label": "恢复外界通信",
       "quest_target": "map_2_transmitter"
+    },
+    {
+      "id": "survey_clinic",
+      "position": [
+        740,
+        576
+      ],
+      "label": "夜班换页",
+      "quest_target": "survey_clinic",
+      "note": "值班表被改过。末班的人去了地下候车室。"
     }
   ],
   "events": []

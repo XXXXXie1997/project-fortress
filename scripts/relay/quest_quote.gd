@@ -4,8 +4,7 @@ extends RefCounted
 const Catalog = preload("res://scripts/content/catalog.gd")
 const Main = ["main_1", "main_2"]
 const Places = {"suburbs":"城郊", "city":"废弃城区", "armory":"武器库"}
-const Goals = {"main_1":"调查城郊的中继记录。", "main_2":"前往城区发射站，恢复外界通信。",
-	"daily_kill":"接取后击败感染者。", "daily_scrap":"将废料存入基地仓库，交付时扣除。"}
+const Limits = {"limit":"每日委托已达 5 项上限","duplicate_target":"已有同目标委托","unavailable":"目标暂不可达"}
 var service:QuestService
 var inv:InventoryService
 var s:Dictionary
@@ -48,7 +47,7 @@ func describe(id:String, terminal:bool, home:bool) -> Dictionary:
 	var q := {"id":id, "key":key, "main":main, "done":done, "active":active,
 		"instance":status.get("instance",0), "days":int(status.get("days_remaining",d.get("duration",-1))),
 		"expired":status.get("expired",false), "near":status.get("near_deadline",false),
-		"progress":progress, "total":amount, "area":Places[d.region], "goal":Goals[key],
+		"progress":progress, "total":amount, "area":Places[d.region], "goal":d.goal, "target":d.target, "objective":d.objective,
 		"cost":d.materials, "reward":d.reward, "ready":false, "reason":"", "tag":"",
 		"action":"", "stage":d.get("threat_stage",0)}
 	if not main:
@@ -65,9 +64,11 @@ func describe(id:String, terminal:bool, home:bool) -> Dictionary:
 			if not s.quests.completed.has(need):
 				q.reason = "需先完成上一条主线"
 				q.tag = "未解锁"
-		if not main and daily_count() >= 5:
-			q.reason = "每日委托已达 5 项上限"
-			q.tag = "名额已满"
+		if not main:
+			var reason:String = service.board.restriction(s,d,service.config.definitions)
+			if not reason.is_empty():
+				q.reason = Limits[reason]
+				q.tag = "名额已满" if reason == "limit" else q.reason
 		if terminal and q.reason.is_empty(): q.action = "accept"
 	elif q.expired:
 		q.tag = "已过期"

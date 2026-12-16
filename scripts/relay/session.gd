@@ -81,6 +81,12 @@ func mount_current() -> void:
 		yard.name = "Compound"
 		yard.arena = arena
 		arena.add_child(yard)
+		var arrival := preload("res://scripts/game/session/road_story.gd").update_arrival(coordinator.state)
+		if arrival.is_empty() and coordinator.state.day==1 and coordinator.state.phase=="morning" and coordinator.state.world.has("handover"):
+			arrival = "前任留下了一张交接条　/　J 站务簿"
+		if not arrival.is_empty():
+			phase_note.text = arrival
+			note_time = 6.
 
 func add_illustration(texture: Texture2D, extent: Vector2) -> void:
 	if texture == preload("res://assets/runtime/ui/field_kit/radio.png") and overlay_mode == "stage":
@@ -180,6 +186,8 @@ func show_profile():
 
 func refresh_phase_controls() -> void:
 	super.refresh_phase_controls()
+	if coordinator.state.phase=="morning" and not preload("res://scripts/base/morning_report.gd").current(coordinator.state).is_empty():
+		phase_button("昨夜战报",show_report)
 	phases.custom_minimum_size.x = 0
 	phases.reset_size()
 
@@ -190,6 +198,14 @@ func show_base_containers() -> void:
 			var art:="return" if child.text=="关闭" else ("relics" if child.text.begins_with("前代") else "loot")
 			preload("res://scripts/relay/works.gd").decorate(child,art)
 	limit_list()
+
+func show_report() -> void:
+	if coordinator.state.phase!="morning" or coordinator.state.session.location!="base": return
+	var details := preload("res://scripts/base/morning_report.gd").current(coordinator.state)
+	if details.is_empty(): return
+	overlay_mode="stage"
+	clear("清晨　/　第 %d 夜战报" % details.day,784)
+	preload("res://scripts/relay/morning_view.gd").show_report(self,details)
 
 func show_night_loot() -> void:
 	overlay_mode = "stage"
@@ -220,7 +236,10 @@ func cancel_overlay() -> void:
 func _save_error(result: Dictionary) -> void:
 	# A rejected replacement is removed from the write queue. Retrying the
 	# current run would only save the failed world, not the selected replacement.
-	if overlay_mode=="failure" and coordinator.saver.pending.is_empty() and coordinator.saver.worker==null:
+	if overlay_mode=="failure":
+		if coordinator.saver.pending.is_empty() and coordinator.saver.worker==null: return
+		super._save_error(result)
+		if is_instance_valid(status): status.text="进度尚未写入，当前残局已保留。请重试保存或重新选择。"
 		return
 	super._save_error(result)
 
@@ -326,7 +345,7 @@ func button(label: String, action: Callable, primary := false) -> Button:
 	if showing_contact:
 		# The session owns completion and dismissal. Restyle its existing message.
 		var notice: Label = rows.get_child(-1)
-		notice.text = "信号已发出。你可以继续经营基地、接取委托、外出探索和守夜。"
+		notice.text = "通信恢复。三封来信已存入 J 站务簿，随时可以回信或继续探索。"
 		notice.add_theme_color_override("font_color",Screen.PAPER)
 		notice.add_theme_font_size_override("font_size",19)
 		notice.custom_minimum_size.y = 48
@@ -532,7 +551,7 @@ func add_settings_controls() -> void:
 
 const PhaseArt := {"白天出发":"depart","留在基地至黄昏":"dusk","亲自守夜":"manual",
 	"自动休息":"rest","夜间探索":"explore","遗物与地面箱":"relics",
-	"补充基地护盾":"shield","领取守夜战利品":"loot"}
+	"补充基地护盾":"shield","领取守夜战利品":"loot","昨夜战报":"receipt"}
 
 var phase_row:HBoxContainer
 
@@ -542,6 +561,8 @@ func phase_button(label: String, action: Callable) -> void:
 		phase_row.add_theme_constant_override("separation",4)
 		phases.add_child(phase_row)
 		return
+	if label=="亲自守夜" and not preload("res://scripts/base/night_receiver.gd").offer(coordinator.state).is_empty():
+		action=confirm_night.bind("manual")
 	phase_actions.append(action)
 	var pick:=Button.new()
 	var key:="F%d"%phase_actions.size()
@@ -604,12 +625,12 @@ func show_departures(night: bool) -> void:
 	button("取消", func(): preload("res://scripts/ui/panel_transition.gd").dismiss(panel))
 	message_line()
 
-func confirm_night(mode: String, map_id := "", point := "") -> void:
+func confirm_night(mode: String, map_id := "", point := "", receive := false) -> void:
 	overlay_mode = "stage"
 	clear("黄昏    /    守夜评估",1002)
 	var preview := preload("res://scripts/relay/dusk.gd").new()
 	rows.add_child(preview)
-	preview.setup(self,mode,map_id,point)
+	preview.setup(self,mode,map_id,point,receive)
 	message_line()
 
 func limit_list() -> void:

@@ -16,6 +16,9 @@ func prompt()->String:
 	var map_id:String=arena.state.expedition.map_id
 	var world:Dictionary=arena.state.world.exploration
 	match which.kind:
+		"objective":
+			if id=="survey_clinic":
+				return "透过应急灯读值班表" if arena.state.expedition.period=="night" else "沿轮印核对值班表"
 		"box":
 			if world.death_bags.has(id):
 				var left:=maxi(0,int(world.death_bags[id].expires_day)-int(arena.state.day))

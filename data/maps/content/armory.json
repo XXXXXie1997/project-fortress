@@ -347,6 +347,36 @@
   "doors": {
     "vault": "armory_key"
   },
-  "objectives": [],
-  "events": []
+  "objectives": [
+    {
+      "id": "survey_freight",
+      "position": [
+        1300,
+        1690
+      ],
+      "label": "货运签收",
+      "quest_target": "survey_freight",
+      "note": "三箱毛毯，签收栏按着一枚很小的手印。"
+    },
+    {
+      "id": "survey_repair",
+      "position": [
+        1248,
+        1056
+      ],
+      "label": "工坊返修签",
+      "quest_target": "survey_repair",
+      "note": "返修栏里全是取暖炉，只有一台没人领走。"
+    }
+  ],
+  "events": [
+    {
+      "id": "freight_sample",
+      "position": [
+        1272,
+        1460
+      ],
+      "label": "查看装卸区样品"
+    }
+  ]
 }

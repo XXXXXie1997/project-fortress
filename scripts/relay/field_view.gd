@@ -14,6 +14,10 @@ var props:={}
 var landmarks:={}
 var anchors:={}
 var indicators
+const Details = preload("res://scripts/relay/story_props.gd")
+var road_sign:Dictionary
+var freight_clock:Node3D
+var signal_time := 0.
 
 func setup(map:Node2D):
 	geometry=map
@@ -65,7 +69,12 @@ func add_landmarks():
 		landmarks[id]=add_prop(entry.kind,Vector2(entry.position[0],entry.position[1]))
 	for group in ["objectives","events"]:
 		for entry in data[group]:
-			landmarks[entry.id]=add_prop("objective" if group=="objectives" else "event",Vector2(entry.position[0],entry.position[1]))
+			var anchor:=add_prop("objective" if group=="objectives" or entry.id=="freight_sample" else "event",Vector2(entry.position[0],entry.position[1]))
+			if entry.id=="freight_sample":
+				freight_clock=Details.clock_model(props[anchor],Vector3(-.67,0,.48))
+			landmarks[entry.id]=anchor
+			if entry.id=="survey_clinic":
+				Details.clinic(props[anchor],arena.state.expedition.period=="night")
 
 func add_prop(id:String,point:Vector2)->Node2D:
 	var anchor:=Node2D.new()
@@ -73,6 +82,8 @@ func add_prop(id:String,point:Vector2)->Node2D:
 	anchor.position=point
 	var pt:=stage.flat(point)
 	var obj:=stage.unique(Icons[id],pt.x,pt.z)
+	if id=="event" and geometry.content.id=="suburbs":
+		road_sign=Details.stop(obj)
 	obj.position.y=.047
 	if id=="loot":obj.scale=Vector3.ONE*.55
 	if id=="spawn":
@@ -123,6 +134,10 @@ func _process(dt:float):
 			if is_instance_valid(actor):sample(actor,actor.kind,dt)
 	surface.size=get_viewport_rect().size
 	stage.update_field(dt)
+	if freight_clock: freight_clock.visible=not arena.state.world.get("clock_taken",false)
+	if not road_sign.is_empty():
+		signal_time += dt
+		Details.update_stop(road_sign,arena.state,signal_time,dt)
 	for anchor in props:
 		var obj:MeshInstance3D=props[anchor]
 		obj.visible=anchor.visible and visible_at(anchor.position)

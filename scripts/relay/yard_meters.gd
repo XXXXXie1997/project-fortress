@@ -259,7 +259,7 @@ func vitals(field:=false):
 	if not notes.is_empty():y+=44
 	if not watch.is_empty():Watch.squad(self,y,watch)
 	if not defense.is_empty():
-		var signs:=Dusk.signs(defense).split("    /    ",false)
+		var signs:=Dusk.sources(defense)
 		var tint:=Dusk.tone(defense)
 		plate(24,y,226,74+27*signs.size())
 		draw_texture(Works.icon("manual"),Vector2(32,y+5))
@@ -271,7 +271,8 @@ func vitals(field:=false):
 		draw_rect(Rect2(36,y+41,202,1),Border)
 		caption(Vector2(36,y+64),defense.reason,tint,16)
 		for i in signs.size():
-			caption(Vector2(36,y+90+27*i),signs[i],Gold)
+			draw_texture_rect(Works.icon(signs[i][0]),Rect2(34,y+71+27*i,24,24),false)
+			caption(Vector2(64,y+90+27*i),signs[i][1],Gold)
 
 func equipment():
 	var gear:Dictionary=arena.player.item()

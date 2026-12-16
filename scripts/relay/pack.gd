@@ -17,7 +17,7 @@ const Empty=Color("0e1c25")
 const Red=Color("fa8e71")
 const Slots=["护甲","背包","额外一","额外二","额外三","额外四"]
 const Sources={"equipment":"已装备","bag":"背包","warehouse":"仓库"}
-const Kind={"battery":"电池","consumable":"消耗品","material":"物资","extra":"额外装备","ranged":"远程","melee":"近战","backpack":"背包","armor":"护甲","plugin":"插件"}
+const Kind={"keepsake":"纪念物","battery":"电池","consumable":"消耗品","material":"物资","extra":"额外装备","ranged":"远程","melee":"近战","backpack":"背包","armor":"护甲","plugin":"插件"}
 var p
 var regular:Font
 var heavy:Font
@@ -214,6 +214,7 @@ func details(item:Dictionary,tooltip:=false)->String:
 	var d:Dictionary=p.inventory.definitions[item.definition_id]
 	var dims:Vector2i=p.inventory.dimensions(item)
 	var text:="%s   %d×%d 格   %.1f kg"%[Kind.get(d.category,"物资"),dims.x,dims.y,d.weight*item.quantity]
+	if item.definition_id=="freight_clock":text+="\n存入仓库自动陈列"
 	if tooltip:text+="\n品质 %s     ×%d"%[item.quality,item.quantity]
 	else:text+="    品质 %s"%item.quality
 	if item.capacity>0. or d.get("durability",0)>0:

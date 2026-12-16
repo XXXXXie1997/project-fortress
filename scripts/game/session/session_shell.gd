@@ -495,6 +495,9 @@ func add_illustration(texture:Texture2D, extent:Vector2) -> void:
 func survivor_portrait() -> Texture2D:
 	return FortressArt.region("res://assets/runtime/characters/survivor.png",0,4,Vector2i(24,24))
 
+func show_road_radio() -> void:
+	preload("res://scripts/game/session/road_dialog.gd").show_radio(self)
+
 func show_candidate(id: String) -> void:
 	overlay_mode = "stage"
 	var candidate: Dictionary = coordinator.state.world.recruitment.candidates[id]
@@ -502,6 +505,9 @@ func show_candidate(id: String) -> void:
 	add_illustration(survivor_portrait(),Vector2(72,72))
 	var description := Label.new()
 	description.theme = preload("res://scripts/ui/keeper_theme.gd").get_theme()
+	var encounter := preload("res://scripts/game/session/resident_memories.gd").meeting(coordinator.state,id)
+	if not encounter.is_empty():
+		preload("res://scripts/game/session/road_dialog.gd").line(self,encounter)
 	description.text = "\ue011  %d     \ue00a  防守 %d\n免费邀请加入基地；满员时不会消耗此机会。" % [candidate.hp,candidate.power]
 	rows.add_child(description)
 	button("邀请加入基地", func():

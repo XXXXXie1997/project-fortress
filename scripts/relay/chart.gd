@@ -137,8 +137,11 @@ func read_markers():
 			var def:Dictionary=quests.get(quest.definition,{})
 			if def.get("target","")!=objective.quest_target:continue
 			if quest.get("deadline",0)>0 and arena.state.day>=quest.deadline:continue
-			mark(objective.id,"objective",objective.position,objective.label,"已调查" if quest.progress>=def.count else "主线")
+			mark(objective.id,"objective",objective.position,objective.label,"已调查" if quest.progress>=def.count else ("主线" if def.kind=="main" else "委托"))
 			break
+	var driver:Dictionary = arena.state.world.get("recruitment",{}).get("candidates",{}).get("road:driver",{})
+	if id=="armory" and driver.get("map_id")=="armory" and not driver.accepted:
+		mark(driver.id,"objective",arena.projection.project_array(driver.logical_position),"东侧维修坪","林秋")
 	for key in world.death_bags:
 		var bag:Dictionary=world.death_bags[key]
 		if bag.map_id!=id:continue
