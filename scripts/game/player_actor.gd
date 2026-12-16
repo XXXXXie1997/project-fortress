@@ -133,9 +133,10 @@ func _physics_process(dt):
  var spec:Dictionary=arena.weapons.get(weapon.get('definition_id',''),{})
  cooldown=maxf(0.,cooldown-dt)
  if handling!=null and is_zero_approx(cooldown):cooldown=0.
- # Recovery during every inter-shot delay erased all sustained spread.
- # Holding fire without a usable shot (empty, interrupted, etc.) still recovers.
  var ranged:bool=spec.get('kind','')=='ranged'
+ # A load or equipment change can carry a larger value into the first sample.
+ if ranged:bloom=minf(bloom,spec.max_bloom)
+ # Keep accumulated spread between shots while a usable attack is held.
  var sustained:bool=attacking and ranged and weapon.durability>0. and weapon.energy>=spec.energy_cost and not (tactical.enabled and tactical.mode==2)
  if handling==null or not sustained:
   var recovery:Dictionary=spec if ranged and handling!=null else effective_config().weapons.rifle

@@ -40,6 +40,7 @@ func measure_cone(expected:float,volley:=false):
 
 func assist():
 	equip("rifle_basic")
+	var spec:Dictionary=actor.arena.weapons["rifle_basic"]
 	var id:String=actor.item().id
 	var mod_id:String=inv.spawn(state,"tactical_laser","warehouse").id
 	assert(c.services.workstation.modify(state,Station,id,"install",mod_id))
@@ -59,19 +60,33 @@ func assist():
 	point(Vector2(300,0))
 	await frames(6)
 	print("ASSIST hip=",actor.handling.spread_angle," active=",actor.tactical.enabled)
-	measure_cone(.06*.8*.7)
+	measure_cone(spec.base_spread*.8*.7)
 	toggle_aim(true)
 	Input.action_press("move_up")
 	await frames(18)
 	print("ASSIST move=",actor.handling.spread_angle)
-	measure_cone(.06*.8*.7*.5+.05)
+	measure_cone(spec.base_spread*.8*.7*spec.aim_factor+spec.move_spread)
 	Input.action_release("move_up")
 	toggle_aim(false)
 	state.items[module.id].energy=0.
 	state.items[mod_id].energy=0.
 	await frames(18)
-	measure_cone(.06)
+	measure_cone(spec.base_spread)
 	print("ASSIST_SPREAD_END")
+
+func check_carryover():
+	# Reproduce a saved value from before the caps diverged, then swap gear.
+	equip("rifle_basic")
+	await physics_frame
+	actor.bloom=.2
+	equip("sniper_basic")
+	var spec:Dictionary=actor.arena.weapons["sniper_basic"]
+	await physics_frame
+	var recovered:float=spec.max_bloom-spec.bloom_recovery/Engine.physics_ticks_per_second
+	check(is_equal_approx(actor.bloom,recovered),"first frame retained oversized spread")
+	measure_cone(spec.base_spread+recovered)
+	await frames(8)
+	check(is_zero_approx(actor.bloom),"swapped spread did not settle")
 
 func burst(kind:String):
 	equip(kind)
@@ -119,6 +134,12 @@ func burst(kind:String):
 	if actual.size()<2:
 		check(false,kind+" too few shots to measure interval")
 		return
+	# Compare the full aimed circle against the same on-screen distance as the
+	# eight-shot replay. The budget is a test only, never a drawing clamp.
+	var radius:=570.*tan(WeaponRules.spread(spec,spread.max(),false,true))
+	var limit:float={"rifle":35., "scatter":48., "sniper":11.}[kind.get_slice("_",0)]
+	check(radius<=limit,kind+" sustained aim too wide")
+	print("METRIC RADIUS ",kind," aimed_peak_570=",snappedf(radius,.01))
 	var gap:=actual[1]-actual[0]
 	print("METRIC ",kind," capacity=",gun.capacity," fired=",actual.size()," remaining=",energy," wear=",snappedf(before-gun.durability,.001)," interval=",gap," expected=",ticks," first=",spread[0]," last=",spread.back()," peak=",spread.max())
 	for i in range(1,actual.size()):
@@ -158,6 +179,7 @@ func run():
 	root.focus_exited.connect(func():print("VIRTUAL_INPUT_HOST_BLUR"))
 	for kind in ["rifle_basic","rifle_advanced","scatter_basic","scatter_advanced","sniper_basic","sniper_advanced"]:
 		await burst(kind)
+	await check_carryover()
 	await assist()
 	print("METRIC CONE actual=",paths," max_ratio=",max_ratio," limit_error=",max_edge_error)
 	check(paths==193,"missing or duplicate paths")
