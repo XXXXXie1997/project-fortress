@@ -1,4 +1,5 @@
 extends CharacterBody2D
+const BodyGeometry=preload('res://scripts/combat/body_geometry.gd')
 var growth_bridge:=preload('res://scripts/progression/effect_bridge.gd').new()
 var progression_panel:CanvasLayer
 var progression_ui_blocked:=false
@@ -34,6 +35,17 @@ func item()->Dictionary:
 func aim_origin()->Vector2:
  if visual.has_meta("hd_actor"):return visual.get_meta("hd_actor").shoulder_point()
  return global_position+Vector2(0,-27)
+func shot_origin(aim:Vector2)->Vector2:
+ if handling!=null and is_instance_valid(handling.stage):
+  return handling.stage.people.shot_origin(aim)
+ return visual.muzzle_position(aim)
+
+func shot_direction(origin:Vector2,aim:Vector2)->Vector2:
+ var target:=get_global_mouse_position()
+ if (handling!=null or visual.has_meta("hd_actor")) and (target-origin).dot(aim)>0:
+  return origin.direction_to(target)
+ return aim
+
 func _unhandled_input(event):
  if progression_ui_blocked:return
  var s:Dictionary=arena.state.player.combat
@@ -117,11 +129,30 @@ func _physics_process(dt):
   var before_heal:float=arena.state.player.vitals.hp
   DamageRules.tick_heals(arena.state.player.vitals,heals,dt)
   if handling!=null:handling.impacts.restored(global_position,arena.state.player.vitals.hp-before_heal)
- cooldown=maxf(0,cooldown-dt)
- bloom=WeaponRules.recover_bloom(bloom,effective_config().weapons.rifle,dt)
- if Input.is_action_pressed('fire') and not ui_open and cooldown<=0 and ActionRules.can_attack(s) and not weapon.is_empty():
+ var attacking:=Input.is_action_pressed('fire') and not ui_open and ActionRules.can_attack(s) and not weapon.is_empty()
+ var spec:Dictionary=arena.weapons.get(weapon.get('definition_id',''),{})
+ cooldown=maxf(0.,cooldown-dt)
+ if handling!=null and is_zero_approx(cooldown):cooldown=0.
+ # Recovery during every inter-shot delay erased all sustained spread.
+ # Holding fire without a usable shot (empty, interrupted, etc.) still recovers.
+ var ranged:bool=spec.get('kind','')=='ranged'
+ var sustained:bool=attacking and ranged and weapon.durability>0. and weapon.energy>=spec.energy_cost and not (tactical.enabled and tactical.mode==2)
+ if handling==null or not sustained:
+  var recovery:Dictionary=spec if ranged and handling!=null else effective_config().weapons.rifle
+  bloom=WeaponRules.recover_bloom(bloom,recovery,dt)
+ # One pre-shot sample for both the HUD and every pellet in this volley.
+ var spread:=0.
+ var tip:=aim_origin()
+ if ranged and (handling!=null or (attacking and cooldown<=0)):
+  var precision:float=growth_bridge.spread_factor(arena.state)*effects.precision_factor
+  if tactical.enabled and tactical.mode==1 and tactical.battery().get('energy',0)>0:precision*=.8
+  spread=WeaponRules.spread(spec,bloom,move!=Vector2.ZERO,s.aiming,precision)
+  if handling!=null:tip=shot_origin(aim)
+ if handling!=null:
+  handling.spread_angle=spread
+  handling.spread_origin=tip
+ if attacking and cooldown<=0:
   sync_visual_state()
-  var spec:Dictionary=arena.weapons.get(weapon.definition_id,{})
   if spec.is_empty():return
   var melee:bool=spec.kind=='melee'
   var params=WeaponRules.attack_parameters(weapon,spec)
@@ -146,13 +177,22 @@ func _physics_process(dt):
     if arena.has_method('emit_player_noise'):arena.emit_player_noise('gunshot',global_position)
     params.source_position=[global_position.x,global_position.y]
     if visual.has_meta("hd_actor"):visual.get_meta("hd_actor").fired()
+    if handling==null:tip=shot_origin(aim)
+    var origin:=BodyGeometry.safe_muzzle(self,tip,BodyGeometry.TO_FLOOR if handling!=null else Vector2.ZERO)
+    var forward:=shot_direction(origin,aim)
+    if handling!=null:handling.spread_origin=origin
     for pellet in range(spec.get('pellets',1)):
-     var bullet=load('res://scripts/game/projectile.gd').new();bullet.arena=arena;bullet.position=preload("res://scripts/combat/body_geometry.gd").safe_muzzle(self,visual.muzzle_position(aim));bullet.damage=params.damage;bullet.attack=params.duplicate()
-     var precision:float=growth_bridge.spread_factor(arena.state)*effects.precision_factor*(0.8 if tactical.enabled and tactical.mode==1 and tactical.battery().get('energy',0)>0 else 1.0)
-     var shot_direction:=aim
-     if visual.has_meta("hd_actor") and (get_global_mouse_position()-bullet.position).dot(aim)>0:
-      shot_direction=bullet.position.direction_to(get_global_mouse_position())
-     bullet.direction=shot_direction.rotated(randf_range(-1,1)*WeaponRules.spread(spec,bloom,move!=Vector2.ZERO,s.aiming,precision));arena.add_child(bullet)
+     var bullet=preload('res://scripts/game/projectile.gd').new()
+     bullet.arena=arena
+     bullet.position=origin
+     bullet.damage=params.damage
+     bullet.attack=params.duplicate()
+     bullet.direction=forward.rotated(randf_range(-1,1)*spread)
+     arena.add_child(bullet)
+     if handling!=null:
+      if is_instance_valid(handling.stage):
+       handling.stage.people.shots.track(bullet,tip,spec.visual,pellet==0)
+      bullet.launch_fast(dt)
     bloom=WeaponRules.after_shot(bloom,spec);cooldown=spec.interval
  sync_visual_state()
  queue_redraw()

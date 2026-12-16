@@ -61,7 +61,7 @@ func fire()->bool:
  item.energy-=15
  WeaponRules.wear_after_attack(item,spec,actor.effective_config())
  actor.arena.emit_sfx('shot_heavy',actor.global_position,false,'player_launcher')
- destination=landing;flight_start=actor.visual.muzzle_position(actor.visual.aim);flight=0.5
+ destination=landing;flight_start=actor.shot_origin(actor.visual.aim);flight=0.5
  return true
 func explode(center:Vector2):
  if not ensure_map_context():return

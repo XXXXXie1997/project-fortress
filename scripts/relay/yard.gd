@@ -290,7 +290,7 @@ func update_yard(dt: float):
 	headlamp.light_energy=1.06 if desired==2 else .48
 	people.sync(dt)
 	elapsed+=dt
-	flash.position=people.carried.to_global(Vector3(0,0,.6))
+	flash.position=people.flash_point()
 	flash.light_energy=flash_amount*3.7
 	flash_amount=move_toward(flash_amount,0.,dt*16.)
 	var gate_delta:=projection.logical_to_world(Perimeter.GATE)-pos

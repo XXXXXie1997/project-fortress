@@ -22,15 +22,29 @@ static func ray(node:Node2D,start:Vector2,end:Vector2,mask:int)->Dictionary:
 static func center(actor:Node2D)->Vector2:
  var body:=actor.get_node_or_null('ProjectileBody')
  return actor.global_position if body==null else body.get_child(0).global_position
-static func safe_muzzle(actor:Node2D,muzzle:Vector2)->Vector2:
+# Body capsules already include their elevation in the 2D canvas. Solid map
+# polygons are footprints. Offset only the latter by the standard body center,
+# otherwise the upper rim of the base entrance appears to block an open lane.
+const TO_FLOOR:=Vector2(0,36)
+static func player_ray(node:Node2D,start:Vector2,end:Vector2)->Dictionary:
+ var wall:=ray(node,start+TO_FLOOR,end+TO_FLOOR,1+8)
+ if not wall.is_empty():
+  wall.position-=TO_FLOOR
+  end=wall.position
+  if start.is_equal_approx(end):return wall
+ var target:=ray(node,start,end,256)
+ return wall if target.is_empty() else target
+
+static func safe_muzzle(actor:Node2D,muzzle:Vector2,floor_offset:=Vector2.ZERO)->Vector2:
  var body:=actor.get_node_or_null('ProjectileBody')
  var targets:=256 if body!=null and body.collision_layer in [128,512] else 128+512
  # Ground-to-barrel guards against projecting the muzzle through a wall.
- var query:=PhysicsRayQueryParameters2D.create(actor.global_position,muzzle,1+8+32)
+ var floor_tip:Vector2=muzzle+floor_offset
+ var query:=PhysicsRayQueryParameters2D.create(actor.global_position,floor_tip,1+8+32)
  query.hit_from_inside=true
  if actor is CollisionObject2D:query.exclude=[actor.get_rid()]
  var hit:=actor.get_world_2d().direct_space_state.intersect_ray(query)
- if not hit.is_empty():return hit.position+actor.global_position.direction_to(muzzle)*0.2
+ if not hit.is_empty():return hit.position-floor_offset+actor.global_position.direction_to(floor_tip)*0.2
  # Shoulder-to-barrel catches a body closer than the end of a long weapon.
  var origin:=center(actor)
  if actor.get('visual')!=null and actor.visual.has_method('muzzle_position'):origin=actor.visual.to_global(Vector2(0,-9))

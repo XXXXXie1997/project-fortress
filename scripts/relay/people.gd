@@ -11,6 +11,7 @@ const Builds={"basic":Vector3(.87,.91,.89),"fast":Vector3(.71,.85,.8),"armored":
 	"ranged":Vector3(.94,.9,.93),"boss":Vector3(1.47,1.26,1.37)}
 const Gear={"rifle_basic":0,"rifle_advanced":0,"scatter_basic":1,"scatter_advanced":1,"sniper_basic":2,
 	"sniper_advanced":2,"knife_basic":3,"knife_advanced":3,"energy_blade":4,"energy_blade_advanced":4,"trade_blade":5}
+var shots=preload("res://scripts/relay/shot_trails.gd").new()
 var traces=preload("res://scripts/relay/traces.gd").new()
 var views:={}
 var visitors:=[]
@@ -94,6 +95,34 @@ func foot_marks(dodging:bool,motion:Vector2,dt:float):
 	for mark in prints:
 		mark.visible=print_time>0.
 		if mark.visible:mark.transparency=1.-print_time/.24
+
+# Local center of the front face on the three voxel meshes (one voxel = .025).
+func tip(mesh:Mesh)->Vector3:
+	return Vector3(0.,.0125,mesh.get_aabb().end.z)
+
+func flash_point()->Vector3:
+	return carried.to_global(tip(carried.mesh))
+
+# Use the current input heading and physics position, even if the last
+# rendered pose is still looking the other way. No camera or zoom dependency.
+func shot_origin(aim:Vector2)->Vector2:
+	var player=stage.arena.player
+	var gear:int=Gear.get(player.item().get("definition_id",""),-1)
+	if gear<0 or gear>=3:return player.aim_origin()
+	var mesh:Mesh=stage.parts["Carry"+str(gear)]
+	var hero=stage.hero
+	var local:Vector3=hero.upper.transform*carried.transform*tip(mesh)
+	if not carried.visible or carried.mesh!=mesh:
+		# Switching and firing can share a physics tick before the new pose.
+		local=Vector3(.121,.855,.244)+tip(mesh)
+	var face:=direction(aim)
+	var offset:Vector3=(hero.scale*local).rotated(Vector3.UP,atan2(face.x,face.y))
+	offset.y+=hero.position.y
+	return player.global_position+project_offset(offset)
+
+func project_offset(offset:Vector3)->Vector2:
+	var ground:Vector2=stage.projection.logical_vector_to_world(Vector2(offset.x,offset.z)*stage.projection.logical_cell)
+	return ground-Vector2.DOWN*offset.y*stage.CELL*cos(PI/6.)
 
 func update_hero(dt:float):
 	var arena=stage.arena
@@ -368,7 +397,11 @@ func sync_fallen(alive:Dictionary):
 
 func sync(dt:float):
 	crowded=false
+	var player=stage.arena.player
+	if player.handling!=null:player.handling.stage=stage
 	update_hero(dt)
+	if not shots.active.is_empty():
+		shots.tick(dt,player.position+project_offset(flash_point()-stage.flat(player.position)),held_id)
 	for i in range(visitors.size()-1,-1,-1):
 		var pair=visitors[i]
 		var guest=pair[1]

@@ -2,8 +2,8 @@ extends Control
 ## Display adapter installed only by the new entry. Combat state remains authoritative.
 const Layout = preload("res://scripts/ui/pixel_layout.gd")
 const Screen = preload("res://scripts/relay/screen.gd")
-const IN_SECONDS := .16
-const OUT_SECONDS := .135
+const IN_SECONDS := .205
+const OUT_SECONDS := .17
 # Leave room for both HUD columns and the actor's shoulders at full aim.
 const EDGE_START := .75
 const EDGE_LIMIT := Vector2(.47,.35)
@@ -12,7 +12,16 @@ const STAMINA := Color("efd16a")
 const ALERT := Color("ff7960")
 
 var actor
+var stage
 var session
+# Pan and field of view share a clock. On reversal, start from the displayed
+# pair instead of recomputing zoom from the other end of the transition.
+var lens:=Vector2(0.,1.)
+var lens_from:=lens
+var lens_to:=lens
+var elapsed:=0.
+var duration:=0.
+var pan:=Vector2.ZERO
 var amount := 0.0
 var sampled_cursor := Vector2.ZERO
 var render_cursor := Vector2.ZERO
@@ -24,6 +33,8 @@ var feedback := ""
 var notice_left := 0.0
 var warning := false
 var recoil := 0.0
+var spread_angle:=0.
+var spread_origin:=Vector2.ZERO
 var damage_flash := 0.0
 var damage_color := ALERT
 var impacts=preload("res://scripts/relay/impacts.gd").new()
@@ -54,7 +65,7 @@ func blur() -> void:
 	focus_lost = true
 	held = true
 	actor.sprint_latched = false
-	amount = 0.0
+	reset_lens()
 	queue_redraw()
 
 func refocus() -> void:
@@ -118,17 +129,45 @@ static func lead(mouse: Vector2, viewport: Vector2) -> Vector2:
 	var span := 1. - EDGE_START
 	return delta * ((EDGE_START + span * tanh((ratio - EDGE_START) / span)) / ratio)
 
+func reset_lens():
+	amount=0.
+	lens=Vector2(0.,1.)
+	lens_to=lens
+	duration=0.
+	pan=Vector2.ZERO
+
+func update_lens(dt:float,aiming:bool,ratio:float):
+	var target:=Vector2(1.,ratio) if aiming else Vector2(0.,1.)
+	if not lens_to.is_equal_approx(target):
+		lens_from=lens
+		lens_to=target
+		elapsed=0.
+		var distance:=maxf(absf(target.x-lens.x),absf(target.y-lens.y)*4.)
+		duration=(IN_SECONDS if aiming else OUT_SECONDS)*clampf(sqrt(distance),.38,1.)
+	elapsed+=dt
+	if elapsed>=duration:lens=lens_to
+	else:lens=lens_from.lerp(lens_to,smoothstep(0.,duration,elapsed))
+	amount=lens.x
+
 func frame(dt: float, aiming: bool, target_zoom: float, blocked: bool) -> void:
-	if blocked: amount = 0.0
-	else: amount = move_toward(amount,1.0 if aiming else 0.0,dt/(IN_SECONDS if aiming else OUT_SECONDS))
-	var weight := smoothstep(0.,1.,amount)
-	var normal := Layout.world_scale()
-	var zoom := lerpf(normal,target_zoom,weight) if aiming else move_toward(float(actor.camera.zoom.x),normal,normal*dt*2.0)
-	if blocked or amount == 0.: zoom = normal
-	var view := get_viewport()
-	actor.camera.zoom = Vector2.ONE * zoom
-	sampled_cursor = view.get_mouse_position()
-	actor.camera.position = lead(sampled_cursor,view.get_visible_rect().size) * weight / zoom
+	var normal:=Layout.world_scale()
+	if blocked:reset_lens()
+	else:update_lens(dt,aiming,target_zoom/normal)
+	var zoom:=normal*lens.y
+	var view:=get_viewport()
+	actor.camera.zoom=Vector2.ONE*zoom
+	sampled_cursor=view.get_mouse_position()
+	var target:=lead(sampled_cursor,view.get_visible_rect().size)
+	# Keep the cursor immediate. Ease camera travel along its current ray,
+	# never carrying a previous direction past the player or the midpoint.
+	if amount==0. or elapsed<=dt and lens_from.x==0.:
+		pan=target
+	else:
+		var axis:=target.normalized()
+		var length:=clampf(pan.dot(axis),0.,target.length())
+		pan=(axis*length).lerp(target,1.-exp(-dt*29.))
+		if pan.distance_squared_to(target)<.01:pan=target
+	actor.camera.position=pan*amount/zoom
 
 # Physics still owns the camera and decisions. Draw the reticle at the same
 # pointer sample as the figure, including render frames between physics ticks.
@@ -220,6 +259,58 @@ static func notice_position(foot:Vector2,width:float) -> Vector2:
 	var x:=clampf(foot.x-width*.5,311.,969.-width)
 	return Vector2(x,foot.y-116. if foot.y>=252. else foot.y+27.).round()
 
+func tick_mark(center:Vector2,axis:Vector2,gap:float,length:float,color:Color,weight:=2.):
+	var start:=center+axis*gap
+	var end:=start+axis*length
+	draw_line(start-axis,end+axis,INK,weight+2.)
+	draw_line(start,end,color,weight)
+
+# Project the two limiting directions onto the perpendicular through the
+# cursor. Measure after camera zoom, then convert to the HUD's drawing units.
+func spread_radius(cursor:Vector2)->float:
+	var source:Vector2=actor.get_canvas_transform()*spread_origin
+	return source.distance_to(cursor)*tan(spread_angle)
+
+func rim(center:Vector2,radius:float,from:float,to:float,color:Color,width:float):
+	var segments:=clampi(ceili((to-from)*sqrt(radius)),8,192)
+	draw_arc(center,radius,from,to,segments,Color(INK,color.a*.9),width+2.,true)
+	draw_arc(center,radius,from,to,segments,color,width,true)
+
+func reticle(center:Vector2,state:Dictionary,radius:float):
+	var spec:Dictionary=actor.arena.weapons.get(actor.item().get("definition_id",""),{})
+	var color:=Screen.ICE if state.aiming else Screen.PAPER
+	var kind:int=spec.get("visual",-1) if spec.get("kind","")=="ranged" else -1
+	# The thin ring is the bound. Bright ticks outside it identify the item,
+	# even when the actual spread is narrower than the center pixel.
+	if kind>=0 and radius>=1.:
+		rim(center,radius,0.,TAU,Color(color,.53+.25*recoil),1.25)
+	var gap:=maxf(4.,radius+1.)
+	match kind:
+		0:
+			for axis in [Vector2.RIGHT,Vector2.LEFT,Vector2.DOWN,Vector2.UP]:
+				if axis==Vector2.DOWN and gap>18. and gap<31.:continue
+				tick_mark(center,axis,gap,6.,color)
+		1:
+			var arc:=minf(.88,26./gap)
+			for angle in [0.,PI]:
+				rim(center,gap,angle-arc,angle+arc,color,2.5)
+				tick_mark(center,Vector2.from_angle(angle),gap+1.,5.,color)
+		2:
+			for axis in [Vector2.LEFT,Vector2.RIGHT]:
+				tick_mark(center,axis,gap,16.,color,1.5)
+				for distance in [6.,12.]:
+					var mark:Vector2=center+axis*(distance+gap)
+					tick_mark(mark,Vector2.UP,-2.,6. if distance==6. else 4.,color,1.5)
+			tick_mark(center,Vector2.UP,gap,9.,color,1.5)
+			if gap<20. or gap>31.:tick_mark(center,Vector2.DOWN,gap,4.,color,1.5)
+		_:
+			if spec.get("kind","")=="melee":
+				for side in [-1.,1.]:
+					tick_mark(center+Vector2.UP*6.,Vector2(side,1.).normalized(),0.,7.,color)
+	# The center stays on the pointer.
+	draw_rect(Rect2(center-Vector2(2,2),Vector2(4,4)),INK)
+	draw_rect(Rect2(center-Vector2.ONE,Vector2(2,2)),Screen.AMBER if kind==2 else color)
+
 func _draw() -> void:
 	if not is_instance_valid(actor) or focus_lost or session.interface_open() or session.mounting or actor.arena.hud.opened: return
 	var state: Dictionary = actor.arena.state.player.combat
@@ -231,19 +322,17 @@ func _draw() -> void:
 	foot /= factor
 	var tint := ALERT if state.exhausted else STAMINA
 	if not (actor.tactical.enabled and actor.tactical.mode == 2):
-		var gap := 9. - amount * 3. + recoil * 3.
-		for axis in [Vector2.LEFT,Vector2.RIGHT,Vector2.UP]:
-			var start: Vector2 = cursor + axis * gap
-			var end: Vector2 = start + axis * 5.
-			draw_line(start,end,INK,4.)
-			draw_line(start,end,Screen.ICE if state.aiming else Screen.PAPER,2.)
-	var arc_pos := cursor + Vector2.DOWN * 6
-	draw_arc(arc_pos,13,0.,PI,28,INK,5.)
-	if stamina_ratio > .001: draw_arc(arc_pos,13,0.,PI*stamina_ratio,28,tint,2.5)
+		var radius:=spread_radius(render_cursor)/factor
+		reticle(cursor,state,radius)
+	# Keep stamina close to the pointer even when sustained fire fills the screen.
+	var arc_pos:=cursor+Vector2.DOWN*5.
+	var left:=PI*.5-.69
+	draw_arc(arc_pos,22.,left,PI-left,24,INK,4.5,true)
+	if stamina_ratio>.001:draw_arc(arc_pos,22.,left,left+1.38*stamina_ratio,24,tint,2.,true)
 	if state.exhausted:
 		# Empty stamina has no filled arc. Keep the warning readable at zero.
-		draw_line(arc_pos+Vector2(-7,5),arc_pos+Vector2(7,5),INK,6.)
-		draw_line(arc_pos+Vector2(-7,5),arc_pos+Vector2(7,5),ALERT,3.)
+		draw_line(arc_pos+Vector2(-7,16),arc_pos+Vector2(7,16),INK,6.)
+		draw_line(arc_pos+Vector2(-7,16),arc_pos+Vector2(7,16),ALERT,3.)
 	if damage_flash > 0:
 		draw_arc(foot+Vector2.UP*27,34,0.,TAU,32,Color(damage_color,damage_flash*3.),2.)
 	if notice_left <= 0: return

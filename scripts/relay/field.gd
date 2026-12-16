@@ -279,7 +279,7 @@ func update_field(dt:float):
 	var night:=phase==2
 	personal.position=hero.position+Vector3(.72,1.64,.63)
 	personal.light_energy=.86 if night else .71
-	flash.position=people.carried.to_global(Vector3(0,0,.52))
+	flash.position=people.flash_point()
 	flash.light_energy=pulse*3.7
 	pulse=move_toward(pulse,0.,dt*16.)
 	if night:

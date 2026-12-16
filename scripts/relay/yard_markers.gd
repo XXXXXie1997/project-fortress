@@ -1,5 +1,6 @@
 extends Control
 ## Screen-space names stay above the roof while their anchors follow the physical fixture.
+const Body=preload("res://scripts/combat/body_geometry.gd")
 const Screen=preload("res://scripts/relay/screen.gd")
 const Text={"warehouse":"仓库能源站","quest":"任务终端","technology":"科技终端","workstation":"工作站","trade":"贸易站","generator":"发电厂","turret":"炮塔","farm":"农田","shield":"护盾门"}
 const Elevation={"warehouse":120,"quest":192,"technology":148,"workstation":119,"trade":109,"generator":154,"turret":103,"farm":65,"shield":144}
@@ -174,6 +175,9 @@ func hovered(unit) -> bool:
 func combat_marks(protect_bodies:=false,separate_prompt:=false):
 	var zoom:float=arena.player.camera.zoom.x/factor
 	var canvas:Transform2D=arena.get_canvas_transform()
+	if arena.player.handling!=null:
+		var cursor:Vector2=arena.player.handling.render_cursor/factor
+		obstacles.append(Rect2(cursor-Vector2(32,26),Vector2(64,58)))
 	alive=0
 	var guarding:bool=arena.get("running")==true
 	near_gate=0
@@ -282,11 +286,12 @@ func tactical_marks():
 	if not is_instance_valid(player.tactical) or not arena.combat_map_ready():return
 	var tool=player.tactical
 	var canvas:Transform2D=arena.get_canvas_transform()
+	stage.people.shots.draw(self,canvas,factor,stage)
 	if tool.light.enabled:light_falloff(player,canvas)
 	if tool.enabled and tool.mode==1 and tool.battery().get("energy",0)>0:
-		var start:Vector2=player.visual.muzzle_position(player.visual.aim)
-		var end:Vector2=start+player.visual.aim*600.
-		var hit:=preload("res://scripts/combat/body_geometry.gd").ray(player,start,end,1+8+256)
+		var start:Vector2=Body.safe_muzzle(player,player.shot_origin(player.visual.aim),Body.TO_FLOOR)
+		var end:Vector2=start+player.shot_direction(start,player.visual.aim)*600.
+		var hit:=Body.player_ray(player,start,end)
 		if not hit.is_empty():end=hit.position
 		draw_line(canvas*start/factor,canvas*end/factor,Color("d95448ae"),1.6)
 	if tool.enabled and tool.mode==2 and not tool.battery().is_empty():
