@@ -1,5 +1,5 @@
 extends Control
-## A live district rendered behind the title. No SaveService or gameplay actor here.
+## Fixed title diorama. Only the beacon is animated on the canvas.
 const Kit=preload("res://scripts/ui/keeper_theme.gd")
 const PAPER:=Color("fff3d8")
 const AMBER:=Color("ffb354")
@@ -30,15 +30,16 @@ func refresh():
 		if not is_instance_valid(vista):
 			vista=SubViewport.new()
 			vista.own_world_3d=true
-			vista.size=Vector2i(480,270)
+			vista.msaa_3d=Viewport.MSAA_2X
 			add_child(vista)
 			district=preload("res://scripts/relay/block_world.gd").new()
 			vista.add_child(district)
 			district.camera.size=760./district.CELL
 			district.use_light(2)
+			district.lights[4].light_energy=3.75
 			district.update_frame(Vector2.ZERO,Vector2(-224,-62),Vector2.ZERO,0.)
 			texture_filter=CanvasItem.TEXTURE_FILTER_NEAREST
-		vista.render_target_update_mode=SubViewport.UPDATE_ALWAYS
+			_render_title()
 	elif is_instance_valid(vista):
 		vista.render_target_update_mode=SubViewport.UPDATE_DISABLED
 		if not visible:
@@ -46,6 +47,14 @@ func refresh():
 			vista=null
 			district=null
 	queue_redraw()
+
+func _render_title() -> void:
+	# PixelLayout scales the UI in integer tiers. Keep the 3D layer at output resolution.
+	var resolution:=get_window().size
+	if resolution.x<2 or resolution.y<2:return
+	vista.size=resolution
+	vista.render_target_update_mode=SubViewport.UPDATE_ONCE
+	beacon=district.camera.unproject_position(Vector3(-2.69,4.45,-2.47))*size/Vector2(vista.size)
 
 static func headline()->Font:
 	if heavy==null:
@@ -56,10 +65,7 @@ static func headline()->Font:
 func _process(delta:float):
 	if not is_visible_in_tree() or not title_scene or not is_instance_valid(district):return
 	clock+=delta
-	var target:=Vector2(-224.+round(10.*sin(clock*.17)),-62.+round(4.*sin(clock*.22)))
-	district.update_frame(Vector2.ZERO,target,Vector2.ZERO,delta)
-	district.lights[4].light_energy=3.75+.15*sin(clock*5.2)
-	beacon=district.camera.unproject_position(Vector3(-2.69,4.45,-2.47))*size/Vector2(vista.size)
+	if vista.size!=get_window().size:_render_title()
 	queue_redraw()
 
 func _draw():

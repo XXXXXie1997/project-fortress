@@ -18,6 +18,16 @@ func run() -> void:
 	shell.tutorial_enabled = false
 	var store := SaveService.new("user://relay-test-%d" % Time.get_ticks_usec())
 	shell.coordinator.saver = store
+	# The beacon pulses, but the title camera and its screen-space anchor stay put.
+	var title = shell.curtain
+	var camera:Transform3D = title.district.camera.global_transform
+	var beacon:Vector2 = title.beacon
+	var start:float = title.clock
+	for i in 60:
+		await process_frame
+		assert(title.district.camera.global_transform == camera)
+		assert(title.beacon.is_equal_approx(beacon))
+	assert(title.clock > start and title.vista.size == root.size)
 	var fixture = Coordinator.new(store.root)
 	fixture.slot = "slot_2"
 	assert(fixture.create_world(101).ok)
@@ -57,6 +67,7 @@ func run() -> void:
 	shell.continue_selected()
 	while shell.mount_queued or shell.mounting: await process_frame
 	assert(is_instance_valid(shell.arena))
+	assert(title.vista == null and title.district == null)
 	assert(shell.coordinator.slot == "slot_2")
 	assert(shell.coordinator.state.session.probe == "expected")
 	assert(shell.coordinator.shutdown().ok)
