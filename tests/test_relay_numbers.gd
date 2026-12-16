@@ -17,6 +17,9 @@ func measure_cone(expected:float,volley:=false):
 	var canvas:Transform2D=actor.get_canvas_transform()
 	var source:Vector2=canvas*h.spread_origin
 	var radius:float=h.spread_radius(center)
+	var scale:float=h.Layout.ui_scale(h.size)
+	var gap:float=h.reticle_gap(radius/scale)*scale
+	check(is_equal_approx(gap,maxf(4.*scale,radius)),"crosshair gap lost the spread boundary")
 	var axis:=source.direction_to(center)
 	var distance:=source.distance_to(center)
 	var directions:=[axis.rotated(-expected),axis.rotated(expected)]
@@ -31,12 +34,12 @@ func measure_cone(expected:float,volley:=false):
 		var offset:float=(source+v*distance/along).distance_to(center)
 		if edges>0:
 			max_edge_error=maxf(max_edge_error,absf(offset-radius))
-			check(absf(offset-radius)<.01,"limit does not touch rim")
+			check(absf(offset-radius)<.01,"limit missed projected spread")
 			edges-=1
 		else:
 			paths+=1
 			max_ratio=maxf(max_ratio,offset/radius)
-			check(offset<=radius+.01,"actual projectile outside rim")
+			check(offset<=radius+.01 and offset<=gap+.01,"actual projectile outside crosshair")
 
 func assist():
 	equip("rifle_basic")

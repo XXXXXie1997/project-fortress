@@ -271,45 +271,54 @@ func spread_radius(cursor:Vector2)->float:
 	var source:Vector2=actor.get_canvas_transform()*spread_origin
 	return source.distance_to(cursor)*tan(spread_angle)
 
-func rim(center:Vector2,radius:float,from:float,to:float,color:Color,width:float):
-	var segments:=clampi(ceili((to-from)*sqrt(radius)),8,192)
-	draw_arc(center,radius,from,to,segments,Color(INK,color.a*.9),width+2.,true)
-	draw_arc(center,radius,from,to,segments,color,width,true)
+# The four inner edges mark the projected spread. Leave the pointer visible
+# even for a shot with less than four HUD pixels of spread.
+static func reticle_gap(radius:float)->float:
+	return maxf(4.,radius)
 
-func reticle(center:Vector2,state:Dictionary,radius:float):
-	var spec:Dictionary=actor.arena.weapons.get(actor.item().get("definition_id",""),{})
-	var color:=Screen.ICE if state.aiming else Screen.PAPER
+func reticle(center:Vector2,aiming:bool,spec:Dictionary,gap:float):
+	var color:=Screen.ICE if aiming else Screen.PAPER
 	var kind:int=spec.get("visual",-1) if spec.get("kind","")=="ranged" else -1
-	# The thin ring is the bound. Bright ticks outside it identify the item,
-	# even when the actual spread is narrower than the center pixel.
-	if kind>=0 and radius>=1.:
-		rim(center,radius,0.,TAU,Color(color,.53+.25*recoil),1.25)
-	var gap:=maxf(4.,radius+1.)
-	match kind:
-		0:
-			for axis in [Vector2.RIGHT,Vector2.LEFT,Vector2.DOWN,Vector2.UP]:
-				if axis==Vector2.DOWN and gap>18. and gap<31.:continue
-				tick_mark(center,axis,gap,6.,color)
-		1:
-			var arc:=minf(.88,26./gap)
-			for angle in [0.,PI]:
-				rim(center,gap,angle-arc,angle+arc,color,2.5)
-				tick_mark(center,Vector2.from_angle(angle),gap+1.,5.,color)
-		2:
-			for axis in [Vector2.LEFT,Vector2.RIGHT]:
-				tick_mark(center,axis,gap,16.,color,1.5)
-				for distance in [6.,12.]:
-					var mark:Vector2=center+axis*(distance+gap)
-					tick_mark(mark,Vector2.UP,-2.,6. if distance==6. else 4.,color,1.5)
-			tick_mark(center,Vector2.UP,gap,9.,color,1.5)
-			if gap<20. or gap>31.:tick_mark(center,Vector2.DOWN,gap,4.,color,1.5)
-		_:
-			if spec.get("kind","")=="melee":
-				for side in [-1.,1.]:
-					tick_mark(center+Vector2.UP*6.,Vector2(side,1.).normalized(),0.,7.,color)
-	# The center stays on the pointer.
+	if kind>=0:
+		color=color.lerp(Color.WHITE,.4*recoil)
+		var weight:=1.5 if kind==2 else 2.
+		for axis in [Vector2.UP,Vector2.DOWN]:
+			tick_mark(center,axis,gap,12.,color,weight)
+		for axis in [Vector2.LEFT,Vector2.RIGHT]:
+			tick_mark(center,axis,gap,18. if kind==2 else 12.,color,weight)
+			match kind:
+				1:
+					# Square ends distinguish the wider pattern without side arcs.
+					tick_mark(center+axis*(gap+11.),Vector2.UP,-4.,8.,color)
+				2:
+					for distance in [6.,12.]:
+						var mark:Vector2=center+axis*(distance+gap)
+						tick_mark(mark,Vector2.UP,-2.,6. if distance==6. else 4.,color,weight)
+	elif spec.get("kind","")=="melee":
+		for side in [-1.,1.]:
+			tick_mark(center+Vector2.UP*6.,Vector2(side,1.).normalized(),0.,7.,color)
 	draw_rect(Rect2(center-Vector2(2,2),Vector2(4,4)),INK)
 	draw_rect(Rect2(center-Vector2.ONE,Vector2(2,2)),Screen.AMBER if kind==2 else color)
+
+func stamina_segment(pos:Vector2,start:float,span:float,fill:float,tint:Color):
+	draw_arc(pos,22.,start,start+span,24,INK,4.5,true)
+	if fill>.001:draw_arc(pos,22.,start,start+span*fill,24,tint,2.,true)
+
+func draw_stamina(cursor:Vector2,exhausted:bool,split:bool):
+	var pos:=cursor+Vector2.DOWN*5.
+	var tint:=ALERT if exhausted else STAMINA
+	if split:
+		# A fixed center channel keeps the lower arm intact as the gap changes.
+		stamina_segment(pos,PI*.5-.90,.68,minf(stamina_ratio*2.,1.),tint)
+		stamina_segment(pos,PI*.5+.22,.68,maxf(stamina_ratio*2.-1.,0.),tint)
+		if exhausted:
+			for side in [-1.,1.]:
+				tick_mark(pos+Vector2.DOWN*16.,Vector2.RIGHT*side,5.,7.,ALERT,3.)
+	else:
+		stamina_segment(pos,PI*.5-.69,1.38,stamina_ratio,tint)
+		if exhausted:
+			draw_line(pos+Vector2(-7,16),pos+Vector2(7,16),INK,6.)
+			draw_line(pos+Vector2(-7,16),pos+Vector2(7,16),ALERT,3.)
 
 func _draw() -> void:
 	if not is_instance_valid(actor) or focus_lost or session.interface_open() or session.mounting or actor.arena.hud.opened: return
@@ -320,19 +329,12 @@ func _draw() -> void:
 	draw_set_transform(Vector2.ZERO,0,Vector2.ONE*factor)
 	cursor /= factor
 	foot /= factor
-	var tint := ALERT if state.exhausted else STAMINA
+	var split:=false
 	if not (actor.tactical.enabled and actor.tactical.mode == 2):
-		var radius:=spread_radius(render_cursor)/factor
-		reticle(cursor,state,radius)
-	# Keep stamina close to the pointer even when sustained fire fills the screen.
-	var arc_pos:=cursor+Vector2.DOWN*5.
-	var left:=PI*.5-.69
-	draw_arc(arc_pos,22.,left,PI-left,24,INK,4.5,true)
-	if stamina_ratio>.001:draw_arc(arc_pos,22.,left,left+1.38*stamina_ratio,24,tint,2.,true)
-	if state.exhausted:
-		# Empty stamina has no filled arc. Keep the warning readable at zero.
-		draw_line(arc_pos+Vector2(-7,16),arc_pos+Vector2(7,16),INK,6.)
-		draw_line(arc_pos+Vector2(-7,16),arc_pos+Vector2(7,16),ALERT,3.)
+		var spec:Dictionary=actor.arena.weapons.get(actor.item().get("definition_id",""),{})
+		split=spec.get("kind","")=="ranged"
+		reticle(cursor,state.aiming,spec,reticle_gap(spread_radius(render_cursor)/factor))
+	draw_stamina(cursor,state.exhausted,split)
 	if damage_flash > 0:
 		draw_arc(foot+Vector2.UP*27,34,0.,TAU,32,Color(damage_color,damage_flash*3.),2.)
 	if notice_left <= 0: return
