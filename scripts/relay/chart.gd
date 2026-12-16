@@ -17,6 +17,8 @@ const Type={"spawn":"出发","extraction":"撤离","travel":"传送","exit":"出
 const Names={"suburbs":"城郊","armory":"武器库","city":"废弃城区"}
 const MaxRows=9
 const Close=Rect2(1113,12,118,40)
+const Guide=preload("res://scripts/relay/objective_guide.gd")
+var jobs:Array=[]
 var hud
 var regular:Font
 var heavy:Font
@@ -107,7 +109,7 @@ func route_input(event:InputEvent)->bool:
 			hud.full_map=false
 			arrange()
 		elif event.button_index in [MOUSE_BUTTON_WHEEL_UP,MOUSE_BUTTON_WHEEL_DOWN]:
-			first=clampi(first+(1 if event.button_index==MOUSE_BUTTON_WHEEL_DOWN else -1),0,maxi(0,labels.size()-MaxRows))
+			first=clampi(first+(1 if event.button_index==MOUSE_BUTTON_WHEEL_DOWN else -1),0,maxi(0,labels.size()-row_limit()))
 	return true
 
 func text_at(where:Vector2,content:String,color:=Paper,px:=16,bold:=false,width:=-1.,align:=HORIZONTAL_ALIGNMENT_LEFT):
@@ -131,13 +133,14 @@ func read_markers():
 	recommended_regions.clear()
 	var id:String=arena.state.expedition.map_id
 	var world:Dictionary=arena.state.world.exploration
-	var quests=arena.services.quests.config.definitions
-	for objective in territory.objectives:
-		for quest in arena.state.quests.active.values():
-			var def:Dictionary=quests.get(quest.definition,{})
-			if def.get("target","")!=objective.quest_target:continue
-			if quest.get("deadline",0)>0 and arena.state.day>=quest.deadline:continue
-			mark(objective.id,"objective",objective.position,objective.label,"已调查" if quest.progress>=def.count else ("主线" if def.kind=="main" else "委托"))
+	for job in jobs:
+		if not job.current or job.objective!="reach": continue
+		for objective in territory.objectives:
+			if job.target!=objective.quest_target:continue
+			var tag:String="已调查" if job.done else ("主线" if job.main else "委托")
+			mark(objective.id,"objective",objective.position,job.name,tag)
+			labels.back().color=Dim if job.done else Tones.objective
+			labels.back().active=not job.done
 			break
 	var driver:Dictionary = arena.state.world.get("recruitment",{}).get("candidates",{}).get("road:driver",{})
 	if id=="armory" and driver.get("map_id")=="armory" and not driver.accepted:
@@ -155,14 +158,23 @@ func read_markers():
 			if kind=="travel" and not world.travel.has(id+":"+key):continue
 			var lock:bool=kind=="exit" and p.target_map not in world.unlocked
 			var tag: String={"extraction":"回基地","exit":"未解锁" if lock else "换区","spawn":"已发现","travel":"耗 15 电"}[kind]
+			var next_job:bool=kind=="exit" and not lock and jobs.any(func(j): return not j.done and j.area==p.target_map)
+			var home:bool=kind=="extraction" and jobs.any(func(j): return j.done)
+			if next_job:tag="有任务"
+			elif home:tag="回去交任务"
 			mark(key,kind,p.position,p.label,tag,lock)
+			labels.back().active=next_job or home
 	for enemy in arena.targets:
 		if not is_instance_valid(enemy) or enemy.is_queued_for_deletion() or enemy.get_meta("hp",0)<=0:continue
 		if not enemy.is_visible_in_tree() or not arena.enemy_visible_to_player(enemy):continue
 		if is_instance_valid(enemy.art_visual) and not enemy.art_visual.visible:continue
 		contacts.append(map_point(enemy.position))
 	player_at=map_point(arena.player.position)
-	if expanded:refresh_recommended_regions()
+	if expanded:
+		for job in jobs:
+			if job.done or job.objective=="reach":continue
+			var region:String=Guide.Areas.get(job.area,"任意地图")
+			recommended_regions.append({"name":region+" · "+job.name,"region":job.area,"count":job.count-job.amount})
 
 func _draw():
 	if not arena.ready_world or not arena.state.expedition.get("active",false) or territory.is_empty():return
@@ -199,6 +211,9 @@ func draw_mini():
 			if direction.length()<1.:continue
 			pt=(player_at+direction.normalized()*12.).round().clamp(Vector2(5,6),Vector2(251,120))
 			draw_line(entry.point,pt,entry.color,1.)
+		if entry.get("active",false):
+			draw_circle(pt,8.,Ink)
+			draw_arc(pt,7.5,0,TAU,20,entry.color,1.5)
 		draw_rect(Rect2(pt-Vector2(4,4),Vector2(8,8)),Ink)
 		match entry.kind:
 			"extraction":draw_rect(Rect2(pt-Vector2(3,3),Vector2(6,6)),entry.color,false,2.)
@@ -231,15 +246,18 @@ func draw_header():
 	text_at(Vector2(714,670),"可见敌人",Paper)
 	text_at(Vector2(872,670),"撤离返回基地    /    出口前往相邻区域",Dim)
 
+func row_limit()->int:
+	return MaxRows-maxi(0,ceili((recommended_regions.size()*29.-84.)/43.))
+
 func draw_index():
 	draw_rect(Rect2(863,76,385,548),Color("14252e"))
 	draw_rect(Rect2(863,76,66,3),Ice)
 	text_at(Vector2(880,115),"地点索引",Paper,21,true)
 	var n:=labels.size()
-	var visible_count:=mini(n,MaxRows)
-	var right:="共 %d 处"%n if n<=MaxRows else "滚轮    %d–%d / %d"%[first+1,first+visible_count,n]
+	var visible_count:=mini(n,row_limit())
+	first=clampi(first,0,n-visible_count)
+	var right:="共 %d 处"%n if n<=visible_count else "滚轮    %d–%d / %d"%[first+1,first+visible_count,n]
 	text_at(Vector2(1012,115),right,Dim,16,false,219,HORIZONTAL_ALIGNMENT_RIGHT)
-	first=clampi(first,0,maxi(n-MaxRows,0))
 	for i in visible_count:
 		var area:=Rect2(876,132+i*43,359,40)
 		label_rects.append(area)
@@ -250,15 +268,20 @@ func draw_index():
 		var area:Rect2=label_rects[i]
 		var y:=area.position.y+20.
 		draw_rect(area,Color("2d4850") if rank==hover else Color("1a3039") if i%2==0 else Color("172a33"))
+		if entry.get("active",false):
+			draw_rect(area,Color("f5bd5517"))
+			draw_rect(Rect2(area.position,Vector2(3,40)),entry.color)
 		text_at(Vector2(886,y+6),"%02d"%(rank+1),Dim,15,true)
 		glyph(Vector2(932,y),entry.icon)
 		text_at(Vector2(956,y+7),entry.title,Paper,17,true,169)
 		text_at(Vector2(1124,y+7),entry.tag,entry.color,15,true,100,HORIZONTAL_ALIGNMENT_RIGHT)
 	if not recommended_regions.is_empty():
-		text_at(Vector2(881,552),"委托范围    /    整个区域",Ice,17,true)
-		var tags:=PackedStringArray()
-		for area in recommended_regions:tags.append("%s ×%d"%[area.name,area.count])
-		text_at(Vector2(881,589),"    ".join(tags),Paper,16,false,352)
+		var top:=604-29*recommended_regions.size()
+		draw_rect(Rect2(880,top-33,348,1),Line)
+		text_at(Vector2(881,top-8),"可以去这里找",Ice,17,true)
+		for n_job in recommended_regions.size():
+			var hint:Dictionary=recommended_regions[n_job]
+			text_at(Vector2(881,top+21+n_job*29),"%s  ×%d"%[hint.name,hint.count],Paper,16,false,352)
 	else:
 		draw_rect(Rect2(880,539,348,1),Line)
 		if hover<0:text_at(Vector2(881,576),"移动鼠标至索引可定位",Dim)
@@ -298,6 +321,9 @@ func draw_badges():
 		var tone:Color=entry.color
 		draw_line(point,center,Ink,4.)
 		draw_line(point,center,tone,1.5)
+		if entry.get("active",false):
+			draw_arc(point,10,0,TAU,24,Ink,4.)
+			draw_arc(point,10,0,TAU,24,tone,2.)
 		draw_circle(point,4.8,Ink)
 		draw_circle(point,3.,tone)
 	for i in labels.size():

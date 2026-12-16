@@ -24,6 +24,8 @@ var roll:=0.
 var hit:=0.
 var cooldown:=0.
 var recoil:=0.
+var strike_duration:=0.
+var trail=preload("res://scripts/relay/swing_trail.gd").new()
 var health:=0.
 var last_pos:=Vector2.ZERO
 var held_id:=""
@@ -36,6 +38,7 @@ var evading:=false
 func setup(world):
 	stage=world
 	traces.setup(stage)
+	trail.setup(stage)
 	var library=Library.instantiate()
 	for part in library.get_children():
 		if part is MeshInstance3D:stage.parts[part.name]=part.mesh
@@ -147,13 +150,23 @@ func update_hero(dt:float):
 	var gear:int=Gear.get(item.get("definition_id",""),-1)
 	var close:=gear>=3
 	# Cooldown belongs to the actor and can outlive the action or the item.
-	if next_id!=held_id:recoil=0.
+	var changed:=next_id!=held_id
 	held_id=next_id
-	if hp<=0. or gear<0 or visual.dodging or visual.charging or (close and not arena.state.player.combat.melee):
+	var interrupted:bool=hp<=0. or gear<0 or visual.dodging or visual.charging
+	if not close or interrupted or changed or not arena.state.player.combat.melee:
+		strike_duration=0.
+	if interrupted:
 		recoil=0.
-	elif player.cooldown>cooldown:recoil=1.
+	elif close:
+		if arena.state.player.combat.melee and player.cooldown>cooldown:
+			strike_duration=player.cooldown
+		recoil=clampf(player.cooldown/strike_duration,0.,1.) if strike_duration>0. else 0.
+	else:
+		if changed:recoil=0.
+		if player.cooldown>cooldown:recoil=1.
+		recoil=move_toward(recoil,0.,dt*7.)
+	hero.gait.strike(1.-recoil if close else 1.)
 	cooldown=player.cooldown
-	recoil=move_toward(recoil,0.,dt*7.)
 	hit=move_toward(hit,0.,dt*5.)
 	fall=move_toward(fall,1. if hp<=0. else 0.,dt*3.8)
 	roll=move_toward(roll,1. if visual.dodging and hp>0. else 0.,dt*12.)
@@ -164,7 +177,7 @@ func update_hero(dt:float):
 	var forward:=walk.normalized()
 	var travel:=Vector2(-face.cross(forward),face.dot(forward))
 	hero.gait.hold(gear>=0 and not close and hp>0.,arena.state.player.combat.aiming,visual.charging or visual.dodging,dt)
-	hero.aim(face if fall==0. else Vector2.ZERO,stride*(1.-fall),dt,travel,roll*.19,recoil>0. or arena.state.player.combat.aiming)
+	hero.aim(face if fall==0. else Vector2.ZERO,stride*(1.-fall),dt,travel,roll*.19,recoil>(.55 if close else 0.) or arena.state.player.combat.aiming)
 	hero.react(roll*.33-hit*.19)
 	if visual.charging:hero.head.rotation.x+=.23
 	var down:=smoothstep(0.,1.,fall)
@@ -176,7 +189,7 @@ func update_hero(dt:float):
 	socket.visible=carried.visible and not close and visual.attachment.visible
 	if not carried.visible:return
 	carried.mesh=stage.parts["Carry"+str(gear)]
-	var kick:=recoil*(1.29 if close else .139)
+	var kick:=0. if close else recoil*.139
 	pose_gear(hero,carried,close,kick,roll,visual.charging)
 	if cell.visible:
 		cell.position=Vector3(-.124,.879,.288)
@@ -191,8 +204,16 @@ func pose_gear(fig,item:MeshInstance3D,close:bool,kick:=0.,dodge:=0.,charging:=f
 	var swing:float=fig.gait.push*(.4+running*.6)
 	var weight:float=fig.gait.sway
 	if close:
-		item.position=Vector3(.218-.21*kick,.901+.066*kick-.048*swing,.31+.06*kick-.16*swing)
-		item.rotation=Vector3(-.27-kick*.42+swing*.51,.23-kick,.1+weight*.084)
+		var extend:float=fig.gait.reach_weight
+		var cross:float=fig.gait.follow
+		var settle:float=fig.gait.recover
+		swing*=1.-maxf(extend,cross)
+		item.position=Vector3(.236,.894-.062*swing,.286-.128*swing)
+		item.position+=Vector3(-.061,.123,.16)*extend+Vector3(-.279,-.056,-.052)*cross
+		item.position+=Vector3(.084,-.068,-.085)*settle+Vector3(-.21,.066,.06)*kick
+		item.rotation=Vector3(-.29+swing*.47,.21,.085+weight*.094)
+		item.rotation+=Vector3(-.28,-.32,-.15)*extend+Vector3(.48,-1.12,-.56)*cross
+		item.rotation+=Vector3(.21,.37,.19)*settle-Vector3(.42,1.,0.)*kick
 		var shoulder:Vector3=fig.arms[1].position
 		item.position=shoulder+(item.position-shoulder).limit_length(.25+Figure.PALM.length()-.001)
 		fig.grasp(1,item.position)
@@ -400,6 +421,7 @@ func sync(dt:float):
 	var player=stage.arena.player
 	if player.handling!=null:player.handling.stage=stage
 	update_hero(dt)
+	trail.tick(dt,carried,1.-recoil if strike_duration>0. else 1.)
 	if not shots.active.is_empty():
 		shots.tick(dt,player.position+project_offset(flash_point()-stage.flat(player.position)),held_id)
 	for i in range(visitors.size()-1,-1,-1):

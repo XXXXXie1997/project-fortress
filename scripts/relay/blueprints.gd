@@ -9,7 +9,7 @@ var order_amount:=1
 const Subtle=Color("aec1bb")
 const LabelInk=Color("f0e5cd")
 const Detail=Color("182c35")
-const Roles={"warehouse":"仓储和无线充能","technology":"研究与基地升级","quest":"接取与交付任务","generator":"按阶段提供基地储能","workstation":"制作、维修与改装","trade":"交易与当日回购","farm":"种植与收获","turret":"夜间自动防御"}
+const Roles={"warehouse":"仓储和无线充能","technology":"研究与基地升级","quest":"接取与交付任务","generator":"每天早晚各发一次电","workstation":"制作、维修与改装","trade":"交易与当日回购","farm":"种植与收获","turret":"夜间自动防御"}
 var stage
 var prior_style:StyleBox
 var feedback_left:=0.
@@ -227,7 +227,7 @@ func build_cards(ui,strip:Control,original:Array):
 		art(v,kind,false,154)
 		var price:Dictionary = definition.cost
 		var missing:String = ui.missing_materials(price)
-		var brief:String = ["每阶段发电  +%d"%service.config.generation,"夜间自动防御","同时种植  %d 批"%definition.plots][i]
+		var brief:String = ["早晚各发 %d 电"%service.config.generation,"夜间自动防御","同时种植  %d 批"%definition.plots][i]
 		line(v,brief+"     /     %d × %d 格"%definition.size,LabelInk,18,true)
 		var ok := ready and missing.is_empty()
 		var hint := ("材料齐备" if missing.is_empty() else missing) if ready else "当前不能施工"
@@ -365,9 +365,9 @@ func describe(ui,preview:Control,b:Dictionary,down:bool):
 			if down: wireless="无线充能停用，库存与储能保留，仍可取物"
 			line(preview,wireless,Screen.AMBER if down else Screen.ICE)
 		"generator":
-			info="停机期间不发电" if down else "每阶段发电  +%d    /    直接补充基地储能"%[config.generation*b.level]
+			info="发电厂坏了，修好才能发电" if down else "每天早晚各发 %d 电，自动存进基地"%[config.generation*b.level]
 			if b.level<config.types.generator.max_level:
-				info+="\n升级后每阶段发电  +%d"%(config.generation*(b.level+1))
+				info+="\n升级后，早晚各发 %d 电"%(config.generation*(b.level+1))
 		"farm":
 			var batches:Array=b.get("batches",[])
 			info="已种  %d / %d 批"%[batches.size(),config.types.farm.plots]

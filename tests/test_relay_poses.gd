@@ -51,6 +51,40 @@ func two_handed_input():
 	await frames(8)
 	print("TWO_HANDED_INPUT_PASS hip=",waist," aim=",high)
 
+func swing_cycle():
+	await pulse(KEY_E)
+	await frames(15)
+	assert(actor.slot==2 and actor.cooldown==0.)
+	var hero=stage.hero
+	var last:Vector3=crew.carried.position
+	var peak:=0.
+	var turned:=0.
+	var active:=0
+	var swept:=false
+	var duration:=0.
+	await strike()
+	for tick in 48:
+		var current:Vector3=crew.carried.position
+		peak=maxf(peak,current.distance_to(last))
+		last=current
+		turned=maxf(turned,absf(hero.upper.rotation.y))
+		if crew.recoil>0.:
+			active+=1
+			duration=crew.strike_duration
+		if not swept and crew.trail.ribbon.get_surface_count()>0:
+			swept=true
+			await snapshot("swing")
+		var hand:Vector3=hero.sleeves[1].global_transform*crew.Figure.PALM
+		assert(hand.distance_to(crew.carried.global_position)<.001)
+		if tick>4 and actor.cooldown==0.: break
+		await process_frame
+	assert(peak<.15 and turned>.31 and swept and active>12)
+	await frames(5)
+	assert(crew.trail.samples.is_empty() and hero.gait.follow==0. and hero.gait.recover==0.)
+	await pulse(KEY_Q)
+	await frames(10)
+	print("SWING_CYCLE_PASS span=",duration," active=",active," peak=",peak," yaw=",turned)
+
 func interruptions():
 	actor.item().energy=32.
 	await frames()
@@ -63,6 +97,7 @@ func interruptions():
 	assert(crew.recoil>0. and state.player.combat.melee)
 	await pulse(KEY_SPACE)
 	assert(crew.roll>0. and crew.recoil==0. and not state.player.combat.melee)
+	assert(crew.trail.samples.is_empty() and stage.hero.gait.reach_weight==0.)
 	await frames(3)
 	assert(crew.prints.size()==2 and crew.prints[0].visible and crew.prints[1].visible)
 	await snapshot("interrupted")
@@ -185,6 +220,7 @@ func run():
 	await start()
 	connect_view()
 	await two_handed_input()
+	await swing_cycle()
 	await interruptions()
 	await equipment_models()
 	await contacts()

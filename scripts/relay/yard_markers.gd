@@ -12,6 +12,7 @@ const Gate=preload("res://scripts/base/base_geometry.gd")
 var talk_boxes:Dictionary={}
 var pins:Dictionary={}
 const Pressure=Rect2(496,22,288,44)
+var ready_count:=0
 var near_gate:=0
 var alive:=0
 var breached:=0
@@ -117,13 +118,16 @@ func mark(unit):
 			caption+="  ·  满仓暂停"
 			hue=Screen.AMBER
 	elif kind=="generator" and nearby:
-		caption+="  ·  +%d / 阶段"%(arena.building.config.generation*d.level)
+		caption+="  ·  早晚各发 %d 电"%(arena.building.config.generation*d.level)
 		graphic=Works.icon("power")
 	elif hovered(unit):
 		caption+="  Ⅰ" if d.level==1 else ("  Ⅱ" if d.level==2 else "  Ⅲ")
 	if primary and not nearby:
 		graphic=Works.icon({"warehouse":"warehouse","quest":"plans","shield":"shield"}[kind])
 		caption="%d / %d"%[int(d.energy),int(d.capacity)] if gate else ("废墟" if d.durability<=0 else "")
+	if is_quest and ready_count>0 and d.durability>0:
+		caption+=("  ·  " if not caption.is_empty() else "")+"可交 %d 项"%ready_count
+		hue=Screen.ICE
 	var extra:=32 if graphic!=null else 0
 	var extent:=Vector2(ceilf(face.get_string_size(caption,HORIZONTAL_ALIGNMENT_LEFT,-1,text_size).x)+31.+extra,32.)
 	if caption.is_empty():extent.x=40.

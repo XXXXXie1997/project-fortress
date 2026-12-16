@@ -15,18 +15,18 @@ static func metric(host:Control, icon:String, caption:String, tone:=Screen.PAPER
 
 static func show_report(shell, report:Dictionary) -> void:
 	var mode:String = Modes[report.mode]
-	if report.converted: mode += "　/　倒下后转自动" if report.downed else "　/　转自动结算"
+	if report.converted: mode += "　/　你倒下后基地接手防守" if report.downed else "　/　基地接手防守"
 	var signals:Dictionary = report.get("signals",{})
 	if not signals.is_empty() and not Dusk.signs(signals).is_empty(): mode+="　/　"+Dusk.signs(signals)
 	metric(shell.rows,report.mode,mode+"　·　守住基地",Screen.ICE)
 	var auto := "　　自动防守消耗 "+Dusk.number(report.automatic) if report.automatic>0 else ""
-	metric(shell.rows,"power","夜间储能　%s → %s%s" % [Dusk.number(report.before),Dusk.number(report.after),auto])
+	metric(shell.rows,"power","基地电量　%s → %s%s" % [Dusk.number(report.before),Dusk.number(report.after),auto])
 	if report.has("shield"):
 		metric(shell.rows,"shield","护盾　%s → %s" % [Dusk.number(report.shield.before),Dusk.number(report.shield.after)])
 	metric(shell.rows,"resident","守夜 %d 人　　阵亡 %d 人　　设施受损 %d 处" % [report.guards.size(),report.fallen,report.damage.size()],
 		Screen.AMBER if report.fallen>0 else Screen.PAPER)
 	if report.has("bulletin"):
-		metric(shell.rows,"station","收录　%s　·　另付 %d 电　/　J 站务簿重读" % [report.bulletin.title,report.bulletin.fee],Screen.ICE)
+		metric(shell.rows,"station","已收录《%s》　花了 %d 电　/　按 J 回看" % [report.bulletin.title,report.bulletin.fee],Screen.ICE)
 	if not report.damage.is_empty():
 		var scroll := ScrollContainer.new()
 		scroll.custom_minimum_size.y = mini(156 if report.has("bulletin") else 206,report.damage.size()*55)

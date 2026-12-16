@@ -26,6 +26,17 @@ var raise_progress:=0.
 var focus:=0.
 var tuck:=0.
 var run_lowering:=0.
+var reach_weight:=0.
+var follow:=0.
+var recover:=0.
+var shoulder_beat:=0.
+
+# 三个权重错峰。手先伸出，肩腰跟上，回收时重心再向后移。
+# 进度由本次动作的剩余时间给出，换装、闪避都能直接清零。
+func strike(phase:float):
+	reach_weight=smoothstep(0.,.19,phase)*(1.-smoothstep(.19,.54,phase))
+	follow=smoothstep(.08,.42,phase)*(1.-smoothstep(.42,.88,phase))
+	recover=smoothstep(.42,.72,phase)*(1.-smoothstep(.72,1.,phase))
 
 # Keep the visual pose separate from the instantaneous aim / action lock.
 func hold(active:bool,aiming:bool,lowered:bool,dt:float):
@@ -71,12 +82,12 @@ func orient(fig,face:Vector2,travel:Vector2,speed:float,dt:float,locked:bool):
 	var twist:=clampf(angle_difference(heading,hips_yaw),-1.34,1.34)
 	hips_yaw=heading+twist
 	var local:=travel.rotated(hips_yaw-desired) if moving else Vector2.ZERO
-	drive=drive.lerp(local,1.-exp(-dt*22.))
-	pace=move_toward(pace,speed if moving else 0.,dt*11.)
+	drive=drive.lerp(local,1.-exp(-dt*(19. if moving else 12.)))
+	pace=move_toward(pace,speed if moving else 0.,dt*(10. if moving else 7.5))
 	run=move_toward(run,clampf((pace-1.)/.46,0.,1.),dt*9.)
 	# Keep the prop from snapping up and down on successive sprint frames.
 	run_lowering=move_toward(run_lowering,0. if braced else run,dt*9.)
-	breath=fmod(breath+dt*2.64,TAU)
+	breath=fmod(breath+dt*(2.22+1.65*run),TAU)
 
 func ankle(fig,i:int,t:float)->float:
 	var side:=1. if i else -1.
@@ -84,13 +95,14 @@ func ankle(fig,i:int,t:float)->float:
 	var back:=maxf(-forward,0.)
 	var lateral:=absf(drive.x)
 	var amount:=minf(1.,pace)
-	var reach:=amount*(.269+.044*run-.012*back+.019*depth)
+	var reach:=amount*(.279+.048*run-.041*back+.012*depth)
 	# Stance travels across the ground at almost constant speed. During
 	# recovery the heel folds up early, then reaches forward for contact.
 	var swing:=maxf(0.,(t-.5)*2.)
+	# 摆腿前半程先抬脚跟，后半程伸膝。落脚前纵向速度回到零。
 	var arc:=sin(swing*PI)
 	var sweep:=1.-4.*t
-	var stride:=sweep*(1.15-.15*sweep*sweep) if t<.5 else smoothstep(0.,1.,swing)*2.-1.
+	var stride:=sweep*(1.43-.43*sweep*sweep) if t<.5 else smoothstep(0.,1.,swing-.065*arc)*2.-1.
 	var turn_step:=pivot*pivot_sign*side
 	var planted:=carry*(1.-amount)
 	var width:=.108+amount*.023+lateral*amount*.037+planted*.034
@@ -98,9 +110,9 @@ func ankle(fig,i:int,t:float)->float:
 	var z:=forward*reach*stride+side*(drive.x*.046*amount-planted*.07)
 	x=side*maxf(.081,x*side)
 	z-=turn_step*.10*stride
-	var height:=arc*(amount*(.096+run*.077-back*.026)+pivot*.081)
-	height+=arc*(1.-swing)*run*.045
-	var toe:=arc*((.48-.84*swing)*forward*(.65+run)+.12*lateral)*amount
+	var height:=arc*(amount*(.108+run*.087-back*.022)+pivot*.081)
+	height*=1.+(.12+.15*run)*cos(PI*swing)
+	var toe:=arc*((.53-.93*swing)*forward*(.75+run)+.12*lateral)*amount
 	var boot:MeshInstance3D=fig.boots[i]
 	boot.rotation=Vector3(toe,side*.075+drive.x*.19*amount+turn_step*arc*.37,0.)
 	boot.position=Vector3(x,ANKLE_Y+height,z)
@@ -110,8 +122,9 @@ func ankle(fig,i:int,t:float)->float:
 func animate(fig,face:Vector2,travel:Vector2,speed:float,dt:float,crouch:float,locked:bool):
 	orient(fig,face,travel,speed,dt,locked)
 	var amount:=minf(1.,pace)
-	var cadence:=amount*(13.6+run*4.7+absf(drive.x)*1.95+maxf(-drive.y,0.)*.94+depth*2.4)
-	fig.phase=fposmod(fig.phase+dt*maxf(cadence,pivot*20.),TAU)
+	# 慢走缩短步幅，跑动拉开步幅。起步和停步仍延续同一条步相。
+	var cadence:=sqrt(amount)*(10.65+run*4.32+absf(drive.x)*1.18+maxf(-drive.y,0.)*.76+depth*1.84)
+	fig.phase=fposmod(fig.phase+dt*maxf(cadence,pivot*16.),TAU)
 	var cycle:float=fig.phase/TAU
 	var left:=ankle(fig,0,cycle)
 	var right:=ankle(fig,1,fposmod(cycle+.5,1.))
@@ -119,12 +132,14 @@ func animate(fig,face:Vector2,travel:Vector2,speed:float,dt:float,crouch:float,l
 	var transfer:=sin(fig.phase)
 	var contact:=cross_step*cross_step
 	var shift:=amount+.58*pivot
-	var compression:float=minf(left,right)-crouch-.014-.024*shift*(1.-contact)
+	var load:=sin(fig.phase*2.-.36)*.5+.5
+	var compression:float=minf(left,right)-crouch-.014-.018*shift*load-.035*reach_weight-.022*follow
 	var lift:=clampf(compression-.018*carry-.023*focus,-.31,0.)
-	var twist:=cross_step*amount*(.106+.052*run)*drive.y
+	var path_twist:=1.-.54*absf(drive.x)
+	var twist:=cross_step*amount*(.123+.063*run)*drive.y*path_twist
 	fig.lower.rotation.y=angle_difference(heading,hips_yaw)+twist
 	fig.hips.position.y=.7+lift
-	fig.hips.rotation.z=transfer*shift*.066
+	fig.hips.rotation.z=transfer*shift*.083-.039*follow
 	for i in 2:
 		fig.bend_leg(i,lift)
 	# The spine pivots at the belt. Shoulder counter-rotation and load
@@ -136,22 +151,30 @@ func animate(fig,face:Vector2,travel:Vector2,speed:float,dt:float,crouch:float,l
 	# twist through the belt. The planted feet still turn on their own clock.
 	var across:=smoothstep(-1.12,-.36,fig.lower.rotation.y)
 	var angle:float=(.57*carry+.16*focus)*(1.-.57*tuck-.36*run)*(.48+.52*across)
-	var pitch:=.035+lean+contact*.027*amount+.045*carry+.062*focus
-	var yaw:float=angle-twist*(.57-.31*focus)+turn*.086
-	var bank:float=weight*.038-side_bend-turn*.092+.042*carry
+	var freedom:=1.-.78*focus
+	var inhale:=sin(breath)*(1.-amount)*freedom
+	shoulder_beat=cos(fig.phase-.29)*amount
+	var counter:=shoulder_beat*drive.y*(.105+.047*run)*freedom*path_twist
+	var pitch:=.035+lean+contact*.036*amount+.045*carry+.062*focus+.015*inhale
+	var yaw:float=angle-counter+turn*.086
+	var bank:float=weight*.063-side_bend-turn*.092+.042*carry
+	pitch+=.13*reach_weight+.076*follow-.047*recover
+	yaw+=.098*reach_weight-.49*follow+.058*recover
+	bank+=.086*follow-.052*reach_weight
 	var spine:Node3D=fig.upper
 	spine.rotation=Vector3(pitch,yaw,bank)
-	var center:=Vector3(-weight*.024,lift+.006*sin(breath),0.)
+	var center:=Vector3(-weight*.036-.028*follow,lift+.009*inhale,.036*reach_weight-.013*recover)
 	spine.position=center+WAIST-spine.basis*WAIST
 	fig.head.basis=spine.basis.transposed()*Basis.from_euler(Vector3(pitch*.55,gaze+.2*(yaw-angle),bank*.38-.112*focus))
 	fig.head.position=Vector3(0,1.142,0)+spine.basis.transposed()*Vector3(.022*focus,-.026*focus,.044*focus)
-	push=amount*drive.y*cross_step
+	push=shoulder_beat*drive.y
 	sway=weight
 	for i in 2:
 		var side:=1. if i else -1.
 		var arm:MeshInstance3D=fig.arms[i]
 		var elbow:MeshInstance3D=fig.sleeves[i]
-		var pump:=push*side
+		var pump:=push*side+.053*inhale
+		if i==0:pump+=.56*reach_weight-.57*follow+.19*recover
 		arm.rotation=Vector3(.12+pump*(.53+.38*run),0.,side*.078+drive.x*cross_step*amount*.17)
 		elbow.position=arm.transform*(Vector3.DOWN*.25)
-		elbow.rotation=Vector3(arm.rotation.x-.29-.62*run-.18*absf(pump),0.,arm.rotation.z)
+		elbow.rotation=Vector3(arm.rotation.x-.37-.65*run-.21*absf(pump)-.35*follow,0.,arm.rotation.z)

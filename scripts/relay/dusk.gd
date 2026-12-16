@@ -37,7 +37,7 @@ static func assess(s:Dictionary, cycle:DayCycle, fee:=0) -> Dictionary:
 	if not station: reason = "能源站停用，无法供电"
 	elif score.raw_power <= 0: reason = "暂无可用居民或炮塔"
 	elif score.energy <= 0: reason = "基地储能已耗尽"
-	elif score.raw_power > score.power: reason = "储能限制了防守战力"
+	elif score.raw_power > score.power: reason = "电不够，防守会变弱"
 	elif score.rating == "weak": reason = "防守力量不足"
 	elif score.rating == "critical": reason = "双方战力接近"
 	else: reason = "基地战力占优"
@@ -64,7 +64,7 @@ static func sources(view:Dictionary) -> Array:
 	if flags.size()==2:
 		flags = [["damage","周期 + "+flags[1][1]]]
 	if view.get("tomorrow",0)>view.get("stage",0):
-		flags.append(["morning","明晨进入阶段 %d" % view.tomorrow])
+		flags.append(["morning","明早怪潮升到 %d 级" % view.tomorrow])
 	return flags
 
 static func signs(view:Dictionary) -> String:
@@ -109,7 +109,7 @@ func setup(session, action:String, map_id:String, point:String, receive:=false):
 	var left := layout.plate(self, Vector2(464,454))
 	var right := layout.plate(self, Vector2(468,454))
 	var tint := tone(plan)
-	layout.line(left,"第 %d 天    /    威胁阶段 %d" % [plan.day,plan.stage],Screen.PAPER,21,true)
+	layout.line(left,"第 %d 天    /    怪潮等级 %d" % [plan.day,plan.stage],Screen.PAPER,21,true)
 	reading(left,"基地战力",number(plan.power),"manual",tint)
 	reading(left,"怪潮战力",number(plan.enemy),"wave",Screen.AMBER)
 	reading(left,"存活居民  /  可用炮塔","%d 人    /    %d 座" % [plan.residents,plan.turrets],"resident")
@@ -123,13 +123,13 @@ func setup(session, action:String, map_id:String, point:String, receive:=false):
 		pick.reparent(left,false)
 		Works.decorate(pick,"station")
 		if order.is_empty():
-			caption(left,"确认行动才扣费，守住后在清晨收录。",Screen.AMBER,16)
+			caption(left,"确认行动才扣电。守住基地，明早就能看。",Screen.AMBER,16)
 		else:
 			var before := assess(shell.coordinator.state,shell.coordinator.services.cycle)
 			caption(left,"储能 %s → %s　　战力 %s → %s" % [number(before.store),number(plan.store),number(before.power),number(plan.power)],Screen.AMBER,16)
 	spacer(left)
 	layout.line(left,"自动防守    %s    /    %s" % [plan.label,plan.reason],tint,18,true)
-	caption(left,"战力来自居民和炮塔，受可用储能限制。\n玩家装备不计入战力，护盾单独消耗。")
+	caption(left,"自动防守靠居民和炮塔，电不够就会变弱。\n你的装备不算在内，护盾用自己的电。")
 	var top := HBoxContainer.new()
 	top.add_theme_constant_override("separation", 12)
 	right.add_child(top)
@@ -139,17 +139,20 @@ func setup(session, action:String, map_id:String, point:String, receive:=false):
 	if explore:
 		var map:Dictionary = shell.coordinator.services.exploration.maps[region]
 		layout.line(right, "%s    /    %s" % [map.title,map.points[spawn].get("label","已知起点")], Screen.ICE,19,true)
-		caption(right,"按出发时的基地状态守夜，返回后结算。\n带回的物资赶不上今晚的防守。",Screen.PAPER)
+		var guide = preload("res://scripts/relay/objective_guide.gd")
+		var goals:String = guide.summary(guide.collect(shell.coordinator.state,shell.coordinator.services.quests.config.definitions),region)
+		if not goals.is_empty(): caption(right,goals,Screen.AMBER,17)
+		caption(right,"今晚基地会自己防守。你带回来的物资，明早才能用。",Screen.PAPER)
 	elif mode=="manual":
-		caption(right,"你亲自上阵。倒下后由基地接手，按当时的状态结算。",Screen.PAPER)
+		caption(right,"你亲自守夜。要是倒下，基地就会自动防守。",Screen.PAPER)
 	else:
-		caption(right,"你留在基地休息。守住后进入次日清晨。",Screen.PAPER)
+		caption(right,"你休息一晚，基地自动防守。守住就能过到明早。",Screen.PAPER)
 	if not signs(plan).is_empty(): caption(right, signs(plan), Screen.AMBER)
-	if plan.warning: caption(right, "基地损毁已接近失守条件。",Danger)
+	if plan.warning: caption(right, "基地快守不住了，先修好受损的建筑。",Danger)
 	match plan.rating:
-		"weak": caption(right, "自动防线薄弱，留意设施损失。" if mode=="manual" else "基地可能失守。取消后可继续整备，或按 F1 亲自守夜。",Danger,18)
-		"critical": caption(right, "战况接近，可能出现人员伤亡和设施损毁。",Screen.AMBER)
-		"advantage": caption(right, "战力占优，守夜仍会消耗储能，设施可能受损。",Screen.ICE)
+		"weak": caption(right, "自动防守很吃力，注意保护建筑。" if mode=="manual" else "基地可能守不住。取消后可以加固基地，或按 F1 亲自守夜。",Danger,18)
+		"critical": caption(right, "双方实力接近。居民可能阵亡，建筑也可能受损。",Screen.AMBER)
+		"advantage": caption(right, "我们占上风。守夜还会用电，建筑也可能受损。",Screen.ICE)
 	spacer(right)
 	var commit:Button = shell.button("确认行动    /    接受风险" if plan.rating=="weak" else "确认行动", submit, true)
 	commit.reparent(right, false)

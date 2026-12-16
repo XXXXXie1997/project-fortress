@@ -79,7 +79,11 @@ func run():
 	view=arena.geometry.scenery
 	assert(view.stage.structures.size()==3 and view.stage.solids.size()==6)
 	assert(arena.geometry.box_visuals.size()==8)
-	assert(view.landmarks.size()==8)
+	var region:Dictionary=arena.catalog.suburbs
+	assert(view.landmarks.size()==region.points.size()+region.objectives.size()+region.events.size())
+	for obj in region.objectives+region.events:
+		assert(view.landmarks.has(obj.id))
+		assert(view.landmarks[obj.id].position==Vector2(obj.position[0],obj.position[1]))
 	assert(view.stage.hero.visible and view.anchors.size()==9)
 	assert(not view.anchors[arena.player].is_visible_in_tree())
 	var start:Vector2=arena.player.position

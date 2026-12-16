@@ -239,7 +239,7 @@ func _save_error(result: Dictionary) -> void:
 	if overlay_mode=="failure":
 		if coordinator.saver.pending.is_empty() and coordinator.saver.worker==null: return
 		super._save_error(result)
-		if is_instance_valid(status): status.text="进度尚未写入，当前残局已保留。请重试保存或重新选择。"
+		if is_instance_valid(status): status.text="没能保存。当前进度还在，可以再试一次。"
 		return
 	super._save_error(result)
 
@@ -254,7 +254,7 @@ func report(result: Dictionary) -> void:
 		elif base.energy_store.energy <= 0:
 			phase_note.text = "基地储能已耗尽，无法补充护盾"
 		else:
-			phase_note.text = "当前阶段无法执行此操作"
+			phase_note.text = "现在还不能这么做"
 		return
 	if not is_instance_valid(status): return
 	if result.get("ok",false):
@@ -586,9 +586,25 @@ func phase_button(label: String, action: Callable) -> void:
 	pick.pressed.connect(action)
 	phase_row.add_child(pick)
 
+const Guide = preload("res://scripts/relay/objective_guide.gd")
+
+func power_tip(state:Dictionary) -> String:
+	var output := 0
+	for facility in state.base.buildings.values():
+		if facility.type!="generator": continue
+		if facility.durability<=0: return "发电厂坏了。按 B 修好它，基地就能多存电。"
+		output += int(facility.level)
+	if output>1: return ""
+	var cfg:Dictionary = coordinator.services.building.config
+	var cost:int = cfg.types.generator.cost.scrap
+	var stored:int = coordinator.services.inventory.count(state,"scrap","warehouse")
+	var plan := "加建" if output else "建"
+	var lead := "仓库还差 %d 废料" % (cost-stored) if stored<cost else "仓库有足够的废料"
+	return "%s。按 B 花 %d 废料%s发电厂，早晚各多发 %d 电。" % [lead,cost,plan,cfg.generation]
+
 func show_departures(night: bool) -> void:
 	overlay_mode = "stage"
-	clear("夜间探索" if night else "白天出发",616)
+	clear("夜间探索" if night else "白天出发",804)
 	var state:Dictionary = coordinator.state
 	var weapon:Dictionary = arena.player.item()
 	var energy := 0.0
@@ -601,11 +617,22 @@ func show_departures(night: bool) -> void:
 	if weapon.is_empty():
 		Screen.line(rows,"当前槽位为空，可用 Q / E 切换。",Screen.AMBER)
 	elif weapon.get("capacity",0)>0 and weapon.energy<=0:
-		var advice := "电容已空。取消出发后按 R 充电，或靠近能源站。" if energy>0 else "电容和电池都已耗尽。可先去能源站充电。"
+		var advice := "武器没电了。先取消出发，按 R 用背包里的电池充电。" if energy>0 else "武器和电池都没电了。去仓库旁边自动充电。"
 		Screen.line(rows,advice,Screen.AMBER)
-	if state.quests.active.is_empty() and state.quests.completed.is_empty():
-		Screen.line(rows,"还没接主线。可先到任务终端按 F 接取。",Screen.AMBER)
-	Screen.line(rows,"选择起点    /    撤离后结算当晚" if night else "选择起点    /    撤离后进入黄昏",Screen.PAPER)
+	var power := power_tip(state)
+	if not power.is_empty(): Screen.line(rows,power,Screen.ICE,17)
+	var jobs := Guide.collect(state,coordinator.services.quests.config.definitions)
+	var anywhere := Guide.summary(jobs,"")
+	var notes := PackedStringArray()
+	if not state.quests.active.has("main_1") and not state.quests.completed.has("main_1"):
+		notes.append("到任务终端按 F 接主线")
+	if not anywhere.is_empty(): notes.append("任意地图都能"+anywhere)
+	if jobs.any(func(j): return j.done): notes.append("有任务已做完，可先去终端交任务")
+	for job in jobs:
+		if not job.done and job.main and job.area not in state.world.exploration.unlocked:
+			notes.append(Guide.Areas[job.area]+"明早开放")
+	if not notes.is_empty(): Screen.line(rows,"    /    ".join(notes),Screen.AMBER,17)
+	Screen.line(rows,"选起点    /    夜探回来后查看守夜结果" if night else "选起点    /    回来时是黄昏",Screen.PAPER)
 	var list := ScrollContainer.new()
 	list.follow_focus = true
 	list.horizontal_scroll_mode = ScrollContainer.SCROLL_MODE_DISABLED
@@ -613,15 +640,25 @@ func show_departures(night: bool) -> void:
 	places.size_flags_horizontal = Control.SIZE_EXPAND_FILL
 	list.add_child(places)
 	rows.add_child(list)
-	for id: String in state.world.exploration.unlocked:
+	var regions:Array = state.world.exploration.unlocked.duplicate()
+	regions.sort_custom(func(a,b): return not Guide.summary(jobs,a).is_empty() and Guide.summary(jobs,b).is_empty())
+	for id: String in regions:
 		var map: Dictionary = coordinator.services.exploration.maps[id]
+		var goals := Guide.summary(jobs,id)
 		for point: String in state.world.exploration.spawns[id]:
 			var pick := button("%s   /   %s" % [map.title, map.points[point].get("label", point)], func():
 				if night: confirm_night("explore", id, point)
 				elif coordinator.depart(id, point).ok: queue_mount()
 				else: report({"reason":"此地点暂时不可用"}))
+			if not goals.is_empty():
+				pick.custom_minimum_size.y = 62
+				pick.text += "\n"+goals
+				pick.autowrap_mode = TextServer.AUTOWRAP_WORD_SMART
+				pick.add_theme_font_size_override("font_size",17)
+				pick.add_theme_color_override("font_color",Screen.AMBER)
+				pick.add_theme_stylebox_override("normal",Screen.flat(Color("26373c"),Screen.AMBER,14))
 			pick.reparent(places,false)
-	list.custom_minimum_size.y = minf(252,places.get_child_count()*52)
+	list.custom_minimum_size.y = minf(242,places.get_child_count()*70)
 	button("取消", func(): preload("res://scripts/ui/panel_transition.gd").dismiss(panel))
 	message_line()
 

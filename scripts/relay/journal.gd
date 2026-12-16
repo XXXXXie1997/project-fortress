@@ -129,7 +129,7 @@ func empty_page(home:bool):
 func stage_note(host:Control):
 	var p = ui.presentation
 	for stage in report.s.quests.pending_stages:
-		p.copy(host,"第 %d 天起进入威胁阶段 %d" % [stage.effective_day,stage.stage],Screen.AMBER,16)
+		p.copy(host,"从第 %d 天起，怪潮升到 %d 级" % [stage.effective_day,stage.stage],Screen.AMBER,16)
 	if not report.s.quests.ending.is_empty():
 		p.copy(host,"已恢复外界通信，可继续生存。",Screen.ICE,16)
 
@@ -168,10 +168,10 @@ func add_card(host:Control, q:Dictionary):
 	entry.add_child(text)
 	p.line(text,ui.quest_name(q.key),Screen.PAPER,18,true)
 	var prefix := "主线" if q.main else "每日委托 %d" % q.number
-	if q.active and not q.main: prefix = "委托 %d · 剩 %d 天" % [q.number,q.days]
+	if q.active and not q.main: prefix = "委托%d · 剩%d天" % [q.number,q.days]
 	if q.expired: prefix = "每日委托"
 	var tone := Danger if q.near or q.expired else (Screen.ICE if q.ready else Dim)
-	p.line(text,"%s    /    %s" % [prefix, q.tag],tone,16)
+	p.line(text,"%s  /  %s" % [prefix, q.tag],tone,16)
 
 func details(host:Control, q:Dictionary, home:bool):
 	var p = ui.presentation
@@ -181,7 +181,7 @@ func details(host:Control, q:Dictionary, home:bool):
 	title.vertical_alignment = VERTICAL_ALIGNMENT_CENTER
 	p.line(host, "主线任务" if q.main else label(q), Screen.AMBER if q.main else Screen.ICE, 17,true)
 	p.copy(host,q.goal,Screen.PAPER,18)
-	var target := "目标位置" if q.objective=="reach" else "推荐区域"
+	var target:String = {"reach":"去这里","kill":"任务范围","deliver":"可以去这里找"}[q.objective]
 	p.price(host,Badge.icon("map"),target + "    " + q.area,40)
 	var deadline := "主线不限期"
 	if not q.main:
@@ -197,11 +197,11 @@ func details(host:Control, q:Dictionary, home:bool):
 		meter.custom_minimum_size.y = 7
 		meter.show_percentage = false
 		meter.max_value = q.total
-		meter.value = q.progress
+		meter.value = mini(report.Guide.supplies(report.s,q.target),q.total) if q.objective=="deliver" and not home else q.progress
 		meter.add_theme_stylebox_override("background",Screen.flat(Screen.INK))
 		meter.add_theme_stylebox_override("fill",Screen.flat(Screen.ICE))
 		host.add_child(meter)
-		if q.objective=="deliver" and not home: p.line(host,"交付时核对仓库库存",Dim)
+		if q.objective=="deliver" and not home: p.line(host,"已找到 %d / %d（含仓库）"%[meter.value,q.total],Dim)
 		else: p.line(host,"目标进度    %d / %d" % [q.progress,q.total],Screen.ICE,18,true)
 	p.spacer(host)
 	if q.expired:
@@ -210,20 +210,20 @@ func details(host:Control, q:Dictionary, home:bool):
 		p.line(host,"已交付",Screen.ICE)
 	elif not q.cost.is_empty():
 		for key in q.cost:
-			p.price(host,Art.icon(key),"交付扣除    %s × %d" % [Catalog.item_name(key),q.cost[key]],40)
+			p.price(host,Art.icon(key),"要交    %s × %d" % [Catalog.item_name(key),q.cost[key]],40)
 			if home:
 				p.line(host,"仓库 %d    /    背包 %d" % [p.inv.count(report.s,key,"warehouse"),p.inv.count(report.s,key,"bag")],Dim)
-			else: p.line(host,"背包携带 %d，回基地后先入库" % p.inv.count(report.s,key,"bag"),Dim,16)
+			else: p.line(host,"背包里有 %d，回基地后先存进仓库" % p.inv.count(report.s,key,"bag"),Dim,16)
 	else:
-		p.line(host,"交付无需扣除物品",Dim)
+		p.line(host,"不用交物资",Dim)
 
 func invoice(host:Control, q:Dictionary, home:bool, terminal:bool):
 	var p = ui.presentation
 	if abandoning and q.active:
 		p.line(host,"确认放弃",Danger,21,true)
 		p.copy(host,ui.quest_name(q.key),Screen.PAPER,20)
-		p.copy(host,"放弃后清除这次的任务进度，已用物资不会返还。",Dim,18)
-		if not q.main: p.copy(host,"释放 1 个每日委托名额，本次委托不会回到可接列表。")
+		p.copy(host,"放弃后，进度会清零，用掉的物资也不会退回。",Dim,18)
+		if not q.main: p.copy(host,"会空出一个名额，但这张委托不能再接。")
 		p.spacer(host)
 		var confirm:Button = p.button(host,"确认放弃",perform.bind("abandon",p.serial),"cancel",true,true)
 		confirm.add_theme_stylebox_override("normal",Screen.flat(Danger,Screen.PAPER,14))
@@ -240,7 +240,7 @@ func invoice(host:Control, q:Dictionary, home:bool, terminal:bool):
 		var color := Danger if after>store.capacity else Dim
 		p.line(host,"交付后储能    %d / %d" % [ceili(after),store.capacity],color,16)
 	if q.stage>0 and not q.done and q.tag != "未解锁":
-		p.copy(host,"交付次日进入威胁阶段 %d" % q.stage,Screen.AMBER,16)
+		p.copy(host,"交完后，明天的怪潮会升到 %d 级" % q.stage,Screen.AMBER,16)
 	stage_note(host)
 	p.spacer(host)
 	if q.reason and not q.done:

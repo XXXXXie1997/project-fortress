@@ -100,7 +100,12 @@ func panels():
 	assert(not entry("south").is_empty() and entry("north_camp").is_empty())
 	assert(entry("relay").is_empty() and entry("city_road").icon=="locked")
 	assert(entry("armory_road").kind=="exit" and entry("escape").kind=="extraction")
-	assert(entry("suburbs_contact").kind=="objective" and not chart.recommended_regions.is_empty())
+	assert(entry("suburbs_contact").kind=="objective" and entry("suburbs_contact").active)
+	assert(entry("escape").active and chart.recommended_regions.is_empty())
+	assert(inv.consume(state,"medical_needle",inv.count(state,"medical_needle"),"bag"))
+	await frames()
+	assert(not entry("escape").active and chart.recommended_regions.size()==1)
+	assert(chart.recommended_regions[0].region=="suburbs" and chart.recommended_regions[0].count==2)
 	var hover:=InputEventMouseMotion.new()
 	hover.position=chart.get_global_transform_with_canvas()*chart.label_rects[0].get_center()
 	root.push_input(hover,true)
@@ -340,11 +345,10 @@ func run():
 	await mounted()
 	inv=c.services.inventory
 	assert(c.services.quests.accept(state,"main_1",true).ok)
-	for key in state.quests.offers.keys():
-		var definition:Dictionary=c.services.quests.config.definitions[state.quests.offers[key]]
-		if definition.objective!="reach" and not definition.region.is_empty():
-			assert(c.services.quests.accept(state,key,true).ok)
-			break
+	# 物资刚好够交时不再提示搜集，消耗后应立刻恢复推荐区。
+	state.quests.offers["daily:1:0"]="daily_medicine"
+	assert(c.services.quests.accept(state,"daily:1:0",true).ok)
+	assert(inv.count(state,"medical_needle")>=2)
 	assert(c.depart("suburbs","south").ok)
 	shell.queue_mount()
 	await mounted()

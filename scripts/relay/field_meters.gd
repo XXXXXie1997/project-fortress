@@ -21,26 +21,35 @@ func _exit_tree():
 func refresh_tasks():
 	var state:Dictionary=arena.state
 	var active:Dictionary=state.quests.active
-	var key:=[state.day]
-	for id in active:key.append([id,active[id].progress,active[id].deadline])
+	var key:=[state.day,state.expedition.get("map_id","")]
+	for id in active:
+		var q:Dictionary=active[id]
+		var def:Dictionary=arena.services.quests.config.definitions[q.definition]
+		key.append([id,q.definition,q.progress,q.deadline,quantities.get(def.target,0)])
 	if key==last_tasks:return
 	last_tasks=key
 	tasks.clear()
-	for id in active:
-		var q:Dictionary=arena.services.quests.status(state,id)
-		var d:Dictionary=q.definition_data
-		var main:bool=d.kind=="main"
-		var tag:="主线" if main else "%d天"%q.days_remaining
-		var progress:="%d/%d"%[mini(int(q.progress),int(d.count)),d.count]
-		if d.objective=="deliver":progress="返站"
-		tasks.append({"main":main,"tag":tag,"color":Gold if main else (Red if q.near_deadline else Dim),
-			"title":Quests.title(q.definition),"progress":progress,"order":int(q.instance)})
-	tasks.sort_custom(func(a,b):return a.main if a.main!=b.main else a.order<b.order)
+	var chart=hud.navigator
+	chart.jobs=Guide.collect(state,arena.services.quests.config.definitions)
+	for job in chart.jobs:
+		var tag:String="主线" if job.main else "%d天"%job.days
+		var hue:=Gold if job.main else (Red if job.days==1 else Ice)
+		var progress:String="%d/%d"%[job.amount,job.count]
+		if job.done:
+			progress="回基地"
+			hue=Ice
+		elif not job.current:
+			progress=Guide.Areas[job.area]
+			hue=Dim
+		elif job.objective=="reach":
+			progress="调查"
+		tasks.append({"tag":tag,"color":hue,"title":job.name.trim_prefix("找") if job.done or job.name.length()>6 else job.name,"progress":progress,
+			"local":job.current and not job.done})
 
 func _process(dt:float):
 	resize_hud()
 	visible=arena.ready_world and not arena.session_context.shell.interface_open() and not hud.menu.visible
-	if visible:read_bag()
+	if arena.ready_world:read_bag()
 	refresh_tasks()
 	if message!=arena.message:
 		message=arena.message

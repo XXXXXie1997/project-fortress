@@ -34,7 +34,7 @@ var lost_bag:=""
 var watch:={}
 var defense:={}
 var assessment_left:=0.
-const Quests=preload("res://scripts/ui/progression/quest_presentation.gd")
+const Guide=preload("res://scripts/relay/objective_guide.gd")
 
 
 func _ready():
@@ -99,10 +99,12 @@ func refresh_tasks():
 	var active:Dictionary=state.quests.active
 	if active.is_empty():
 		tasks.clear()
+		if markers:markers.ready_count=0
 		last_tasks.clear()
 		return
 	var key:=[state.day,arena.warehouse_signature,store.energy,store.capacity]
-	for id in active:key.append([id,active[id].progress,active[id].deadline])
+	for id in active:key.append([id,active[id].definition,active[id].progress,active[id].deadline])
+	key.append(quantities.hash())
 	if key==last_tasks:return
 	last_tasks=key
 	tasks.clear()
@@ -112,7 +114,8 @@ func refresh_tasks():
 		var main:bool=d.kind=="main"
 		var count:int=arena.inventory.count(state,d.target,"warehouse") if d.objective=="deliver" else int(q.progress)
 		var progress:="%d/%d"%[mini(count,int(d.count)),d.count]
-		var text:String=Quests.title(q.definition)
+		var text:String=Guide.action(d)
+		if d.objective=="deliver":text=Catalog.item_name(d.target)
 		var tag:="主线" if main else "%d天"%q.days_remaining
 		var color:=Gold if main else (Red if q.near_deadline else Dim)
 		if q.expired:
@@ -121,7 +124,13 @@ func refresh_tasks():
 		elif count>=d.count and store.energy+d.reward.energy<=store.capacity and arena.inventory.exchange(state,d.materials,d.reward.materials,false).ok:
 			tag="可交"
 			color=Ice
-		tasks.append({"main":main,"tag":tag,"color":color,"title":text,"progress":progress,"order":int(q.instance)})
+		elif d.objective=="deliver" and count<d.count and count+quantities.get(d.target,0)>=d.count:
+			progress="存仓库"
+			color=Gold
+		elif count<d.count and d.objective=="reach":
+			progress=Guide.Areas[d.region]
+		tasks.append({"main":main,"tag":tag,"color":color,"title":text,"progress":progress,"order":int(q.instance),"ready":tag=="可交"})
+	if markers:markers.ready_count=tasks.filter(func(job):return job.ready).size()
 	tasks.sort_custom(func(a,b):return a.main if a.main!=b.main else a.order<b.order)
 
 func tracker():
@@ -136,9 +145,12 @@ func tracker():
 	for n in limit:
 		var row=tasks[n]
 		var y=256+28*n
-		caption(Vector2(1012,y),row.tag,row.color,16,true)
-		caption(Vector2(1064,y),row.title,Paper,16)
-		caption(Vector2(1190,y),row.progress,row.color,16,true,52,HORIZONTAL_ALIGNMENT_RIGHT)
+		if row.get("local",false):
+			draw_rect(Rect2(1000,y-18,3,23),Gold)
+			draw_rect(Rect2(1003,y-18,253,23),Color("efb66312"))
+		caption(Vector2(1010,y),row.tag,row.color,16,true)
+		caption(Vector2(1060,y),row.title,Paper if row.get("local",true) else Dim,16,false,122)
+		caption(Vector2(1182,y),row.progress,row.color,16,true,64,HORIZONTAL_ALIGNMENT_RIGHT)
 
 func _process(_delta):
 	resize_hud()

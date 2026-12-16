@@ -6,6 +6,13 @@ const Names={"starter_cache":"路边物资箱","road_parts":"公路零件箱","c
 	"clinic_supplies":"医疗物资箱","market_stock":"市场货箱","apartment_key":"公寓寄存柜","garage_stock":"车库零件箱",
 	"radio_vault":"通信站保险箱","botanical_lab":"实验样本箱","market_seeds":"市场种子箱"}
 
+const Waypoints=preload("res://assets/runtime/relay/waypoints.png")
+
+func current_task(target:String)->Dictionary:
+	for job in arena.hud.navigator.jobs:
+		if job.current and job.target==target and job.objective=="reach":return job
+	return {}
+
 func prompt()->String:
 	var candidate:String=arena.session_context.shell.near_candidate()
 	if not candidate.is_empty():
@@ -17,6 +24,12 @@ func prompt()->String:
 	var world:Dictionary=arena.state.world.exploration
 	match which.kind:
 		"objective":
+			for obj in arena.catalog[map_id].objectives:
+				if obj.id!=id:continue
+				var job:=current_task(obj.quest_target)
+				if job.is_empty():break
+				if job.done:return "已调查  ·  "+obj.label
+				return ("主线  ·  " if job.main else "委托  ·  ")+job.name
 			if id=="survey_clinic":
 				return "透过应急灯读值班表" if arena.state.expedition.period=="night" else "沿轮印核对值班表"
 		"box":
@@ -45,6 +58,7 @@ func _draw():
 		Rect2(14,520,261,190),Rect2(434,617,410,92),Rect2(938,640,334,66)])
 	tactical_marks()
 	combat_marks(true,true)
+	draw_guidance()
 	var title:=prompt()
 	if title.is_empty():return
 	var width:=ceilf(face.get_string_size(title,HORIZONTAL_ALIGNMENT_LEFT,-1,text_size).x)+92.
@@ -54,6 +68,62 @@ func _draw():
 	draw_rect(Rect2(origin+Vector2(7,6),Vector2(32,28)),Screen.ICE)
 	draw_string(face,origin+Vector2(7,26),"F",HORIZONTAL_ALIGNMENT_CENTER,32,text_size,shade)
 	draw_string(face,origin+Vector2(54,26),title,HORIZONTAL_ALIGNMENT_LEFT,-1,text_size,pale)
+
+# 和交互使用同一世界坐标。只提示最近的屏外调查点，不绘制穿墙路线。
+func draw_guidance():
+	if arena.hud.navigator.jobs.is_empty() or arena.hud.full_map:return
+	var canvas:Transform2D=arena.get_canvas_transform()
+	var player:Vector2=canvas*arena.player.position/factor
+	var closest:=INF
+	var toward:=Vector2.ZERO
+	var visible_point:=false
+	var zone:=Rect2(24,100,1232,500)
+	for obj in arena.catalog[arena.state.expedition.map_id].objectives:
+		var job:=current_task(obj.quest_target)
+		if job.is_empty() or job.done:continue
+		var foot:Vector2=canvas*Vector2(obj.position[0],obj.position[1])/factor
+		var pin:=foot-Vector2(0,78)
+		var distance:=foot.distance_to(player)
+		if not zone.has_point(pin) or (pin.x>975 and pin.y<420) or (pin.x<236 and pin.y<172):
+			if distance<closest:
+				closest=distance
+				toward=foot-player
+			continue
+		visible_point=true
+		var gold:=Color("ffda69")
+		var ring:=PackedVector2Array()
+		for i in 5:
+			ring.append(foot+Vector2.from_angle(i*PI*.5)*Vector2(29,15))
+		draw_polyline(ring,shade,5.)
+		draw_polyline(ring,gold,2.)
+		if absf(foot.x-player.x)<55 and absf(foot.y-player.y)<90:
+			pin.x+=67. if foot.x>=player.x else -67.
+		var center:=badge_center(pin,job.name)
+		draw_line(center,foot-Vector2(0,16),shade,4.)
+		draw_line(center,foot-Vector2(0,16),gold,1.5)
+		badge(center,job.name,gold)
+	if visible_point or closest==INF or toward.is_zero_approx():return
+	var dir:=toward.normalized()
+	var edge:=Vector2(640,360)+dir/maxf(absf(dir.x)/327.,absf(dir.y)/222.)
+	var end:=edge+dir*23.
+	var fin:=dir.orthogonal()*7.
+	var arrow:=PackedVector2Array([end-dir*8.+fin,end,end-dir*8.-fin])
+	draw_polyline(arrow,shade,7.)
+	draw_polyline(arrow,Screen.AMBER,3.)
+	badge(edge,"",Screen.AMBER)
+
+func badge_center(pin:Vector2,title:String)->Vector2:
+	var width:=face.get_string_size(title,HORIZONTAL_ALIGNMENT_LEFT,-1,text_size).x+25.
+	return Vector2(clampf(pin.x,22.,(988. if pin.y<420 else 1268.)-width),pin.y)
+
+func badge(point:Vector2,title:String,hue:Color):
+	var width:=0. if title.is_empty() else face.get_string_size(title,HORIZONTAL_ALIGNMENT_LEFT,-1,text_size).x+9.
+	var plate:=Rect2(point.round()-Vector2(16,16),Vector2(32+width,32))
+	obstacles.append(plate)
+	draw_rect(plate,shade)
+	draw_rect(Rect2(plate.position,Vector2(2,32)),hue)
+	draw_texture_rect_region(Waypoints,Rect2(plate.position+Vector2(2,2),Vector2(28,28)),Rect2(140,0,28,28))
+	if width>0:draw_string(face,plate.position+Vector2(32,22),title,HORIZONTAL_ALIGNMENT_LEFT,-1,text_size,hue)
 
 func hint_origin(pos:Vector2,width:float)->Vector2:
 	var bounds:=Vector2(966-width,549)

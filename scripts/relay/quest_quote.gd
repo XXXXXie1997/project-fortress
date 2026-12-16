@@ -2,8 +2,8 @@ extends RefCounted
 ## Read the current offer or accepted instance. Never expire, reserve or turn
 ## in a task just because its summary is being displayed.
 const Catalog = preload("res://scripts/content/catalog.gd")
+const Guide = preload("res://scripts/relay/objective_guide.gd")
 const Main = ["main_1", "main_2"]
-const Places = {"suburbs":"城郊", "city":"废弃城区", "armory":"武器库"}
 const Limits = {"limit":"每日委托已达 5 项上限","duplicate_target":"已有同目标委托","unavailable":"目标暂不可达"}
 var service:QuestService
 var inv:InventoryService
@@ -47,7 +47,9 @@ func describe(id:String, terminal:bool, home:bool) -> Dictionary:
 	var q := {"id":id, "key":key, "main":main, "done":done, "active":active,
 		"instance":status.get("instance",0), "days":int(status.get("days_remaining",d.get("duration",-1))),
 		"expired":status.get("expired",false), "near":status.get("near_deadline",false),
-		"progress":progress, "total":amount, "area":Places[d.region], "goal":d.goal, "target":d.target, "objective":d.objective,
+		"progress":progress, "total":amount,
+		"area":"任意地图" if d.objective=="kill" else Guide.Areas[d.region],
+		"goal":"去城区公寓找钥匙，再去通信站开门，按 F 恢复通信。" if key=="main_2" else d.goal, "target":d.target, "objective":d.objective,
 		"cost":d.materials, "reward":d.reward, "ready":false, "reason":"", "tag":"",
 		"action":"", "stage":d.get("threat_stage",0)}
 	if not main:
@@ -82,14 +84,15 @@ func describe(id:String, terminal:bool, home:bool) -> Dictionary:
 			if terminal: q.action = "deliver"
 			else: q.reason = "请到任务终端交付"
 		elif not home and (progress >= amount or d.objective == "deliver"):
-			q.tag = "返站核对"
+			q.tag = "回基地交" if d.objective!="deliver" or Guide.supplies(s,d.target)>=amount else "还缺物资"
 		elif progress >= amount or d.objective == "deliver":
-			q.tag = "待入库" if d.objective == "deliver" and progress < amount else "待核对"
+			q.tag = "暂时交不了"
+			if progress<amount: q.tag = "存进仓库" if Guide.supplies(s,d.target)>=amount else "还缺物资"
 	return q
 
 func delivery_limit(d:Dictionary, progress:int, home:bool) -> String:
 	if d.objective != "deliver" and progress < d.count: return "目标尚未完成"
-	if not home: return "返回基地后在任务终端核对交付"
+	if not home: return "回基地后，把要交的物资存进仓库，再去任务终端。" if not d.materials.is_empty() else "回基地，到任务终端交任务。"
 	for key in d.materials:
 		var need:int = d.materials[key]-inv.count(s,key,"warehouse")
 		if need <= 0: continue
@@ -98,7 +101,7 @@ func delivery_limit(d:Dictionary, progress:int, home:bool) -> String:
 		if bag >= need: return "请先从背包转入仓库 %s × %d" % [title,need]
 		return "仓库还差 %s × %d，背包有 %d" % [title,need,bag]
 	var excess:float = s.base.energy_store.energy + d.reward.energy - s.base.energy_store.capacity
-	if excess > 0: return "储能空间不足，需腾出 %d" % ceili(excess)
+	if excess > 0: return "储能空间不够，先用掉 %d 电再领奖" % ceili(excess)
 	# The shared exchange calculates reward space after consuming the materials.
 	if not inv.exchange(s, d.materials, d.reward.materials, false).ok:
 		return "仓库放不下奖励，请先腾出空间"
