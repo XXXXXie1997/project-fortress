@@ -1,0 +1,123 @@
+extends "res://tests/test_relay_return_path.gd"
+
+func select_marker(id:String,on_map:=false):
+	var mark:=entry(id)
+	assert(not mark.is_empty(),id)
+	if on_map:
+		await click_chart(mark.badge.get_center())
+	else:
+		var rank:int=chart.labels.find(mark)-chart.first
+		assert(rank>=0 and rank<chart.label_rects.size(),id)
+		await click_chart(chart.label_rects[rank].get_center())
+
+func run():
+	shell=load("res://scenes/relay/main.tscn").instantiate()
+	root.add_child(shell)
+	shell.tutorial_enabled=false
+	c=shell.coordinator
+	c.saver=SaveService.new("user://multi-%d"%Time.get_ticks_usec())
+	assert(c.create_world(65).ok)
+	await mounted()
+	inv=c.services.inventory
+	assert(c.services.exploration.unlock_map(state,"city"))
+	assert(c.services.quests.accept(state,"main_1",true).ok)
+	var pool:=["daily_meter","daily_camp","daily_water","daily_freight","daily_clinic"]
+	state.quests.offers.clear()
+	for n in pool.size():
+		var key:="daily:1:%d"%n
+		state.quests.offers[key]=pool[n]
+		assert(c.services.quests.accept(state,key,true).ok,key)
+	await tap("charge")
+	await frames(150)
+	assert(c.depart("suburbs","south").ok)
+	shell.queue_mount()
+	await mounted()
+	route=chart.home_path
+	assert(chart.jobs.size()==6)
+	var start:Vector2=a.player.position
+	var old_tasks:Dictionary=state.quests.active.duplicate(true)
+	var rounds:float=a.player.item().energy
+	await tap("map")
+	check_bounds()
+	await select_marker("survey_camp")
+	await snapshot("map")
+	verify_goal("survey_camp")
+	await tap("map")
+	await snapshot("field")
+	await tap("map")
+	await select_marker("survey_camp",true)
+	assert(route.region.is_empty())
+	await select_marker("survey_water",true)
+	verify_goal("survey_water")
+	await select_marker("survey_meter")
+	verify_goal("survey_meter")
+	await select_marker("armory_road",true)
+	verify_goal("survey_meter")
+	await click_chart(chart.ReturnButton.get_center())
+	check_line("suburbs")
+	await tap("map")
+	assert(start.is_equal_approx(a.player.position) and rounds==a.player.item().energy)
+	assert(state.quests.active==old_tasks)
+	await snapshot("return")
+	await tap("map")
+	await select_marker("suburbs_contact",true)
+	verify_goal("suburbs_contact")
+	await tap("map")
+	await jump(a.catalog.suburbs.objectives[0].position)
+	await tap("interact")
+	assert(state.quests.active.main_1.progress==1 and route.region.is_empty())
+	await tap("map")
+	await select_marker("suburbs_contact")
+	assert(route.region.is_empty())
+	await select_marker("survey_camp")
+	verify_goal("survey_camp")
+	await tap("map")
+	c.services.quests.abandon(state,"daily:1:1")
+	await frames(12)
+	assert(route.region.is_empty() and entry("survey_camp").is_empty())
+	await tap("map")
+	await select_marker("survey_meter")
+	await tap("map")
+	await exit_to("armory_road","armory")
+	await tap("map")
+	assert(entry("survey_repair").is_empty())
+	await select_marker("survey_freight")
+	verify_goal("survey_freight")
+	await snapshot("armory")
+	await tap("map")
+	await exit_to("road","suburbs")
+	await exit_to("city_road","city")
+	await jump(a.projection.project_array([576,834]))
+	await tap("map")
+	await select_marker("survey_clinic",true)
+	verify_goal("survey_clinic")
+	assert(route.target.is_equal_approx(a.geometry.scenery.indicators.clinic_door))
+	await tap("map")
+	await snapshot("clinic-door")
+	await jump(a.projection.project_array([704,590]))
+	await frames(10)
+	verify_goal("survey_clinic")
+	assert(not route.target.is_equal_approx(a.geometry.scenery.indicators.clinic_door))
+	await snapshot("clinic-inside")
+	await tap("interact")
+	assert(state.quests.active["daily:1:4"].progress==1 and route.region.is_empty())
+	await exit_to("road","suburbs")
+	await tap("map")
+	await select_marker("survey_water")
+	verify_goal("survey_water")
+	await tap("map")
+	assert(c.shutdown().ok and c.restore().ok)
+	await mounted()
+	assert(chart.home_path.region.is_empty() and state.quests.active["daily:1:2"].progress==0)
+	print("RELAY_TASK_ROUTE_PASS ",root.size)
+	shell.request_exit()
+
+func verify_goal(id:String):
+	print("GUIDE ",id," ",route.target," steps=",route.points.size()," at=",a.player.position)
+	assert(route.region==state.expedition.map_id and route.objective.get("id")==id and not route.points.is_empty(),id)
+	assert(entry(id).tag=="指路中" and route.points[-1].is_equal_approx(route.target))
+	assert(entry(id).point.is_equal_approx(chart.map_point(route.target)))
+	var from:Vector2=a.player.position
+	for point in route.points:
+		assert(route.straight(a.get_world_2d().direct_space_state,from,point))
+		from=point

@@ -96,7 +96,7 @@ func _draw():
 	combat_marks(true,true)
 	draw_guidance()
 	var chart=arena.hud.navigator
-	chart.home_path.draw_field(self,chart.Tones.extraction)
+	chart.home_path.draw_field(self,chart.route_color())
 	var pos:Vector2=arena.player.get_global_transform_with_canvas().origin/factor
 	draw_dodge_hint(pos)
 	var title:=prompt()
@@ -111,12 +111,15 @@ func _draw():
 		draw_string(face,origin+Vector2(7,26),prompt_key,HORIZONTAL_ALIGNMENT_CENTER,32,text_size,shade)
 	draw_string(face,origin+Vector2(54,26),title,HORIZONTAL_ALIGNMENT_LEFT,-1,text_size,pale)
 
-# 仅改变场景引导，地图与交互仍使用调查点原坐标。
+# 地图、路面和目标标记共用当前步骤。实际交互仍由场景按原坐标判定。
 func guidance_point(obj:Dictionary)->Vector2:
 	var point:=Vector2(obj.position[0],obj.position[1])
 	if obj.id=="survey_clinic" and clinic_door.is_finite() and not arena.geometry.scenery.visible_at(point):
 		return clinic_door
-	return point
+	return current_task(obj.quest_target).get("step_point",point)
+
+func guidance_title(job:Dictionary,point:Vector2)->String:
+	return "诊所入口" if point==clinic_door else job.get("step_title",job.name)
 
 func draw_guidance():
 	if arena.hud.navigator.jobs.is_empty() or arena.hud.full_map:return
@@ -130,7 +133,7 @@ func draw_guidance():
 		var job:=current_task(obj.quest_target)
 		if job.is_empty() or job.done:continue
 		var target:=guidance_point(obj)
-		var title:String="诊所入口" if target==clinic_door else job.name
+		var title:=guidance_title(job,target)
 		var foot:Vector2=canvas*target/factor
 		var pin:=foot-Vector2(0,78)
 		var distance:=foot.distance_to(player)
@@ -152,6 +155,8 @@ func draw_guidance():
 		draw_line(center,foot-Vector2(0,16),shade,4.)
 		draw_line(center,foot-Vector2(0,16),gold,1.5)
 		badge(center,title,gold)
+	# 玩家选过路线时，保留附近的调查标记，但不要同时指向另一个远处目标。
+	if not arena.hud.navigator.home_path.points.is_empty():return
 	if visible_point or closest==INF or toward.is_zero_approx():return
 	var dir:=toward.normalized()
 	var edge:=Vector2(640,360)+dir/maxf(absf(dir.x)/327.,absf(dir.y)/222.)

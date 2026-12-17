@@ -21,6 +21,20 @@ func _exit_tree():
 	if not is_instance_valid(hud) or hud.get_meta("field_meters",0)!=get_instance_id():return
 	hud.remove_meta("field_meters")
 
+# 任务说明已给出公寓和通信站。只引导到楼内公共区域，不标出藏钥匙的容器。
+func communication_step(job:Dictionary,has_key:bool):
+	var box:Dictionary=arena.exploration.box(arena.state,"apartment_key")
+	var search:bool=not has_key and not box.is_empty() and arena.inventory.count(arena.state,"city_key",box.container_id)>0
+	for room in arena.logical_catalog.city.rooms:
+		if search and room.id=="apartments":
+			job.step_point=arena.projection.logical_to_world(arena.geometry.rect(room.rect).get_center())
+			job.step_title="去公寓找钥匙"
+		elif not search and room.id=="radio":
+			var door:Rect2=arena.geometry.rect(room.door)
+			# 门有碰撞，目标放在门外、允许按 F 的位置。
+			job.step_point=arena.projection.logical_to_world(door.get_center()+Vector2(0,36))
+			job.step_title="去通信站开门" if has_key else "带钥匙去开门"
+
 func refresh_tasks():
 	var state:Dictionary=arena.state
 	var active:Dictionary=state.quests.active
@@ -28,13 +42,18 @@ func refresh_tasks():
 	for id in active:
 		var q:Dictionary=active[id]
 		var def:Dictionary=arena.services.quests.config.definitions[q.definition]
-		key.append([id,q.definition,q.progress,q.deadline,quantities.get(def.target,0)])
+		key.append([id,q.instance,q.definition,q.progress,q.deadline,quantities.get(def.target,0)])
+	var locked:bool=state.expedition.get("map_id","")=="city" and arena.ready_world and arena.geometry.doors.has("radio")
+	var has_key:bool=quantities.get("city_key",0)>0
+	key.append([locked,has_key])
 	if key==last_tasks:return
 	last_tasks=key
 	tasks.clear()
 	var chart=hud.navigator
 	chart.jobs=Guide.collect(state,arena.services.quests.config.definitions)
 	for job in chart.jobs:
+		if locked and job.current and not job.done and job.target=="map_2_transmitter":
+			communication_step(job,has_key)
 		var tag:String="主线" if job.main else "%d天"%job.days
 		var hue:=Gold if job.main else (Red if job.days==1 else Ice)
 		var progress:String="%d/%d"%[job.amount,job.count]
@@ -46,7 +65,7 @@ func refresh_tasks():
 			hue=Dim
 		elif job.objective=="reach":
 			progress="调查"
-		tasks.append({"tag":tag,"color":hue,"title":job.name.trim_prefix("找") if job.done or job.name.length()>6 else job.name,"progress":progress,
+		tasks.append({"tag":tag,"color":hue,"title":job.name.trim_prefix("找") if job.done or job.name.length()>6 else job.get("step_title",job.name),"progress":progress,
 			"local":job.current and not job.done})
 
 func _process(dt:float):

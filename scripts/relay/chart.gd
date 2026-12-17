@@ -115,21 +115,29 @@ func route_input(event:InputEvent)->bool:
 			arena.player.progression_pointer_guard=true
 			hud.full_map=false
 			arrange()
-		elif event.button_index==MOUSE_BUTTON_LEFT and home_hit(pointer):
+		elif event.button_index==MOUSE_BUTTON_LEFT:
 			arena.player.progression_pointer_guard=true
-			home_path.toggle(territory)
+			select_route(pointer)
 		elif event.button_index in [MOUSE_BUTTON_WHEEL_UP,MOUSE_BUTTON_WHEEL_DOWN]:
 			first=clampi(first+(1 if event.button_index==MOUSE_BUTTON_WHEEL_DOWN else -1),0,maxi(0,labels.size()-row_limit()))
 	return true
 
-func home_hit(point:Vector2)->bool:
-	if ReturnButton.has_point(point):return true
+func select_route(point:Vector2):
+	if ReturnButton.has_point(point):
+		home_path.toggle(territory)
+		return
 	for i in labels.size():
-		if labels[i].kind!="extraction":continue
-		if labels[i].has("badge") and labels[i].badge.has_point(point):return true
+		var entry:Dictionary=labels[i]
 		var row:=i-first
-		if row>=0 and row<label_rects.size() and label_rects[row].has_point(point):return true
-	return false
+		var hit_badge:bool=entry.has("badge") and entry.badge.has_point(point)
+		var hit_row:bool=row>=0 and row<label_rects.size() and label_rects[row].has_point(point)
+		if not hit_badge and not hit_row:continue
+		if entry.kind=="extraction":home_path.toggle(territory)
+		elif entry.has("objective"):home_path.toggle_job(territory,entry)
+		return
+
+func route_color()->Color:
+	return Tones.extraction if home_path.objective.is_empty() else Tones.objective
 
 func text_at(where:Vector2,content:String,color:=Paper,px:=16,bold:=false,width:=-1.,align:=HORIZONTAL_ALIGNMENT_LEFT):
 	draw_string(heavy if bold else regular,where,content,align,width,Layout.readable_size(self,px),color)
@@ -157,9 +165,16 @@ func read_markers():
 		for objective in territory.objectives:
 			if job.target!=objective.quest_target:continue
 			var tag:String="已调查" if job.done else ("主线" if job.main else "委托")
-			mark(objective.id,"objective",objective.position,job.name,tag)
+			mark(objective.id,"objective",objective.position,job.get("step_title",job.name),tag)
+			if job.has("step_point"):labels.back().point=map_point(job.step_point)
 			labels.back().color=Dim if job.done else Tones.objective
 			labels.back().active=not job.done
+			if not job.done:
+				labels.back().objective=objective
+				labels.back().order=job.order
+				if home_path.order==job.order:
+					labels.back().tag="指路中"
+					if not home_path.points.is_empty():labels.back().point=map_point(home_path.target)
 			break
 	var driver:=Guide.Road.waiting(arena.state)
 	var at_depot:bool=driver.get("map_id")=="armory"
@@ -204,7 +219,7 @@ func read_markers():
 func _draw():
 	if not arena.ready_world or not arena.state.expedition.get("active",false) or territory.is_empty():return
 	read_markers()
-	home_path.draw_map(self,Tones.extraction)
+	home_path.draw_map(self,route_color())
 	if expanded:
 		draw_header()
 		place_badges()
@@ -248,7 +263,13 @@ func draw_mini():
 			"travel":draw_circle(pt,3.,entry.color)
 			_:draw_line(pt+Vector2(-2,-3),pt+Vector2(2,0),entry.color,2.);draw_line(pt+Vector2(2,0),pt+Vector2(-2,3),entry.color,2.)
 	draw_rect(Rect2(12,126,232,1),Line)
-	text_at(Vector2(13,151),Names[territory.id],Paper,17,true)
+	if home_path.region.is_empty():
+		text_at(Vector2(13,151),Names[territory.id],Paper,17,true)
+	else:
+		var returning:bool=home_path.objective.is_empty()
+		glyph(Vector2(24,144),"extraction" if returning else "objective")
+		var destination:String="撤离回基地" if returning else home_path.title
+		text_at(Vector2(44,151),destination if not home_path.points.is_empty() else "暂时无法指路",route_color(),17,true,136)
 	text_at(Vector2(184,151),"M",Gold,16,true)
 	draw_texture(preload("res://scripts/relay/signals.gd").icon("chart"),Vector2(213,133))
 
@@ -270,8 +291,11 @@ func draw_header():
 		key_x+=110
 	draw_circle(Vector2(696,663),5.,Danger)
 	text_at(Vector2(714,670),"可见敌人",Paper)
-	var enabled:bool=not home_path.region.is_empty()
-	var route_note:="撤离回基地" if not enabled else ("暂时无法指路" if home_path.points.is_empty() else "到撤离点按 F")
+	var enabled:bool=not home_path.region.is_empty() and home_path.objective.is_empty()
+	var route_note:="撤离回基地"
+	if not home_path.region.is_empty():
+		route_note="到撤离点按 F" if enabled else "再点任务取消"
+		if home_path.points.is_empty():route_note="暂时无法指路"
 	text_at(Vector2(843,670),route_note,Dim,16,true,184,HORIZONTAL_ALIGNMENT_CENTER)
 	var hot:=ReturnButton.has_point(pointer)
 	draw_rect(ReturnButton,Tones.extraction if enabled else Color("305a54") if hot else Color("20423e"))
@@ -286,6 +310,8 @@ func draw_index():
 	draw_rect(Rect2(863,76,66,3),Ice)
 	text_at(Vector2(880,115),"地点索引",Paper,21,true)
 	var n:=labels.size()
+	if labels.any(func(e):return e.has("objective")):
+		text_at(Vector2(992,115),"点任务指路",Gold,16,true)
 	var visible_count:=mini(n,row_limit())
 	first=clampi(first,0,n-visible_count)
 	var right:="共 %d 处"%n if n<=visible_count else "滚轮    %d–%d / %d"%[first+1,first+visible_count,n]
@@ -300,6 +326,7 @@ func draw_index():
 		var area:Rect2=label_rects[i]
 		var y:=area.position.y+20.
 		draw_rect(area,Color("2d4850") if rank==hover else Color("1a3039") if i%2==0 else Color("172a33"))
+		if entry.has("order") and entry.order==home_path.order:draw_rect(area,entry.color,false,2.)
 		if entry.get("active",false):
 			draw_rect(area,Color("f5bd5517"))
 			draw_rect(Rect2(area.position,Vector2(3,40)),entry.color)

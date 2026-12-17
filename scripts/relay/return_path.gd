@@ -1,7 +1,10 @@
 extends RefCounted
-## 玩家主动开启的撤离指引。只查询静态地图，不把敌人当作路障。
+## 玩家主动开启的撤离或调查指引。只查询静态地图，不把敌人当作路障。
 var region:=""
 var target:=Vector2.ZERO
+var objective:Dictionary={}
+var order:=-1
+var title:=""
 var points:=PackedVector2Array()
 var origin:=Vector2.INF
 var elapsed:=0.
@@ -16,13 +19,25 @@ func _init():
 
 func clear():
 	region=""
+	objective={}
+	order=-1
+	title=""
 	points.clear()
 	origin=Vector2.INF
 	door_count=-1
 	elapsed=0.
 
+func toggle_job(map:Dictionary,entry:Dictionary):
+	var active:bool=region==map.id and order==entry.order and objective.get("id")==entry.id
+	clear()
+	if active:return
+	region=map.id
+	objective=entry.objective
+	order=entry.order
+	title=entry.title
+
 func toggle(map:Dictionary):
-	var active:bool=region==map.id
+	var active:bool=region==map.id and objective.is_empty()
 	clear()
 	if active:return
 	for entry in map.points.values():
@@ -44,6 +59,17 @@ func update(arena:Node2D,dt:float):
 		clear()
 		return
 	if not arena.ready_world or arena.loaded_map!=region or not is_instance_valid(arena.geometry):return
+	if not objective.is_empty():
+		var layer=arena.geometry.scenery.indicators
+		var job:Dictionary=layer.current_task(objective.quest_target)
+		if job.is_empty() or job.done or job.order!=order:
+			clear()
+			return
+		var goal:Vector2=layer.guidance_point(objective)
+		title=layer.guidance_title(job,goal)
+		if not goal.is_equal_approx(target):
+			target=goal
+			origin=Vector2.INF
 	var start:Vector2=arena.player.position
 	elapsed+=dt
 	var doors:int=arena.geometry.doors.size()
@@ -116,7 +142,7 @@ func draw_field(layer:Control,color:Color):
 	if points.is_empty():return
 	var canvas:Transform2D=layer.arena.get_canvas_transform()
 	var at:Vector2=canvas*layer.arena.player.position/layer.factor
-	if points.size()==1:
+	if points.size()==1 and objective.is_empty():
 		var goal:Vector2=canvas*target/layer.factor
 		if Rect2(32,82,1216,520).has_point(goal):
 			var ring:=PackedVector2Array()
