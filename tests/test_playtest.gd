@@ -81,16 +81,45 @@ func clinic(code:String):
 	var marked:=code.begins_with("P02A")
 	assert(state.quests.active.size()==(1 if marked else 0))
 	assert(not state.world.get("story",{}).has("clinic"))
+	var watch:=Runner.ClinicWatch.new()
+	watch.observe(shell)
+	await frames(3)
+	assert(watch.first.is_empty())
+	var chart=shell.arena.hud.map_view
 	await hotkey(KEY_M)
 	assert(shell.arena.hud.full_map)
-	assert(shell.arena.hud.map_view.labels.any(func(entry):return entry.id=="survey_clinic")==marked)
+	var entries:Array=chart.labels.filter(func(entry):return entry.id=="survey_clinic")
+	assert((not entries.is_empty())==marked)
 	await snapshot(code+"-map")
+	assert(watch.first.keys()==["MAP_OPEN_MS"])
+	var opened:int=watch.first.MAP_OPEN_MS
+	if code=="P02A-day":
+		var marker:Vector2=chart.get_global_transform_with_canvas()*entries[0].badge.get_center()
+		await click_at(marker)
+		await frames(5)
+		assert(watch.first.has("CLINIC_ROUTE_MS") and not chart.home_path.points.is_empty())
+		var routed:int=watch.first.CLINIC_ROUTE_MS
+		for i in 2:
+			await click_at(marker)
+			await frames(4)
+		assert(watch.first.CLINIC_ROUTE_MS==routed and routed>=opened)
+	elif not marked:
+		await click_at(chart.get_global_transform_with_canvas()*chart.ReturnButton.get_center())
+		await frames(5)
+		assert(chart.home_path.region=="city" and chart.home_path.objective.is_empty())
 	await hotkey(KEY_ESCAPE)
+	await hotkey(KEY_M)
+	await hotkey(KEY_ESCAPE)
+	assert(watch.first.MAP_OPEN_MS==opened)
+	assert(watch.first.has("CLINIC_ROUTE_MS")==(code=="P02A-day"))
+	assert(not watch.first.has("CLINIC_ENTER_MS"))
 	for obj in shell.arena.catalog.city.objectives:
 		if obj.id=="survey_clinic":
 			shell.arena.player.position=Vector2(obj.position[0]+32,obj.position[1]+8)
 	await frames(5)
+	assert(watch.first.has("CLINIC_ENTER_MS") and not watch.finished and not watch.first.has("CLINIC_FOUND_MS"))
 	await hotkey(KEY_F)
+	assert(watch.finished and watch.first.CLINIC_FOUND_MS>=watch.first.CLINIC_ENTER_MS)
 	assert(state.world.story.clinic.period==state.expedition.period and not shell.panel.visible)
 	if marked:assert(state.quests.active["daily:1:0"].progress==1)
 

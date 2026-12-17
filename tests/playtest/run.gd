@@ -35,16 +35,46 @@ func run():
 		for i in 15: await process_frame
 		shell.request_exit()
 		return
-	# 值班表在首次检查时直接入簿，不会弹出交互面板。
 	if code.begins_with("P02"):
-		var start := Time.get_ticks_msec()
-		while not shell.exiting and is_instance_valid(shell.arena):
-			var s:Dictionary = shell.coordinator.state
-			if not s.expedition.get("active",false) or s.expedition.map_id!="city": break
-			if s.world.get("story",{}).has("clinic"):
-				print("CLINIC_FOUND_MS ",Time.get_ticks_msec()-start)
+		var watch:=ClinicWatch.new()
+		await watch.observe(shell)
+
+# 仅供本地试玩控制台。进房、选路和实际入簿是三个独立事件。
+class ClinicWatch:
+	var first:Dictionary={}
+	var finished:=false
+
+	func record(key:String,elapsed:int):
+		if first.has(key):return
+		first[key]=elapsed
+		print(key," ",elapsed)
+
+	func observe(shell:TrialSession):
+		var start:=Time.get_ticks_msec()
+		var room:=Rect2()
+		for entry in shell.arena.catalog.city.rooms:
+			if entry.id=="clinic":
+				room=shell.arena.geometry.rect(entry.rect)
 				break
-			await process_frame
+		var tree:=shell.get_tree()
+		while is_instance_valid(shell) and not shell.exiting:
+			var s:Dictionary=shell.coordinator.state
+			var elapsed:=Time.get_ticks_msec()-start
+			if not s.expedition.get("active",false) or s.expedition.map_id!="city":break
+			if s.world.get("story",{}).has("clinic"):
+				record("CLINIC_FOUND_MS",elapsed)
+				break
+			var arena=shell.arena
+			if is_instance_valid(arena) and not shell.mounting and not shell.mount_queued and arena.ready_world:
+				if arena.hud.full_map:record("MAP_OPEN_MS",elapsed)
+				var route=arena.hud.map_view.home_path
+				if route.region=="city" and route.objective.get("id")=="survey_clinic":
+					record("CLINIC_ROUTE_MS",elapsed)
+				if room.has_point(arena.projection.world_to_logical(arena.player.position)):
+					record("CLINIC_ENTER_MS",elapsed)
+			await tree.process_frame
+		finished=true
+		if not first.has("CLINIC_FOUND_MS"):print("CLINIC_NOT_RECORDED")
 
 static func launch(shell:TrialSession,code:String) -> bool:
 	var c:Scenarios.Session = shell.coordinator
