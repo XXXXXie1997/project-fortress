@@ -13,6 +13,7 @@ var arena
 var actor
 var armor_icon:TextureRect
 var elapsed := 0.0
+var shown_hp := -1
 
 func setup(shell):
 	arena = shell.arena
@@ -55,7 +56,7 @@ func measure(host:Control, key:String, title:String, icon:Texture2D) -> TextureR
 func _process(dt:float):
 	if not is_visible_in_tree() or not is_instance_valid(actor): return
 	elapsed += dt
-	if elapsed >= 0.1:
+	if elapsed >= 0.1 or ceili(arena.state.player.vitals.hp)!=shown_hp:
 		elapsed = 0
 		update_readings()
 
@@ -71,7 +72,8 @@ func update_readings():
 	readings.level.text = "幸存者    /    等级 %d" % g.level
 	readings.xp.text = "累计经验    %d" % g.xp
 	readings.points.text = "可用天赋点    %d" % g.points
-	readings.hp.text = "%d / %d    体魄加成 +%d" % [ceili(stats.hp), stats.max_hp, effects.max_hp_bonus]
+	shown_hp = ceili(stats.hp)
+	readings.hp.text = "%d / %d    体魄加成 +%d" % [shown_hp, stats.max_hp, effects.max_hp_bonus]
 	var maximum:float = player.get("growth_baseline", {}).get("max_stamina", arena.config.max_stamina)
 	readings.stamina.text = "%d / %d    耐力加成 +%d" % [ceili(combat.stamina), maximum+effects.max_stamina_bonus, effects.max_stamina_bonus]
 	var armor:Dictionary = s.items.get(player.equipment.armor,{})

@@ -8,6 +8,7 @@ var new_button: Button
 var retry_button: Button
 var slot_info: Array[Dictionary] = []
 var pause_origin := false
+var field_alert := preload("res://scripts/relay/field_alert.gd").new()
 var phase_note: Label
 var note_time := 0.0
 var writing := false
@@ -52,6 +53,7 @@ func _ready() -> void:
 	phase_note.vertical_alignment = VERTICAL_ALIGNMENT_CENTER
 	phase_note.mouse_filter = Control.MOUSE_FILTER_IGNORE
 	phase_note.hide()
+	overlay.add_child(field_alert)
 
 func mount_current() -> void:
 	note_time = 0.
@@ -139,6 +141,7 @@ func _process(delta: float) -> void:
 		phase_note.position = Vector2(385,136 if warned else 92) * panel.scale.x
 	var anchor := Vector2(82,285) if overlay_mode == "start" else ((curtain.size-panel.size)*0.5).round()
 	panel.position = anchor * panel.scale.x
+	field_alert.sync(self,delta)
 
 func _overlay_visibility() -> void:
 	if is_instance_valid(arena) and is_instance_valid(arena.player) and arena.player.handling != null:
