@@ -100,9 +100,14 @@ func _physics_process(dt):
  push=push.move_toward(Vector2.ZERO,500*dt)
  if r.mode!='idle':arena.telemetry.engaged+=1
  if velocity.length()>1:arena.telemetry.moving+=1
- move_and_slide()
+ move_infected()
  r.position=[position.x,position.y]
  set_meta('hp',r.vitals.hp);queue_redraw()
+func move_infected():
+ # 双方都解算地面碰撞。只关掉玩家侧的遮罩会让敌人被闪避动作推着走。
+ var block_player:bool=arena.state.player.combat.dodge_left<=0.
+ if get_collision_mask_value(2)!=block_player:set_collision_mask_value(2,block_player)
+ move_and_slide()
 func resolve_attack(aim_position:Vector2):
  arena.telemetry.attacks_total+=1
  if spec.get('ranged',false):

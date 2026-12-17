@@ -31,6 +31,9 @@ var held := false
 var pending_release := {}
 var feedback := ""
 var notice_left := 0.0
+var blocked_for := 0.
+var dodge_tip_delay := 0.
+var dodge_tip := false
 var warning := false
 var recoil := 0.0
 var spread_angle:=0.
@@ -222,6 +225,35 @@ func _physics_process(dt: float) -> void:
 	if not impacts.events.is_empty():impacts.tick(dt)
 	sync_actions(dt,held or focus_lost or session.interface_open())
 
+# 在玩家移动结算后看本帧的真实接触。贴墙、沿敌人侧面滑过或视野外都不提示。
+func pressed_against_enemy() -> bool:
+	if actor.get_slide_collision_count()==0 or actor.get_real_velocity().length_squared()>225.: return false
+	var direction:=movement()
+	if direction.length_squared()<.25: return false
+	for i in actor.get_slide_collision_count():
+		var hit:KinematicCollision2D=actor.get_slide_collision(i)
+		if hit.get_normal().dot(direction)>-.8: continue
+		var body=hit.get_collider()
+		if is_instance_valid(body) and body in actor.arena.targets and actor.arena.enemy_visible_to_player(body):
+			return true
+	return false
+
+func update_dodge_tip(dt:float, blocked:bool, state:Dictionary) -> void:
+	dodge_tip_delay=maxf(0.,dodge_tip_delay-dt)
+	if blocked or notice_left>0 or actor.arena.hud.opened or actor.progression_ui_blocked \
+			or state.dodge_left>0 or state.dodge_cooldown>0 or state.exhausted or state.stamina<=0 \
+			or not actor.arena.has_method("enemy_visible_to_player") or not actor.arena.state.expedition.get("active",false) \
+			or not pressed_against_enemy():
+		dodge_tip=false
+		blocked_for=0.
+		return
+	blocked_for+=dt
+	if blocked_for>=1.75:
+		dodge_tip=false
+	elif blocked_for>=.35 and dodge_tip_delay<=0.:
+		dodge_tip=true
+		dodge_tip_delay=12.
+
 func sync_actions(dt: float, blocked: bool) -> void:
 	var state: Dictionary = actor.arena.state.player.combat
 	var current: Dictionary = actor.item()
@@ -264,6 +296,7 @@ func sync_actions(dt: float, blocked: bool) -> void:
 			hint("电容不足   R 充电",true)
 	was_down = down
 	last_cooldown = actor.cooldown
+	update_dodge_tip(dt,blocked,state)
 	queue_redraw()
 
 static func notice_position(foot:Vector2,width:float) -> Vector2:
@@ -349,9 +382,18 @@ func _draw() -> void:
 	draw_stamina(cursor,state.exhausted,split)
 	if damage_flash > 0:
 		draw_arc(foot+Vector2.UP*27,34,0.,TAU,32,Color(damage_color,damage_flash*3.),2.)
-	if notice_left <= 0: return
+	if notice_left <= 0 and not dodge_tip: return
 	var font := Screen.headline()
 	var text_size := maxi(17,ceili(10./factor))
+	if dodge_tip and notice_left<=0:
+		var at:=notice_position(foot,130.)
+		if at.y<foot.y:at.y-=58.
+		var key: String="空格" if InputBindings.KEYS.dodge==KEY_SPACE else OS.get_keycode_string(InputBindings.KEYS.dodge)
+		draw_rect(Rect2(at,Vector2(130,38)),INK)
+		draw_rect(Rect2(at+Vector2(5,5),Vector2(56,28)),Screen.ICE)
+		draw_string(font,at+Vector2(5,26),key,HORIZONTAL_ALIGNMENT_CENTER,56,text_size,INK)
+		draw_string(font,at+Vector2(61,26),"闪避",HORIZONTAL_ALIGNMENT_CENTER,68,text_size,Screen.PAPER)
+		return
 	var width := ceilf(font.get_string_size(feedback,HORIZONTAL_ALIGNMENT_LEFT,-1,text_size).x)+26.
 	var origin := notice_position(foot,width)
 	var alpha := minf(1.,notice_left*9.)

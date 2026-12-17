@@ -20,7 +20,7 @@ func _physics_process(dt):
  if geometry.approach_side(arena.grid.world_to_logical(position),arena.state.base.bounds) and not geometry.approach_side(arena.grid.world_to_logical(goal),arena.state.base.bounds):goal=arena.grid.logical_to_world(arena.gate_logical)
  velocity=arena.walk_direction(position,goal)*spec.speed if position.distance_to(goal)>spec.range*0.65 and r.attack_left<=0 else Vector2.ZERO
  velocity+=arena.separation(self)*35
- move_and_slide()
+ move_infected()
  r.position=[position.x,position.y];set_meta('hp',r.vitals.hp);queue_redraw()
 func visible_to_player()->bool:return true
 
