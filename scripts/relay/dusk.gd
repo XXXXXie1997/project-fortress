@@ -42,8 +42,10 @@ static func assess(s:Dictionary, cycle:DayCycle, fee:=0) -> Dictionary:
 		if building.type == "turret": turrets += 1
 	for person in snap.base.get("residents",[]):
 		if person.get("hp",0)>0: residents += 1
+	var collapse:=cycle.defense.automatic_collapse(snap,score)
 	var reason := ""
-	if not station: reason = "能源站停用，无法供电"
+	if collapse:reason="自动防守会失守"
+	elif not station: reason = "能源站停用，无法供电"
 	elif score.raw_power <= 0: reason = "暂无可用居民或炮塔"
 	elif score.energy <= 0: reason = "基地储能已耗尽"
 	elif score.raw_power > score.power: reason = "电力只够发挥 %s 战力" % precise(score.power)
@@ -65,7 +67,7 @@ static func assess(s:Dictionary, cycle:DayCycle, fee:=0) -> Dictionary:
 		"turrets":turrets,"residents":residents,"reason":reason,"station":station,
 		"day":day,"stage":stage,"tomorrow":next,"surge":signals.surge,"disturbance":signals.disturbance,
 		"broadcast":signals.broadcast,"capped":signals.capped,
-		"warning":cycle.defense.warning_state(s).visible}
+		"collapse":collapse,"warning":cycle.defense.warning_state(s).visible}
 
 static func sources(view:Dictionary) -> Array:
 	var flags := []
@@ -85,7 +87,7 @@ static func signs(view:Dictionary) -> String:
 	return "    /    ".join(flags)
 
 static func tone(view:Dictionary) -> Color:
-	return Danger if view.rating=="weak" else (Screen.ICE if view.rating=="advantage" else Screen.AMBER)
+	return Danger if view.get("collapse",false) or view.rating=="weak" else (Screen.ICE if view.rating=="advantage" else Screen.AMBER)
 
 static func number(value:float) -> String:
 	return String.num(value,1).trim_suffix(".0")
@@ -174,7 +176,8 @@ func setup(session, action:String, map_id:String, point:String, receive:=false):
 			pick.add_theme_stylebox_override("normal",Screen.flat(Color("18413f"),Screen.ICE,14))
 		receiver_hint(left)
 	spacer(left)
-	layout.line(left,"自动防守  %s  /  %s" % [plan.label,plan.reason],tint,18,true)
+	var reason:String="设施损伤过重" if plan.collapse else plan.reason
+	layout.line(left,"自动防守  %s  /  %s" % [plan.label,reason],tint,18,true)
 	caption(left,"自动防守只算居民和炮塔，充护盾不加战力。",Dim,16)
 	var top := HBoxContainer.new()
 	top.add_theme_constant_override("separation", 12)
@@ -200,32 +203,39 @@ func setup(session, action:String, map_id:String, point:String, receive:=false):
 			for goal in goals.split("  ·  "):
 				Screen.line(route,goal,Screen.AMBER,17)
 		preload("res://scripts/relay/departure_load.gd").bag_row(right,shell.arena)
-		caption(right,"基地自动防守。带回的物资明早能用。",Screen.PAPER)
+		caption(right,"夜探期间由基地自动防守。" if plan.collapse else "基地自动防守。带回的物资明早能用。",Screen.PAPER)
 	elif mode=="manual":
 		caption(right,"耗电看实战。要是你倒下，基地会接手防守。",Screen.PAPER)
 	else:
 		caption(right,"你休息一晚，基地自动防守。",Screen.PAPER)
+	var will_fall:bool=plan.collapse and mode!="manual"
 	if mode!="manual":
-		var remaining := "发电前剩余" if plan.station else "停用中的存电"
+		var remaining := "战后剩余" if will_fall else ("发电前剩余" if plan.station else "停用中的存电")
 		reading(right,"防守用 %s 电"%precise(plan.cost),"%s %s 电"%[remaining,precise(plan.remaining)],
 			"power",Screen.ICE if plan.station and plan.remaining>0 else Danger)
-	caption(right,dawn_hint(plan,mode),Screen.ICE if plan.generation>0 else Screen.AMBER,16)
+	if not will_fall:caption(right,dawn_hint(plan,mode),Screen.ICE if plan.generation>0 else Screen.AMBER,16)
 	var notice:=broadcast_notice(shell.coordinator.state)
 	var info:=signs(plan)
 	if not notice.is_empty() and not plan.broadcast:
 		info+=("    /    " if not info.is_empty() else "")+notice
 	if not info.is_empty():caption(right,info,Screen.AMBER)
-	if plan.warning: caption(right, "基地快守不住了，先修建筑再守夜。",Danger)
-	match plan.rating:
-		"weak":
-			if not plan.warning: caption(right, "自动防守很吃力，注意保护建筑。" if mode=="manual" else "可能守不住。可取消后按 F1 亲自守夜。",Danger,18)
-		"critical": caption(right, "居民可能阵亡，建筑也可能受损。" if plan.residents>0 else "双方实力接近，建筑可能严重受损。",Screen.AMBER)
-		"advantage": caption(right, "左侧战力只算自动防守，没算上你。" if mode=="manual" else "我们占上风，建筑仍可能受损。",Screen.ICE)
+	if will_fall:
+		caption(right,"现在%s，基地会失守。"%("去夜探" if explore else "休息"),Danger,18)
+		caption(right,"取消后按 F1 亲自守夜，或按 B 维修再评估。",Screen.PAPER,16)
+	else:
+		if plan.warning:caption(right,"基地快守不住了，先修建筑再守夜。",Danger)
+		match plan.rating:
+			"weak":
+				if not plan.warning: caption(right, "自动防守很吃力，注意保护建筑。" if mode=="manual" else "可能守不住。可取消后按 F1 亲自守夜。",Danger,18)
+			"critical": caption(right, "居民可能阵亡，建筑也可能受损。" if plan.residents>0 else "双方实力接近，建筑可能严重受损。",Screen.AMBER)
+			"advantage": caption(right, "左侧战力只算自动防守，没算上你。" if mode=="manual" else "我们占上风，建筑仍可能受损。",Screen.ICE)
 	spacer(right)
-	var commit:Button = shell.button("确认行动    /    接受风险" if plan.rating=="weak" else "确认行动", submit, true)
+	var label:="确认行动    /    接受风险" if plan.rating=="weak" else "确认行动"
+	if will_fall:label="确认行动    /    接受失守"
+	var commit:Button = shell.button(label, submit, true)
 	commit.reparent(right, false)
 	Works.decorate(commit,"approve")
-	if plan.rating=="weak": commit.add_theme_stylebox_override("normal",Screen.flat(Danger,Screen.PAPER,14))
+	if will_fall or plan.rating=="weak": commit.add_theme_stylebox_override("normal",Screen.flat(Danger,Screen.PAPER,14))
 	var cancel:Button = shell.button("取消    /    返回整备",shell.cancel_overlay)
 	cancel.reparent(right,false)
 	Works.decorate(cancel,"return")

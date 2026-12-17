@@ -193,6 +193,30 @@ func crowded_preview():
 	await snapshot("mixed")
 	await hotkey(KEY_ESCAPE)
 
+func collapse_warning():
+	var copy:=baseline.duplicate(true)
+	for b in copy.base.buildings.values():b.durability=b.maximum*0.5
+	await branch(copy)
+	var original:=WorldState.encode(state)
+	for mode in ["rest","explore","manual"]:
+		shell.confirm_night(mode,"suburbs","south")
+		await inspect_dusk("collapse-"+mode)
+		var view=shell.rows.get_child(1)
+		var choice:Button=find_button(shell.rows,"确认行动")
+		assert(view.plan.collapse and not view.plan.warning and not choice.disabled)
+		assert(choice.text.contains("接受失守")==(mode!="manual"))
+		assert(has_line("维修再评估")==(mode!="manual"))
+		assert(has_line("明早可发")==(mode=="manual"))
+		assert(not has_line("明早 +"))
+		await hotkey(KEY_ESCAPE)
+		assert(WorldState.encode(state)==original)
+	for b in state.base.buildings.values():
+		if b.type in ["warehouse","generator"]:b.durability=b.maximum
+	await hotkey(KEY_F2)
+	await inspect_dusk("repaired-core")
+	assert(not shell.rows.get_child(1).plan.collapse and not has_line("维修再评估"))
+	await hotkey(KEY_ESCAPE)
+
 func dates():
 	var copy:=baseline.duplicate(true)
 	var quests:QuestService=c.services.quests
@@ -285,6 +309,7 @@ func run():
 	await receiver()
 	await capacity()
 	await crowded_preview()
+	await collapse_warning()
 	await dates()
 	await compare_paths()
 	print("RELAY_DUSK_PASS paths=3 icons=40 ratings=3 periodic=36 stage=1->2 event=3 ",root.size)

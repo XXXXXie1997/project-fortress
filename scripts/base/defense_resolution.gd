@@ -1,5 +1,7 @@
 class_name DefenseResolution
 extends RefCounted
+const MIN_ATTACK_ROLL:=0.85
+const MIN_DEFEAT_DAMAGE:=0.5
 var config: Dictionary = JSON.parse_string(FileAccess.get_file_as_string("res://data/threat.json"))
 func capture(s: Dictionary, enemy_power: float, id: String) -> Dictionary:
 	var weights := {}
@@ -30,7 +32,7 @@ func resolve(snapshot: Dictionary) -> Dictionary:
 	var assessment := evaluate(snapshot)
 	var rng := RandomNumberGenerator.new()
 	rng.state = int(snapshot.rng_state)
-	var winning: bool = assessment.rating == "advantage" or assessment.power >= snapshot.enemy_power * rng.randf_range(0.85, 1.15)
+	var winning: bool = assessment.rating == "advantage" or assessment.power >= snapshot.enemy_power * rng.randf_range(MIN_ATTACK_ROLL, 1.15)
 	var spent := automatic_cost(snapshot,assessment)
 	out.base.energy_store.energy -= spent
 	var destroyed: Array = []
@@ -44,7 +46,7 @@ func resolve(snapshot: Dictionary) -> Dictionary:
 			continue
 		var b: Dictionary = out.base.buildings[id]
 		if b.durability <= 0: continue
-		var damage := float(b.maximum) * (rng.randf_range(0.0, 0.03) if winning else rng.randf_range(0.5, 1.0))
+		var damage := float(b.maximum) * (rng.randf_range(0.0, 0.03) if winning else rng.randf_range(MIN_DEFEAT_DAMAGE, 1.0))
 		b.durability = maxf(minf(float(b.durability), 1.0) if winning else 0.0, float(b.durability) - damage)
 		if b.durability == 0: destroyed.append(id)
 	var dead: Array = []
@@ -58,12 +60,23 @@ func resolve(snapshot: Dictionary) -> Dictionary:
 	out.result = {"energy_spent":spent,"destroyed":destroyed,"dead":dead,"held":not lost(out),"loot":config.loot.duplicate(true)}
 	return out
 func lost(snapshot: Dictionary) -> bool:
+	return _loss_threshold(snapshot,0.)
+
+# 仅在自动防守连最低强度都打不过、且最小战损也足以失守时预警。
+# 不读取随机序列，不把本次预计战损计入当前基地损毁。
+func automatic_collapse(snapshot:Dictionary, assessment:Dictionary)->bool:
+	if assessment.rating=="advantage" or assessment.power>=snapshot.enemy_power*MIN_ATTACK_ROLL:return false
+	return _loss_threshold(snapshot,MIN_DEFEAT_DAMAGE)
+
+func _loss_threshold(snapshot:Dictionary, damage_floor:float)->bool:
 	var total := 0.0
 	var damage := 0.0
 	for id in snapshot.weights:
 		var weight := float(snapshot.weights[id])
 		total += weight
-		if not snapshot.base.buildings.has(id) or snapshot.base.buildings[id].durability <= 0: damage += weight
+		var building:Dictionary=snapshot.base.buildings.get(id,{})
+		if building.is_empty() or building.durability<=0 or (damage_floor>0 and building.durability<=building.maximum*damage_floor):
+			damage += weight
 	return total > 0 and damage / total >= float(config.loss_threshold)
 
 # Presentation only. Frozen night weights are paired with CURRENT buildings.
