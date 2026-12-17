@@ -22,12 +22,20 @@ func run():
 	assert(p.visible and p.remote_location()=="warehouse" and scrap()==1)
 	await dismiss()
 	assert(inv.count(state,"scrap","bag")==1)
+	# Mounting a new world during the fade must discard the old return action.
+	panel=shell.arena.player.progression_panel
+	ledger=panel.presentation.journal
+	await kiosk()
+	await select_task(Fetch)
+	await use("打开背包")
+	p.close_panel()
 	assert(c.depart("suburbs","south").ok)
 	shell.queue_mount()
 	await mounted()
 	for enemy in shell.arena.targets:enemy.set_physics_process(false)
 	panel=shell.arena.player.progression_panel
 	ledger=panel.presentation.journal
+	assert(not panel.visible and not shell.interface_open())
 	await snapshot("hud")
 	await hotkey(KEY_M)
 	var chart=shell.arena.hud.navigator
@@ -66,11 +74,20 @@ func run():
 	await audit("terminal")
 	await use("打开背包")
 	await frames(12)
+	assert(p.presentation.delivery.stored==1 and p.presentation.delivery.target=="scrap")
+	await snapshot("store")
 	var goods:Dictionary=inv.items_in(state,"bag").filter(func(i):return i.definition_id=="scrap")[0]
 	await click_at(item(goods.id),true)
 	await frames(8)
 	assert(scrap()==2 and inv.count(state,"scrap","bag")==0)
-	await dismiss()
+	assert(p.presentation.delivery.stored==2)
+	await snapshot("stored")
+	await hotkey(KEY_ESCAPE)
+	assert(not p.visible and p.presentation.delivery.is_empty())
+	assert(panel.visible and panel.terminal and ledger.current==Fetch and ledger.selected.ready)
+	assert(not command("确认交付").disabled and scrap()==2)
+	await audit("returned")
+	await hotkey(KEY_ESCAPE)
 	await hotkey(KEY_F3)
 	assert(not find_button(shell.rows,"打开背包") and contains_line("有任务已做完"))
 	await hotkey(KEY_ESCAPE)

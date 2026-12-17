@@ -189,17 +189,22 @@ func quest_action(action:String,id:String):
  else:result(quests.call(action,actor.arena.state,id,terminal and at_base()).ok)
 
 func try_terminal()->bool:
- if not at_base():return false
+ var kind:=terminal_in_range()
+ if kind.is_empty():return false
+ open_view('technology' if kind=='technology' else 'quests',true)
+ return true
+
+func terminal_in_range()->String:
+ if not at_base():return ""
  var projection=actor.arena.get('grid')
- if projection==null:return false
+ if projection==null:return ""
  for building in actor.arena.state.base.get('buildings',{}).values():
   if building.type not in ['technology','quest'] or building.durability<=0:continue
   var catalog:Dictionary=JSON.parse_string(FileAccess.get_file_as_string('res://data/buildings.json'))
   var size:Array=catalog.types[building.type].size
   var point:Vector2=projection.logical_to_world((Vector2(building.cell[0],building.cell[1])+Vector2(size[0],size[1])*0.5)*48)
-  if actor.position.distance_to(point)<100:
-   open_view('technology' if building.type=='technology' else 'quests',true);return true
- return false
+  if actor.position.distance_to(point)<100:return building.type
+ return ""
 func quest_details(definition:Dictionary)->String:
  var region:String={'suburbs':'郊区','city':'城区','armory':'武器库'}.get(definition.get('region',''),'待探索区域')
  var objective:String={'kill':'击败感染者','reach':'调查目标','deliver':'提交'+preload("res://scripts/content/catalog.gd").item_name(definition.target)}.get(definition.objective,'完成目标')

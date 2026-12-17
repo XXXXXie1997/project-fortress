@@ -23,6 +23,7 @@ var cards := {}
 var navigation:Array[Button] = []
 var selected := {}
 var offset := 0
+var resume_card:Dictionary={}
 
 func _init(owner_ui):
 	ui = owner_ui
@@ -33,8 +34,9 @@ func begin():
 	section = ""
 	topic = ""
 	archive = ""
-	current = ""
-	offset = 0
+	current = resume_card.get("id","")
+	offset = resume_card.get("scroll",0)
+	resume_card.clear()
 	abandoning = false
 
 func signature() -> Array:
@@ -383,9 +385,25 @@ func open_supplies(token:int):
 	var p=ui.presentation
 	if not p.live(token) or not p.permitted() or selected.stock.get("deposit",0)<=0: return
 	var inventory:InventoryPanel=ui.actor.arena.management.inventory_panel
+	var bookmark:={"id":current,"instance":selected.instance,"scroll":list.scroll_vertical,
+		"terminal":p.terminal("quest"),"day":report.s.day,"phase":report.s.phase}
 	ui.close()
 	inventory.at_base=true
 	inventory.open_panel()
+	inventory.presentation.show_delivery(selected.target,selected.total,resume_supplies.bind(token,bookmark))
+
+func resume_supplies(token:int,bookmark:Dictionary):
+	if not is_instance_valid(ui) or not ui.is_inside_tree() or ui.get_tree().paused: return
+	var shell=ui.actor.arena.session_context.shell
+	if shell.exiting or shell.mounting or shell.mount_queued or shell.arena!=ui.actor.arena or shell.interface_open(): return
+	if ui.presentation.serial!=token or not ui.presentation.permitted(): return
+	var s:Dictionary=report.s
+	if s.session.location!="base" or s.day!=bookmark.day or s.phase!=bookmark.phase: return
+	var task:Dictionary=s.quests.active.get(bookmark.id,{})
+	if task.get("instance")!=bookmark.instance or (task.deadline>0 and task.deadline<=s.day): return
+	# A journal shortcut never grants remote access to the terminal.
+	resume_card=bookmark
+	ui.open_view("quests",bookmark.terminal and ui.terminal_in_range()=="quest")
 
 func select(id:String, token:int):
 	if not ui.presentation.live(token,true): return

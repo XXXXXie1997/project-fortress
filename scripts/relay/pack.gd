@@ -34,6 +34,7 @@ var quick_counts:=PackedInt32Array()
 var carried:=0
 var burden:Dictionary={}
 var packing_goal:Callable
+var delivery:Dictionary={}
 var packing:Dictionary={}
 var world:Node
 var last_point:=Vector2.ZERO
@@ -179,6 +180,33 @@ static func load_info(weight:float,limit:float,config:Dictionary)->Dictionary:
 	if limit>=0.:amount_text+=" / "+String.num(limit,2).trim_suffix(".0")
 	return {"ratio":ratio,"active":active,"cue":cue,"effects":effects,"weight":"负重  "+amount_text+" kg"}
 
+# The marker belongs to one opening of the shared bag. A new opening
+# cancels the previous fade and its return to the quest list.
+func show_delivery(target:String,required:int,resume:Callable):
+	delivery={"target":target,"required":required,"stored":-1,"carried":p.inventory.count(p.state,target,"bag")}
+	close.text="返回   Esc"
+	p.movement_lock_changed.connect(end_delivery.bind(resume),CONNECT_ONE_SHOT)
+	for item in p.visible_items("bag"):
+		if item.definition_id!=target: continue
+		p.grid_hscroll[0].value=item.cell[0]*p.cell_size(false)
+		p.grid_vscroll[0].value=item.cell[1]*p.cell_size(false)
+		break
+	refresh_delivery()
+
+func refresh_delivery():
+	if delivery.is_empty(): return
+	var stored:int=p.inventory.count(p.state,delivery.target,"warehouse")
+	if stored==delivery.stored: return
+	delivery.stored=stored
+	queue_redraw()
+
+func end_delivery(_locked:bool,resume:Callable):
+	delivery.clear()
+	close.text="关闭   Esc"
+	if p.closing: p.transition.finished.connect(resume,CONNECT_ONE_SHOT)
+	queue_redraw()
+	for surface in p.grid_surfaces: surface.queue_redraw()
+
 # A field pickup may request a read-only preview for this opening only.
 func show_packing_goal(assess:Callable):
 	packing_goal=assess
@@ -290,6 +318,7 @@ func title(item:Dictionary)->String:
 
 func _process(_dt):
 	if not is_visible_in_tree() or p.state.is_empty() or p.closing:return
+	refresh_delivery()
 	var hp:float=p.state.player.get("vitals",{}).get("hp",-1.)
 	var charge:=0.
 	var amounts:={}
@@ -300,6 +329,9 @@ func _process(_dt):
 		ids.append(item.id)
 	var counts:=PackedInt32Array()
 	for key in p.state.player.quick:counts.append(amounts.get(key,0))
+	if not delivery.is_empty() and delivery.carried!=amounts.get(delivery.target,0):
+		delivery.carried=amounts.get(delivery.target,0)
+		queue_redraw()
 	var signature:=hash([ids,amounts])
 	# Items can be consumed and replenished without a grid action.
 	if signature!=carried and p.gesture.is_empty() and not p.closing:
@@ -333,7 +365,15 @@ func _draw():
 	label(Vector2(66,33),heading,Paper,24,true)
 	if not p.feedback.visible:
 		label(Vector2(243,31),"第 %d 天"%p.state.day,Dim)
-		if not selecting and burden.get("active",false):
+		if not delivery.is_empty():
+			var title:=preload("res://scripts/content/catalog.gd").item_name(delivery.target)
+			var missing:int=delivery.required-delivery.stored
+			var hint:="%s已存够，返回查看任务"%title
+			if missing>0:
+				hint="还差 %d 份%s，双击可整组入库"%[missing,title] if delivery.carried>0 else "背包里没有%s，仓库还差 %d 份"%[title,missing]
+			draw_texture_rect(Art.icon(delivery.target),Rect2(356,7,34,34),false)
+			label(Vector2(400,31),hint,Gold if missing>0 else Ice,18,true,530)
+		elif not selecting and burden.get("active",false):
 			label(Vector2(360,31),burden.effects,Gold,17,true,554,HORIZONTAL_ALIGNMENT_CENTER)
 		if last_hp>=0.:label(Vector2(755,31),"生命  %d / %d"%[ceili(last_hp),p.state.player.vitals.max_hp],Red if last_hp<30 else Paper,17,true,338.,HORIZONTAL_ALIGNMENT_RIGHT)
 	sheet(0,406,617,Gold)
@@ -495,6 +535,13 @@ func draw_item(canvas:Control,area:Rect2,item:Dictionary):
 	var highlight:bool=p.hover_id==item.id
 	var colors:=Color("35352e") if focused else (Color("2b4550") if highlight else Tile)
 	var outline:=Gold if focused else (Ice if highlight else Color("3e545b"))
+	if not delivery.is_empty() and item.definition_id==delivery.target:
+		if item.container_id=="bag" and delivery.stored<delivery.required:
+			highlight=true
+			outline=Gold
+		elif item.container_id=="warehouse":
+			highlight=true
+			outline=Ice
 	canvas.draw_rect(area.grow(-1),colors)
 	canvas.draw_rect(area.grow(-1),outline,false,2. if focused or highlight else 1.)
 	var stack:bool=item.quantity>1
