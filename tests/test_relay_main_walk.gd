@@ -34,6 +34,11 @@ func follow_route(returning:bool,leave_early:=false):
 	print("PATH ",route.title," ",route.points)
 	await snapshot("escape" if returning else "outbound")
 	await key(KEY_M)
+	await walk_line()
+
+func walk_line():
+	var arena=shell.arena
+	var route=arena.hud.navigator.home_path
 	for tick in 1800:
 		if not state.expedition.get("active",false):await stop_route("探索中断")
 		var pos:Vector2=arena.player.position
@@ -115,8 +120,7 @@ func run():
 	await mounted()
 	log_stage("morning")
 	assert(state.day==2 and "city" in state.world.exploration.unlocked)
-	assert(shell.phase_note.text.contains("废弃城区已开放") and shell.phase_note.visible)
-	assert(shell.phase_note.text.contains("接下一条主线" if later else "按 F1"))
+	verify_arrival(later)
 	await snapshot("morning")
 	var sample:=state.duplicate(true)
 	sample.day+=1
@@ -133,6 +137,10 @@ func run():
 	assert(city.text.contains("恢复通信")!=later)
 	assert(shell.rows.find_children("*","Label",true,false).any(func(l):return l.text.contains("接下一条主线"))==later)
 	await second_day()
+
+func verify_arrival(later:bool):
+	assert(shell.phase_note.text.contains("废弃城区已开放") and shell.phase_note.visible)
+	assert(shell.phase_note.text.contains("接下一条主线" if later else "按 F1"))
 
 func second_day():
 	print("MAIN_WALK_PASS ",encounters)

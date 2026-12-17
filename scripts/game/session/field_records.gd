@@ -29,6 +29,8 @@ static func examine(s:Dictionary, quests:QuestService, point:Dictionary) -> Stri
 		if missing>0:return "通信站已启动。还缺 %d 份废料，看看站里的保险箱。"%missing
 		if need>0:return "通信站已启动。回基地先存入 %d 份废料，再交任务。"%need
 		return "通信站已启动。仓库里的废料够了，回基地交任务。"
+	if point.quest_target=="map_1_relay" and Road.signal_known(s):
+		return "调查完成。十七路有人求救，按 M 选电台或撤离点。"
 	return "调查完了，回基地找任务终端交任务。" if recorded else "请在基地任务终端核对主线"
 
 static func clinic_note(entry:Dictionary) -> String:

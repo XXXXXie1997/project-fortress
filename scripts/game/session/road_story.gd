@@ -30,6 +30,11 @@ static func waiting(s:Dictionary) -> Dictionary:
 static func locked(s:Dictionary) -> bool:
 	return not bus(s).is_empty() or has_driver(s) or s.threat.events.has(STOP)
 
+# 中继记录是可选电台线索，收听和离开都不会消耗它。
+static func signal_known(s:Dictionary)->bool:
+	var known:bool=s.quests.active.get("main_1",{}).get("progress",0)>0 or s.quests.completed.has("main_1")
+	return known and not locked(s)
+
 static func select(s:Dictionary, services:Dictionary, action:String) -> Dictionary:
 	# Invoked on a private trial by the coordinator, after checking proximity.
 	if not s.expedition.get("active",false) or s.expedition.map_id!="suburbs":

@@ -211,6 +211,13 @@ func read_markers():
 					labels.back().tag="指路中"
 					if not home_path.points.is_empty():labels.back().point=map_point(home_path.target)
 			break
+	if id=="suburbs" and Guide.Road.signal_known(arena.state):
+		for event in territory.events:
+			if event.id!=Guide.Road.STOP:continue
+			var tracking:bool=home_path.order==home_path.RADIO
+			mark(event.id,"objective",event.position,"十七路电台","指路中" if tracking else "可选 · 收听")
+			labels.back().merge({"active":true,"objective":event,"order":home_path.RADIO})
+			break
 	var driver:=Guide.Road.waiting(arena.state)
 	var at_depot:bool=driver.get("map_id")=="armory"
 	if id=="armory" and at_depot:
@@ -337,7 +344,7 @@ func draw_header():
 	var enabled:bool=not home_path.region.is_empty() and home_path.objective.is_empty()
 	var route_note:="撤离回基地"
 	if not home_path.region.is_empty():
-		route_note="到撤离点按 F" if enabled else "再点任务取消"
+		route_note="到撤离点按 F" if enabled else "再点一次取消"
 		if home_path.points.is_empty():route_note="暂时无法指路"
 	text_at(Vector2(843,670),route_note,Dim,16,true,184,HORIZONTAL_ALIGNMENT_CENTER)
 	var hot:=ReturnButton.has_point(pointer)
@@ -354,7 +361,7 @@ func draw_index():
 	text_at(Vector2(880,115),"地点索引",Paper,21,true)
 	var n:=labels.size()
 	if labels.any(func(e):return e.has("objective")):
-		text_at(Vector2(992,115),"点任务指路",Gold,16,true)
+		text_at(Vector2(992,115),"点击指路",Gold,16,true)
 	var visible_count:=mini(n,row_limit())
 	first=clampi(first,0,n-visible_count)
 	var right:="共 %d 处"%n if n<=visible_count else "滚轮    %d–%d / %d"%[first+1,first+visible_count,n]
