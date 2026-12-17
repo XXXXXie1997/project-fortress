@@ -630,10 +630,12 @@ func show_departures(night: bool) -> void:
 	list.add_child(places)
 	rows.add_child(list)
 	var regions:Array = state.world.exploration.unlocked.duplicate()
-	regions.sort_custom(func(a,b): return not Guide.summary(jobs,a).is_empty() and Guide.summary(jobs,b).is_empty())
+	var destinations:={}
+	for area:String in regions:destinations[area]=Guide.destination(state,jobs,area)
+	regions.sort_custom(func(a,b): return not destinations[a].is_empty() and destinations[b].is_empty())
 	for id: String in regions:
 		var map: Dictionary = coordinator.services.exploration.maps[id]
-		var goals := Guide.summary(jobs,id)
+		var goals:String = destinations[id]
 		for point: String in state.world.exploration.spawns[id]:
 			var pick := button("%s   /   %s" % [map.title, map.points[point].get("label", point)], func():
 				if night: confirm_night("explore", id, point)

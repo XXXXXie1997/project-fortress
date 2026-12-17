@@ -3,6 +3,7 @@ extends Control
 const Screen=preload("res://scripts/relay/screen.gd")
 const Works=preload("res://scripts/relay/works.gd")
 const Layout=preload("res://scripts/ui/pixel_layout.gd")
+const Road=preload("res://scripts/game/session/road_story.gd")
 const Geometry=preload("res://scripts/base/base_geometry.gd")
 const Names=preload("res://scripts/relay/yard_markers.gd").Text
 const Symbols={"warehouse":"warehouse","technology":"upgrade","quest":"plans","workstation":"bench",
@@ -25,6 +26,7 @@ var selected:=""
 var pinned:=""
 var contacts:=PackedVector2Array()
 var player_at:=Vector2.ZERO
+var visitor_at:=Vector2.INF
 
 func _ready():
 	hud=get_parent()
@@ -95,6 +97,10 @@ func _process(_dt):
 	scale_map=minf((Plot.size.x-64.)/box.size.x,(Plot.size.y-50.)/box.size.y)
 	offset=Plot.get_center()-box.get_center()*scale_map
 	player_at=at(arena.player.global_position)
+	var guest:=Road.waiting(arena.state)
+	visitor_at=Vector2.INF
+	if guest.get("map_id")=="base":
+		visitor_at=project(Vector2(guest.logical_position[0],guest.logical_position[1]))
 	contacts.clear()
 	for enemy in arena.targets:
 		if seen(arena,enemy):contacts.append(at(enemy.global_position))
@@ -175,6 +181,20 @@ func facilities():
 		line(base+Vector2(215,0),detail,Alert if offline else Ice,17,111,HORIZONTAL_ALIGNMENT_RIGHT)
 	line(Vector2(888,605),"红框标出停用设施",Alert)
 
+func draw_visitor():
+	if not visitor_at.is_finite():return
+	var side:=1. if visitor_at.x<Plot.get_center().x else -1.
+	var spot:=visitor_at+Vector2(58.*side,-63.)
+	var badge:=Rect2(spot-Vector2(51,17),Vector2(102,34))
+	draw_line(visitor_at,spot,Ink,5.)
+	draw_line(visitor_at,spot,Gold,2.)
+	draw_circle(visitor_at,10,Ink)
+	draw_circle(visitor_at,7,Gold,false,3.)
+	draw_rect(badge,Ink)
+	draw_rect(Rect2(badge.position,Vector2(3,34)),Gold)
+	draw_texture(Works.icon("resident"),badge.position+Vector2(6,1))
+	line(badge.position+Vector2(44,24),"林秋",Gold,19)
+
 func _draw():
 	draw_rect(Rect2(Vector2.ZERO,size),Ink)
 	draw_rect(Rect2(Vector2.ZERO,size),Edge,false,2.)
@@ -187,6 +207,7 @@ func _draw():
 	line(Vector2(1051,111),"可用 / 总数",Dim,17,164,HORIZONTAL_ALIGNMENT_RIGHT)
 	terrain()
 	facilities()
+	draw_visitor()
 	for p in contacts:
 		if Plot.grow(-7.).has_point(p):
 			draw_circle(p,7,Ink)

@@ -140,7 +140,7 @@ func setup(session, action:String, map_id:String, point:String, receive:=false):
 		var map:Dictionary = shell.coordinator.services.exploration.maps[region]
 		layout.line(right, "%s    /    %s" % [map.title,map.points[spawn].get("label","已知起点")], Screen.ICE,19,true)
 		var guide = preload("res://scripts/relay/objective_guide.gd")
-		var goals:String = guide.summary(guide.collect(shell.coordinator.state,shell.coordinator.services.quests.config.definitions),region)
+		var goals:String = guide.destination(shell.coordinator.state,guide.collect(shell.coordinator.state,shell.coordinator.services.quests.config.definitions),region)
 		if not goals.is_empty(): caption(right,goals,Screen.AMBER,17)
 		caption(right,"今晚基地会自己防守。你带回来的物资，明早才能用。",Screen.PAPER)
 	elif mode=="manual":

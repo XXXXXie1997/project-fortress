@@ -21,6 +21,12 @@ static func full(s:Dictionary) -> bool:
 static func has_driver(s:Dictionary) -> bool:
 	return DRIVER in s.base.get("recruited_sources",[])
 
+# 仅展示正在等玩家的本人，不为满员回信、已加入或离队的人补造标记。
+static func waiting(s:Dictionary) -> Dictionary:
+	var candidate:Dictionary=s.world.get("recruitment",{}).get("candidates",{}).get(DRIVER,{})
+	if candidate.is_empty() or candidate.accepted or has_driver(s):return {}
+	return candidate
+
 static func locked(s:Dictionary) -> bool:
 	return not bus(s).is_empty() or has_driver(s) or s.threat.events.has(STOP)
 
@@ -74,7 +80,7 @@ static func update_arrival(s:Dictionary) -> String:
 	match entry.get("outcome",""):
 		"letter": return "林秋来信　「我已平安到站，别给我留床位了。」"
 		"arrived":
-			if not has_driver(s): return "十七路到站　林秋在基地东门附近等你。"
+			if not has_driver(s): return "林秋来基地了。按 M 看她在哪儿，靠近按 F 交谈。"
 	return ""
 
 static func description(s:Dictionary) -> String:
@@ -83,9 +89,9 @@ static func description(s:Dictionary) -> String:
 		return "车灯亮过两次。驾驶座上只留下一张旧车票。"
 	match bus(s).get("outcome",""):
 		"letter": return "林秋来信　「我已平安到站，别给我留床位了。」"
-		"depot": return "纸条上写着「武器库，东侧维修坪」。她还在等人。"
+		"depot": return "林秋在封锁武器库东侧的维修坪等你。按 M 看路线，靠近按 F 交谈。"
 		"pending": return "车灯闪了两次。林秋明早到，远处也传来了回声。"
-		"arrived": return "报站灯常亮。林秋已经到了基地东门。"
+		"arrived": return "林秋到了基地。按 M 找她，靠近按 F 交谈。"
 	return "广播已经结束，只剩下杂音。"
 
 static func reset_for_successor(s:Dictionary) -> void:

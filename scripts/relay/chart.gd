@@ -142,9 +142,11 @@ func read_markers():
 			labels.back().color=Dim if job.done else Tones.objective
 			labels.back().active=not job.done
 			break
-	var driver:Dictionary = arena.state.world.get("recruitment",{}).get("candidates",{}).get("road:driver",{})
-	if id=="armory" and driver.get("map_id")=="armory" and not driver.accepted:
+	var driver:=Guide.Road.waiting(arena.state)
+	var at_depot:bool=driver.get("map_id")=="armory"
+	if id=="armory" and at_depot:
 		mark(driver.id,"objective",arena.projection.project_array(driver.logical_position),"东侧维修坪","林秋")
+		labels.back().active=true
 	for key in world.death_bags:
 		var bag:Dictionary=world.death_bags[key]
 		if bag.map_id!=id:continue
@@ -160,10 +162,12 @@ func read_markers():
 			var tag: String={"extraction":"回基地","exit":"未解锁" if lock else "换区","spawn":"已发现","travel":"耗 15 电"}[kind]
 			var next_job:bool=kind=="exit" and not lock and jobs.any(func(j): return not j.done and j.area==p.target_map)
 			var home:bool=kind=="extraction" and jobs.any(func(j): return j.done)
-			if next_job:tag="有任务"
+			var meet:bool=kind=="exit" and not lock and at_depot and p.target_map=="armory"
+			if meet:tag="任务·林秋" if next_job else "找林秋"
+			elif next_job:tag="有任务"
 			elif home:tag="回去交任务"
 			mark(key,kind,p.position,p.label,tag,lock)
-			labels.back().active=next_job or home
+			labels.back().active=next_job or home or meet
 	for enemy in arena.targets:
 		if not is_instance_valid(enemy) or enemy.is_queued_for_deletion() or enemy.get_meta("hp",0)<=0:continue
 		if not enemy.is_visible_in_tree() or not arena.enemy_visible_to_player(enemy):continue

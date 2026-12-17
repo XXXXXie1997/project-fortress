@@ -1,6 +1,7 @@
 extends RefCounted
 ## 只读行程。调查点可以精确定位，物资和感染者只给区域提示。
 const Catalog = preload("res://scripts/content/catalog.gd")
+const Road=preload("res://scripts/game/session/road_story.gd")
 const Areas = {"suburbs":"城郊","armory":"武器库","city":"城区"}
 const Actions = {
 	"map_1_relay":"调查中继记录", "map_2_transmitter":"恢复通信",
@@ -45,6 +46,14 @@ static func supplies(state:Dictionary, target:String) -> int:
 		if item.definition_id==target and item.container_id in ["bag","warehouse"]:
 			count+=int(item.quantity)
 	return count
+
+# 约见只补充出发提示，不占委托位，也不参与交付。
+static func destination(state:Dictionary, jobs:Array, region:String) -> String:
+	var text:=summary(jobs,region)
+	if region=="armory" and Road.waiting(state).get("map_id")=="armory":
+		if not text.is_empty():text+="  ·  "
+		text+="林秋在东侧维修坪"
+	return text
 
 static func summary(jobs:Array, region:String) -> String:
 	var entries := PackedStringArray()
