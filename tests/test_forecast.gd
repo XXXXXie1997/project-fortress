@@ -22,13 +22,22 @@ func _init():
 				var base:float = stage*minf(30,10+(day-1)*2)
 				assert(d.enemy==minf(2*base,base*(1.5 if day%5==0 else 1.)+extra))
 				assert(d.disturbance==(extra>0) and d.broadcast==d.disturbance and d.surge==(day%5==0))
+				assert(Dusk.broadcast_notice(s).is_empty()==(extra==0.))
 				assert(Dusk.signs(d).contains("广播")==d.broadcast)
 				assert(Dusk.signs(d).contains("周期")==d.surge)
 	s.threat.stage = 1
 	s.day=3
 	s.threat.events.clear()
 	assert(t.schedule(s,"distress",true,false))
+	var scheduled:=WorldState.encode(s)
+	assert(Dusk.broadcast_notice(s).contains("第 5 夜"))
+	assert(WorldState.encode(s)==scheduled)
+	s.day=4
+	assert(Dusk.broadcast_notice(s).contains("第 5 夜"))
+	s.day=6
+	assert(Dusk.broadcast_notice(s).is_empty())
 	s.day=5
+	assert(Dusk.broadcast_notice(s).begins_with("今晚"))
 	assert(cycle.to_dusk(s))
 	assert(Dusk.signs(Dusk.assess(s,cycle))=="周期 + 广播回声")
 	for mode in ["manual","rest","explore"]:

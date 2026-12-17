@@ -195,7 +195,7 @@ static func show_report(shell, report:Dictionary) -> void:
 	if report.has("shield"):
 		metric(losses,"shield","护盾　%s → %s" % [Dusk.number(report.shield.before),Dusk.number(report.shield.after)])
 	metric(losses,"resident","守夜居民 %d 人　阵亡 %d 人" % [report.guards.size(),report.fallen],Screen.AMBER if report.fallen>0 else Screen.PAPER)
-	metric(losses,"damage","受损 %d 处"%report.damage.size(),Screen.AMBER if not report.damage.is_empty() else Screen.PAPER)
+	metric(losses,"damage","昨夜受损 %d 处"%report.damage.size(),Screen.AMBER if not report.damage.is_empty() else Screen.PAPER)
 	var estimate:=Maintenance.quote(shell.coordinator.state)
 	preparation(shell,estimate,report)
 	var first := preload("res://scripts/game/session/resident_memories.gd").watch_count(shell.coordinator.state,report.day)

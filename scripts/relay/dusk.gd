@@ -18,6 +18,14 @@ const Receiver = preload("res://scripts/base/night_receiver.gd")
 var offer:Dictionary
 var order := {}
 
+# 只在做准备时提示未来的广播，战报始终使用结算时的信号。
+static func broadcast_notice(s:Dictionary)->String:
+	var event:Dictionary=s.get("threat",{}).get("events",{}).get("distress",{})
+	var night:=int(event.get("day",-1))
+	if night<s.day or event.get("strength",0)<=0:return ""
+	var when:="今晚" if night==s.day else "第 %d 夜"%night
+	return "%s，广播会引来更多感染者"%when
+
 static func assess(s:Dictionary, cycle:DayCycle, fee:=0) -> Dictionary:
 	var threat := cycle.threat
 	var signals := threat.forecast(s)
@@ -167,7 +175,7 @@ func setup(session, action:String, map_id:String, point:String, receive:=false):
 		receiver_hint(left)
 	spacer(left)
 	layout.line(left,"自动防守  %s  /  %s" % [plan.label,plan.reason],tint,18,true)
-	caption(left,"只计算居民和炮塔。护盾单独供电。",Dim,16)
+	caption(left,"自动防守只算居民和炮塔，充护盾不加战力。",Dim,16)
 	var top := HBoxContainer.new()
 	top.add_theme_constant_override("separation", 12)
 	right.add_child(top)
@@ -202,7 +210,11 @@ func setup(session, action:String, map_id:String, point:String, receive:=false):
 		reading(right,"防守用 %s 电"%precise(plan.cost),"%s %s 电"%[remaining,precise(plan.remaining)],
 			"power",Screen.ICE if plan.station and plan.remaining>0 else Danger)
 	caption(right,dawn_hint(plan,mode),Screen.ICE if plan.generation>0 else Screen.AMBER,16)
-	if not signs(plan).is_empty(): caption(right, signs(plan), Screen.AMBER)
+	var notice:=broadcast_notice(shell.coordinator.state)
+	var info:=signs(plan)
+	if not notice.is_empty() and not plan.broadcast:
+		info+=("    /    " if not info.is_empty() else "")+notice
+	if not info.is_empty():caption(right,info,Screen.AMBER)
 	if plan.warning: caption(right, "基地快守不住了，先修建筑再守夜。",Danger)
 	match plan.rating:
 		"weak":

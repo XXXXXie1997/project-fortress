@@ -765,7 +765,9 @@ func show_departures(night: bool) -> void:
 			notes.append(Guide.Areas[job.area]+"明早开放")
 	if not notes.is_empty():
 		Screen.line(rows,"    /    ".join(notes),Screen.AMBER,17).autowrap_mode=TextServer.AUTOWRAP_WORD_SMART
-	Screen.line(rows,"选起点    /    夜探回来后查看守夜结果" if night else "选起点    /    回来时是黄昏",Screen.PAPER)
+	var notice:=preload("res://scripts/relay/dusk.gd").broadcast_notice(state)
+	var instruction:="夜探回来后查看守夜结果" if night else "回来时是黄昏"
+	Screen.line(rows,("选起点" if notice.is_empty() else notice)+"    /    "+instruction,Screen.PAPER if notice.is_empty() else Screen.AMBER,17)
 	var list := ScrollContainer.new()
 	list.follow_focus = true
 	list.horizontal_scroll_mode = ScrollContainer.SCROLL_MODE_DISABLED

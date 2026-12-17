@@ -18,7 +18,7 @@ static func show_radio(shell, confirm:=false) -> void:
 		return
 	if confirm:
 		line(shell,"林秋明早来基地，到时要当面邀请她。如果住满了，她只会寄来平安信。")
-		line(shell,"广播声会把感染者引向基地。今晚不受影响，明天还有一整天可以准备。",Screen.AMBER)
+		line(shell,"今晚不受影响。广播会引来更多感染者，后天晚上袭击基地。",Screen.AMBER)
 		Works.decorate(shell.button("发出广播",commit.bind(shell,"broadcast",shell.arena,s.expedition.id)),"wave")
 		Works.decorate(shell.button("返回收听",show_radio.bind(shell,false)),"return")
 	else:
