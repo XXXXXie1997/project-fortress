@@ -17,6 +17,8 @@ const Type={"spawn":"出发","extraction":"撤离","travel":"传送","exit":"出
 const Names={"suburbs":"城郊","armory":"武器库","city":"废弃城区"}
 const MaxRows=9
 const Close=Rect2(1113,12,118,40)
+const ReturnButton=Rect2(1041,643,190,40)
+var home_path=preload("res://scripts/relay/return_path.gd").new()
 const Guide=preload("res://scripts/relay/objective_guide.gd")
 var jobs:Array=[]
 var hud
@@ -48,6 +50,9 @@ func _ready():
 	add_child(terrain)
 	terrain.draw.connect(draw_terrain)
 
+func _physics_process(dt:float):
+	if is_instance_valid(arena):home_path.update(arena,dt)
+
 func arrange():
 	expanded=hud.full_map
 	mouse_filter=Control.MOUSE_FILTER_STOP if expanded else Control.MOUSE_FILTER_IGNORE
@@ -64,6 +69,7 @@ func arrange():
 	var id:String=arena.state.expedition.map_id
 	var key:=id+str(expanded)
 	if key!=terrain_key:
+		if home_path.region!=id:home_path.clear()
 		territory=arena.catalog[id]
 		var extent=Vector2(territory.size[0],territory.size[1])
 		bounds=arena.projection.world_bounds(Rect2(Vector2.ZERO,extent))
@@ -108,9 +114,21 @@ func route_input(event:InputEvent)->bool:
 			arena.player.progression_pointer_guard=true
 			hud.full_map=false
 			arrange()
+		elif event.button_index==MOUSE_BUTTON_LEFT and home_hit(pointer):
+			arena.player.progression_pointer_guard=true
+			home_path.toggle(territory)
 		elif event.button_index in [MOUSE_BUTTON_WHEEL_UP,MOUSE_BUTTON_WHEEL_DOWN]:
 			first=clampi(first+(1 if event.button_index==MOUSE_BUTTON_WHEEL_DOWN else -1),0,maxi(0,labels.size()-row_limit()))
 	return true
+
+func home_hit(point:Vector2)->bool:
+	if ReturnButton.has_point(point):return true
+	for i in labels.size():
+		if labels[i].kind!="extraction":continue
+		if labels[i].has("badge") and labels[i].badge.has_point(point):return true
+		var row:=i-first
+		if row>=0 and row<label_rects.size() and label_rects[row].has_point(point):return true
+	return false
 
 func text_at(where:Vector2,content:String,color:=Paper,px:=16,bold:=false,width:=-1.,align:=HORIZONTAL_ALIGNMENT_LEFT):
 	draw_string(heavy if bold else regular,where,content,align,width,Layout.readable_size(self,px),color)
@@ -183,6 +201,7 @@ func read_markers():
 func _draw():
 	if not arena.ready_world or not arena.state.expedition.get("active",false) or territory.is_empty():return
 	read_markers()
+	home_path.draw_map(self,Tones.extraction)
 	if expanded:
 		draw_header()
 		place_badges()
@@ -248,7 +267,13 @@ func draw_header():
 		key_x+=110
 	draw_circle(Vector2(696,663),5.,Danger)
 	text_at(Vector2(714,670),"可见敌人",Paper)
-	text_at(Vector2(872,670),"撤离返回基地    /    出口前往相邻区域",Dim)
+	var enabled:bool=not home_path.region.is_empty()
+	var route_note:="撤离回基地" if not enabled else ("暂时无法指路" if home_path.points.is_empty() else "到撤离点按 F")
+	text_at(Vector2(843,670),route_note,Dim,16,true,184,HORIZONTAL_ALIGNMENT_CENTER)
+	var hot:=ReturnButton.has_point(pointer)
+	draw_rect(ReturnButton,Tones.extraction if enabled else Color("305a54") if hot else Color("20423e"))
+	glyph(ReturnButton.position+Vector2(24,20),"extraction")
+	text_at(Vector2(1084,670),"关闭撤离路线" if enabled else "显示撤离路线",Ink if enabled else Tones.extraction,17,true,138,HORIZONTAL_ALIGNMENT_CENTER)
 
 func row_limit()->int:
 	return MaxRows-maxi(0,ceili((recommended_regions.size()*29.-84.)/43.))

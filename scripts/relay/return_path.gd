@@ -1,0 +1,147 @@
+extends RefCounted
+## 玩家主动开启的撤离指引。只查询静态地图，不把敌人当作路障。
+var region:=""
+var target:=Vector2.ZERO
+var points:=PackedVector2Array()
+var origin:=Vector2.INF
+var elapsed:=0.
+var door_count:=-1
+var sweep:=PhysicsShapeQueryParameters2D.new()
+
+func _init():
+	var body:=CircleShape2D.new()
+	body.radius=12.
+	sweep.shape=body
+	sweep.collision_mask=9
+
+func clear():
+	region=""
+	points.clear()
+	origin=Vector2.INF
+	door_count=-1
+	elapsed=0.
+
+func toggle(map:Dictionary):
+	var active:bool=region==map.id
+	clear()
+	if active:return
+	for entry in map.points.values():
+		if entry.kind=="extraction":
+			region=map.id
+			target=Vector2(entry.position[0],entry.position[1])
+			return
+
+func straight(space:PhysicsDirectSpaceState2D,a:Vector2,b:Vector2)->bool:
+	if a.is_equal_approx(b):return true
+	sweep.transform=Transform2D(0.,a)
+	sweep.motion=b-a
+	return space.cast_motion(sweep)[0]>=1.
+
+func update(arena:Node2D,dt:float):
+	if region.is_empty():return
+	var trip:Dictionary=arena.state.expedition
+	if not trip.get("active",false) or trip.map_id!=region:
+		clear()
+		return
+	if not arena.ready_world or arena.loaded_map!=region or not is_instance_valid(arena.geometry):return
+	var start:Vector2=arena.player.position
+	elapsed+=dt
+	var doors:int=arena.geometry.doors.size()
+	if origin.is_finite() and doors==door_count and elapsed<.12 and start.distance_squared_to(origin)<2304.:return
+	elapsed=0.
+	if origin.is_finite() and doors==door_count and start.distance_squared_to(origin)<64.:return
+	var space:=arena.get_world_2d().direct_space_state
+	# 沿首段继续走时只验证新起点，拐过弯直接跳过走完的路段。
+	if not points.is_empty() and doors==door_count and start.distance_to(origin)<96.:
+		var next:Vector2=points[0]
+		var deviated:=Geometry2D.get_closest_point_to_segment(start,origin,next).distance_to(start)
+		if deviated<22.:
+			if points.size()>1 and start.distance_to(next)<96. and straight(space,start,points[1]):
+				points.remove_at(0)
+				origin=start
+				return
+			if (points.size()==1 or start.distance_to(next)>14.) and straight(space,start,next):
+				origin=start
+				return
+	origin=start
+	door_count=doors
+	points=trace(space,start,arena.find_path(start,target))
+	if not points.is_empty() or arena.navigation.is_dirty():return
+	# 贴着门框时最近格心可能隔墙。只从玩家能直接走到的相邻格重新接入。
+	var cell:Vector2i=arena.projection.world_to_cell(start)
+	for delta in [Vector2i.DOWN,Vector2i.RIGHT,Vector2i.UP,Vector2i.LEFT,Vector2i(-1,-1),Vector2i(1,1),Vector2i(-1,1),Vector2i(1,-1)]:
+		var neighbor:Vector2i=cell+delta
+		if not arena.navigation.region.has_point(neighbor) or arena.navigation.is_point_solid(neighbor):continue
+		var pt:Vector2=arena.projection.cell_to_world(neighbor)
+		if not straight(space,start,pt):continue
+		points=trace(space,start,arena.find_path(pt,target))
+		if not points.is_empty():return
+
+func trace(space:PhysicsDirectSpaceState2D,start:Vector2,grid:PackedVector2Array)->PackedVector2Array:
+	var result:=PackedVector2Array()
+	if grid.is_empty():return result
+	grid.append(target)
+	# 跨过冗余格点前先让角色大小的圆扫过整段，避免在门框处切角。
+	var anchor:=start
+	var next:=0
+	while next<grid.size():
+		var end:=grid.size()-1
+		while end>=next and not straight(space,anchor,grid[end]):end-=1
+		if end<next:
+			# 相邻格心都能站人，连线却可能擦过小树。两段都能走才显示绕行。
+			var mid:=anchor.lerp(grid[next],.5)
+			var side:=anchor.direction_to(grid[next]).orthogonal()*32.
+			for turn:Vector2 in [mid+side,mid-side]:
+				if straight(space,anchor,turn) and straight(space,turn,grid[next]):
+					result.append(turn)
+					end=next
+					break
+			if end<next:return PackedVector2Array()
+		anchor=grid[end]
+		result.append(anchor)
+		next=end+1
+	return result
+
+func draw_map(chart:Control,color:Color):
+	if points.is_empty():return
+	var line:=PackedVector2Array([chart.player_at])
+	for point in points:line.append(chart.map_point(point))
+	var width:=3. if chart.expanded else 1.5
+	chart.draw_polyline(line,Color("071f21"),width+2.)
+	chart.draw_polyline(line,color,width)
+	if chart.expanded:
+		for i in range(1,line.size()-1):chart.draw_circle(line[i],3.5,color)
+
+func draw_field(layer:Control,color:Color):
+	if points.is_empty():return
+	var canvas:Transform2D=layer.arena.get_canvas_transform()
+	var at:Vector2=canvas*layer.arena.player.position/layer.factor
+	if points.size()==1:
+		var goal:Vector2=canvas*target/layer.factor
+		if Rect2(32,82,1216,520).has_point(goal):
+			var ring:=PackedVector2Array()
+			for i in 5:ring.append(goal+Vector2.from_angle(i*PI*.5)*Vector2(33,17))
+			layer.draw_polyline(ring,layer.shade,5.)
+			layer.draw_polyline(ring,color,2.)
+			layer.obstacles.append(Rect2(goal-Vector2(33,17),Vector2(66,34)))
+	var remaining:=64.
+	var count:=0
+	for world in points:
+		var end:Vector2=canvas*world/layer.factor
+		var direction:=at.direction_to(end)
+		var length:=at.distance_to(end)
+		while length>=remaining and count<4:
+			var tip:Vector2=at+direction*remaining
+			var tail:=tip-direction*9.
+			var side:=direction.orthogonal()*7.
+			var shape:=PackedVector2Array([tail-side,tip,tail+side])
+			var area:=Rect2(tip-Vector2(12,12),Vector2(24,24))
+			if not layer.obstacles.any(func(r):return r.intersects(area)):
+				layer.draw_polyline(shape,layer.shade,7.)
+				layer.draw_polyline(shape,color,3.)
+				layer.obstacles.append(area)
+			remaining+=44.
+			count+=1
+		if count==4:return
+		remaining-=length
+		at=end

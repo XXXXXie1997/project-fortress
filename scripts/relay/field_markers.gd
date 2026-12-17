@@ -91,6 +91,8 @@ func _draw():
 	tactical_marks()
 	combat_marks(true,true)
 	draw_guidance()
+	var chart=arena.hud.navigator
+	chart.home_path.draw_field(self,chart.Tones.extraction)
 	var title:=prompt()
 	if title.is_empty():return
 	var width:=ceilf(face.get_string_size(title,HORIZONTAL_ALIGNMENT_LEFT,-1,text_size).x)+92.
