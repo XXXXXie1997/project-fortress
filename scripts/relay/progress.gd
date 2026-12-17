@@ -29,6 +29,10 @@ var resetting := false
 var stamp:Array
 var serial := 0
 var tiles := {}
+var hit_panel:PanelContainer
+var hit_label:Label
+var hit_left := 0.
+var last_hp := -1.
 
 func _init(panel):
 	ui = panel
@@ -37,6 +41,11 @@ func _init(panel):
 	skills = panel.actor.growth_bridge.growth
 	inv = panel.actor.arena.inventory
 	panel.get_window().focus_exited.connect(disarm)
+	panel.visibility_changed.connect(clear_hit)
+
+func clear_hit():
+	hit_left = 0.
+	last_hp = -1.
 
 func handles() -> bool:
 	return ui.mode in ["talents", "technology", "quests"]
@@ -81,6 +90,15 @@ func signature() -> Array:
 	return key
 
 func tick():
+	if is_instance_valid(hit_panel):
+		var hp:float = state.player.vitals.hp
+		var handling = ui.actor.handling
+		if hp < last_hp or (is_instance_valid(handling) and handling.damage_flash > 0.):
+			hit_left = 1.8
+		else:
+			hit_left = maxf(0.,hit_left-ui.get_process_delta_time())
+		last_hp = hp
+		update_hit()
 	var now:=signature()
 	if now != stamp:
 		if ui.mode=="quests" and journal.balance_only(stamp,now) and journal.navigating():return
@@ -129,6 +147,12 @@ func button(parent:Control, text:String, callback:Callable, icon:String, enabled
 	elif not icon.is_empty(): Works.decorate(pick, icon)
 	return pick
 
+func update_hit():
+	hit_panel.visible = hit_left > 0.
+	if hit_panel.visible:
+		var vitals:Dictionary = state.player.vitals
+		hit_label.text = "受击  %d / %d" % [ceili(vitals.hp),vitals.max_hp]
+
 func header(title:String, icon:String, hint:String):
 	var top := row(ui.rows)
 	Works.badge(top, Badge.icon(icon), 40)
@@ -136,6 +160,16 @@ func header(title:String, icon:String, hint:String):
 	ui.feedback = line(top, "", Screen.ICE)
 	ui.feedback.size_flags_horizontal = Control.SIZE_EXPAND_FILL
 	ui.feedback.vertical_alignment = VERTICAL_ALIGNMENT_CENTER
+	hit_panel = null
+	if state.expedition.get("active",false):
+		hit_panel = PanelContainer.new()
+		hit_panel.add_theme_stylebox_override("panel",Screen.flat(Color("522529"),Danger,10))
+		top.add_child(hit_panel)
+		var alert := row(hit_panel)
+		Works.badge(alert,Art.icon("hud_heart"),28)
+		hit_label = line(alert,"",Screen.PAPER,17,true)
+		hit_label.vertical_alignment = VERTICAL_ALIGNMENT_CENTER
+		update_hit()
 	line(top, hint + "    ", Dim).vertical_alignment = VERTICAL_ALIGNMENT_CENTER
 	button(top, "关闭  Esc", ui.close, "")
 
