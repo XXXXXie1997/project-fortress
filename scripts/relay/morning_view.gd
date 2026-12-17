@@ -4,6 +4,7 @@ const Screen = preload("res://scripts/relay/screen.gd")
 const Works = preload("res://scripts/relay/works.gd")
 const Map = preload("res://scripts/relay/compound_map.gd")
 const Dusk = preload("res://scripts/relay/dusk.gd")
+const Maintenance = preload("res://scripts/relay/maintenance.gd")
 const Modes := {"manual":"亲自守夜","rest":"自动休息","explore":"夜间探索"}
 
 static func metric(host:Control, icon:String, caption:String, tone:=Screen.PAPER) -> void:
@@ -54,6 +55,103 @@ static func power_strip(host:Control, report:Dictionary) -> void:
 		var number := "0" if is_zero_approx(value) else prefix+Dusk.number(value)
 		Screen.line(stack,number,color,21).horizontal_alignment = HORIZONTAL_ALIGNMENT_CENTER
 
+# 准备区报价取自当前基地。战报中的耐久和电量保留结算时的数值。
+static func repair_note(state:Dictionary, inv:InventoryService, quote:Dictionary) -> String:
+	var count:int=quote.damaged.size()
+	if count==0:return "设施完好"
+	if quote.price.size()!=1 or not quote.price.has("scrap"):return "待修 %d 处　去建设页查看用料"%count
+	var need:int=quote.price.scrap
+	var stock:=inv.count(state,"scrap","warehouse")
+	var text:="修好 %d 处要 %d 废料　仓库 %d"%[count,need,stock]
+	if stock>=need:return text+"　修完剩 %d"%(stock-need)
+	var bag:=inv.count(state,"scrap","bag")
+	if stock+bag>=need:return text+"　先存入背包废料"
+	if bag>0:text+="　背包 %d"%bag
+	return text+"　还缺 %d"%(need-stock-bag)
+
+class ShieldPreview extends Label:
+	var session
+	var balances:=[]
+	func _process(_dt:float):
+		if not is_visible_in_tree() or session.mounting or session.mount_queued:return
+		var base:Dictionary=session.coordinator.state.get("base",{})
+		if not base.has("shield"):return
+		var values:=[base.energy_store.energy,base.shield.energy,base.shield.capacity]
+		if balances==values:return
+		balances=values
+		var store:Dictionary=base.energy_store.duplicate()
+		var shield:Dictionary=base.shield.duplicate()
+		var transfer:=EnergyService.transfer(store,shield,shield.capacity)
+		var full:bool=shield.energy>=shield.capacity
+		add_theme_color_override("font_color",Screen.ICE if full else Screen.AMBER)
+		if transfer<=0:
+			text="护盾已满　基地还剩 %s 电"%Dusk.precise(store.energy) if full else "基地没电，暂时不能补盾"
+			return
+		var key:=""
+		for button in session.phase_row.get_children():
+			if button.accessibility_name=="补充基地护盾":
+				key="　关闭后按 F%d"%(button.get_index()+1)
+				break
+		var action:="补满护盾用" if full else "护盾只能补"
+		text="储电 %s　%s %s　补完剩 %s%s"%[Dusk.precise(values[0]),action,Dusk.precise(transfer),Dusk.precise(store.energy),key]
+
+static func preparation(shell,report:Dictionary) -> void:
+	var state:Dictionary=shell.coordinator.state
+	var estimate:=Maintenance.quote(state)
+	var card:=PanelContainer.new()
+	card.name="MorningSummary"
+	var style:=Screen.flat(Color("152e38"),Screen.ICE,12)
+	style.content_margin_top=6
+	style.content_margin_bottom=6
+	card.add_theme_stylebox_override("panel",style)
+	shell.rows.add_child(card)
+	var bar:=HBoxContainer.new()
+	bar.add_theme_constant_override("separation",12)
+	card.add_child(bar)
+	var now:=Screen.line(bar,"现在",Screen.ICE,19)
+	now.vertical_alignment=VERTICAL_ALIGNMENT_CENTER
+	var notes:=VBoxContainer.new()
+	notes.add_theme_constant_override("separation",4)
+	notes.size_flags_horizontal=Control.SIZE_EXPAND_FILL
+	bar.add_child(notes)
+	var repair:=HBoxContainer.new()
+	notes.add_child(repair)
+	Works.badge(repair,Works.icon("repair"),26)
+	var caption:=repair_note(state,shell.coordinator.services.inventory,estimate)
+	var info:=Screen.line(repair,caption,Screen.AMBER if not estimate.damaged.is_empty() else Screen.PAPER,17)
+	info.name="RepairNote"
+	info.vertical_alignment=VERTICAL_ALIGNMENT_CENTER
+	if state.base.has("shield"):
+		var charge:=HBoxContainer.new()
+		notes.add_child(charge)
+		Works.badge(charge,Works.icon("shield"),26)
+		var preview:=ShieldPreview.new()
+		preview.name="ShieldNote"
+		preview.session=shell
+		preview.vertical_alignment=VERTICAL_ALIGNMENT_CENTER
+		preview.add_theme_font_size_override("font_size",17)
+		charge.add_child(preview)
+	if not estimate.damaged.is_empty():
+		var open:Button=shell.button("去维修",open_repairs.bind(shell,report.id))
+		open.reparent(bar,false)
+		Works.decorate(open,"service")
+		open.tooltip_text="打开基地建设，确认维修费用后再动手"
+
+static func can_open(shell,id:String) -> bool:
+	var state:Dictionary=shell.coordinator.state
+	if shell.writing or shell.exiting or shell.mounting or shell.mount_queued:return false
+	if not shell.panel.visible or not shell.rows.has_node("MorningSummary"):return false
+	return state.phase=="morning" and state.session.location=="base" and Report.current(state).get("id")==id
+
+static func open_repairs(shell,id:String):
+	if not can_open(shell,id):return
+	shell.cancel_overlay()
+	shell.arena.management.show_buildings()
+
+static func open_loot(shell,id:String):
+	if not can_open(shell,id) or shell.coordinator.state.cycle.pending_loot.is_empty():return
+	shell.show_night_loot()
+
 static func show_report(shell, report:Dictionary) -> void:
 	var mode:String = Modes[report.mode]
 	if report.converted: mode += "　/　你倒下后基地接手防守" if report.downed else "　/　基地接手防守"
@@ -61,10 +159,14 @@ static func show_report(shell, report:Dictionary) -> void:
 	if not signals.is_empty() and not Dusk.signs(signals).is_empty(): mode+="　/　"+Dusk.signs(signals)
 	metric(shell.rows,report.mode,mode+"　·　守住基地",Screen.ICE)
 	power_strip(shell.rows,report)
+	var losses:=HBoxContainer.new()
+	losses.add_theme_constant_override("separation",24)
+	shell.rows.add_child(losses)
 	if report.has("shield"):
-		metric(shell.rows,"shield","护盾　%s → %s" % [Dusk.number(report.shield.before),Dusk.number(report.shield.after)])
-	metric(shell.rows,"resident","守夜居民 %d 人　　阵亡 %d 人　　设施受损 %d 处" % [report.guards.size(),report.fallen,report.damage.size()],
-		Screen.AMBER if report.fallen>0 else Screen.PAPER)
+		metric(losses,"shield","护盾　%s → %s" % [Dusk.number(report.shield.before),Dusk.number(report.shield.after)])
+	metric(losses,"resident","守夜居民 %d 人　阵亡 %d 人" % [report.guards.size(),report.fallen],Screen.AMBER if report.fallen>0 else Screen.PAPER)
+	metric(losses,"damage","受损 %d 处"%report.damage.size(),Screen.AMBER if not report.damage.is_empty() else Screen.PAPER)
+	preparation(shell,report)
 	var first := preload("res://scripts/game/session/resident_memories.gd").watch_count(shell.coordinator.state,report.day)
 	if first>0 or report.has("bulletin"):
 		var links := HBoxContainer.new()
@@ -75,26 +177,42 @@ static func show_report(shell, report:Dictionary) -> void:
 			book_link(shell,links,report.id,"radio","station","收录《%s》"%report.bulletin.title)
 	if not report.damage.is_empty():
 		var scroll := ScrollContainer.new()
-		var space := 156 if first>0 or report.has("bulletin") else 206
-		scroll.custom_minimum_size.y = mini(space,report.damage.size()*55)
+		var rows := 3 if first>0 or report.has("bulletin") else 4
+		scroll.custom_minimum_size.y = mini(rows,report.damage.size())*50-4
 		scroll.horizontal_scroll_mode = ScrollContainer.SCROLL_MODE_DISABLED
 		scroll.follow_focus = true
 		shell.rows.add_child(scroll)
 		var list := VBoxContainer.new()
+		list.add_theme_constant_override("separation",4)
 		list.size_flags_horizontal = Control.SIZE_EXPAND_FILL
 		scroll.add_child(list)
 		for entry in report.damage:
 			var b:Dictionary = Report.locate(shell.coordinator.state,entry)
 			var label:String = Map.Names.get(entry.type,"设施")
-			var status := "已移除" if b.is_empty() else ("已修复" if b.durability>=entry.before else "地图定位")
+			var status := "已移除" if b.is_empty() else ("已修复" if b.durability>=b.maximum else "地图定位")
 			if not b.is_empty() and b.durability<=0: status = "废墟定位"
 			var caption := "%s　　%s → %s　　/　%s" % [label,Dusk.number(entry.before),Dusk.number(entry.after),status]
 			var target:Button = shell.button(caption,locate.bind(shell,report.id,entry))
 			target.disabled = b.is_empty()
 			Works.decorate(target,Map.Symbols.get(entry.type,"damage"))
 			target.reparent(list,false)
-		Screen.line(shell.rows,"点选受损设施，在地图上查看它现在的位置。",Color("adc3bf"),16)
-	shell.button("关闭　Esc",shell.cancel_overlay)
+	var footer:=HBoxContainer.new()
+	footer.add_theme_constant_override("separation",10)
+	shell.rows.add_child(footer)
+	var pending:int=shell.coordinator.state.cycle.pending_loot.size()
+	if pending>0:
+		var scrap:=0
+		for reward in shell.coordinator.state.cycle.pending_loot.values():
+			scrap+=int(reward.get("scrap",0))
+		var label:="待领战利品　%d 份"%pending
+		if scrap>0:label+="　含 %d 废料"%scrap
+		var loot:Button=shell.button(label,open_loot.bind(shell,report.id))
+		loot.reparent(footer,false)
+		loot.size_flags_horizontal=Control.SIZE_EXPAND_FILL
+		Works.decorate(loot,"loot")
+	var close:Button=shell.button("关闭　Esc",shell.cancel_overlay)
+	close.reparent(footer,false)
+	close.size_flags_horizontal=Control.SIZE_EXPAND_FILL
 
 static func book_link(shell,links:Control,id:String,key:String,icon:String,title:String) -> void:
 	var pick:Button = shell.button(title,open_book.bind(shell,id,key))
@@ -105,9 +223,7 @@ static func book_link(shell,links:Control,id:String,key:String,icon:String,title
 	pick.add_theme_color_override("font_color",Screen.ICE)
 
 static func open_book(shell,id:String,key:String) -> void:
-	var s:Dictionary = shell.coordinator.state
-	if s.phase!="morning" or s.session.location!="base" or Report.current(s).get("id")!=id:return
-	if shell.writing or shell.exiting or shell.mounting or shell.mount_queued or not shell.panel.visible:return
+	if not can_open(shell,id):return
 	shell.cancel_overlay()
 	var panel = shell.arena.player.progression_panel
 	panel.open_view("quests")
@@ -117,7 +233,7 @@ static func open_book(shell,id:String,key:String) -> void:
 
 static func locate(shell,id:String,entry:Dictionary) -> void:
 	var s:Dictionary = shell.coordinator.state
-	if s.phase!="morning" or s.session.location!="base" or Report.current(s).get("id")!=id: return
+	if not can_open(shell,id):return
 	if Report.locate(s,entry).is_empty() or not is_instance_valid(shell.arena.hud.navigator): return
 	shell.cancel_overlay()
 	shell.arena.hud.navigator.locate(entry.id)
