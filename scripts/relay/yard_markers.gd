@@ -27,6 +27,13 @@ var face:Font
 var shade:=Color("0b171de8")
 var pale:=Color("ddd3b8")
 
+# 序号沿用基地建造顺序，拆除或搬迁时不重排。
+static func facility_name(kind:String,id:String)->String:
+	var title:String=Text.get(kind,"设施")
+	if kind not in ["generator","turret","farm"] or not id.begins_with("building_"):return title
+	var serial:=id.trim_prefix("building_")
+	return title+" #%02d"%int(serial) if serial.is_valid_int() else title
+
 func _ready():
 	arena.session_context.shell.panel.visibility_changed.connect(refresh_visibility)
 	mouse_filter=Control.MOUSE_FILTER_IGNORE
@@ -86,7 +93,7 @@ func mark(unit):
 	if gate and not Rect2(48,32,1184,626).has_point(pos) and not arena.running:return
 	if not primary and not visible_here and local.length()>128.:return
 	if not primary and local.length()>350 and not hovered(unit):return
-	var caption:String=Text[kind]
+	var caption:=facility_name(kind,unit.id)
 	var graphic:Texture2D
 	var nearby:bool=hovered(unit) or local.length()<225.
 	var d:Dictionary=unit.data()

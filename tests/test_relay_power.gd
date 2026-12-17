@@ -57,6 +57,82 @@ func paid_night():
 	await snapshot("dawn")
 	print("POWER_PAID_PASS ",before," -> ",report.after," -> ",report.morning_energy)
 
+func close_panel():
+	for down in [true,false]:
+		var event:=InputEventKey.new()
+		event.physical_keycode=KEY_ESCAPE
+		event.keycode=KEY_ESCAPE
+		event.pressed=down
+		root.push_input(event,true)
+		await frames(2)
+	await frames(10)
+
+func distinguish():
+	var map=shell.arena.hud.navigator
+	ui=shell.arena.management
+	assert(Board.Markers.facility_name("turret","building_12")=="炮塔 #12")
+	assert(Board.Markers.facility_name("farm","building_103")=="农田 #103")
+	assert(Board.Markers.facility_name("quest","building_3")=="任务终端")
+	var report:Dictionary=state.cycle.last_report.duplicate(true)
+	assert(find_button(shell.rows,"发电厂 #06") and find_button(shell.rows,"发电厂 #07"))
+	await close_panel()
+	var bounds:=Rect2i(0,0,24,18)
+	assert(c.services.building.move(state,"building_7",[8,10],bounds))
+	await frames(8)
+	await press(find_button(shell.phase_row,"昨夜战报"))
+	await frames(8)
+	await press(find_button(shell.rows,"发电厂 #07"))
+	await frames(10)
+	assert(map.visible and map.pinned=="building_7" and map.pinned_facility().cell==[8,10])
+	assert(map.groups.generator.size()==2)
+	for unit in map.groups.generator:
+		var event:=InputEventMouseMotion.new()
+		event.position=map.get_global_transform_with_canvas()*map.at(unit.position)
+		event.global_position=event.position
+		root.push_input(event,true)
+		await frames(5)
+		assert(map.hovered_id==unit.id and map.facility_detail.begins_with(Board.Markers.facility_name("generator",unit.id)))
+		await snapshot(unit.id)
+	await click_at(map.get_global_transform_with_canvas()*map.Inspect.get_center())
+	await frames(10)
+	assert(ui.selected_building=="building_7" and ui.content.find_children("*","Label",true,false).any(func(l):return l.text=="发电厂 #07"))
+	await check_panel("identified")
+	await close_panel()
+	var old_cell:Array=state.base.buildings.building_6.cell.duplicate()
+	assert(c.services.building.demolish(state,"building_6"))
+	assert(not inv.spawn(state,"scrap","warehouse",10).is_empty())
+	assert(c.services.building.build(state,"generator",old_cell,bounds)=="building_8")
+	await frames(10)
+	assert(c.shutdown().ok and c.restore().ok)
+	await mounted()
+	state=c.state
+	# JSON 读档会把整数字段读回浮点，逐项核对历史目标和受损数值。
+	var restored:Dictionary=state.cycle.last_report
+	assert(restored.id==report.id and restored.damage.size()==report.damage.size())
+	for i in report.damage.size():
+		var hit:Dictionary=restored.damage[i]
+		var old:Dictionary=report.damage[i]
+		assert(hit.id==old.id and hit.type==old.type and hit.cell==old.cell)
+		assert(is_equal_approx(hit.after,old.after) and hit.before==old.before)
+	var cell:Array=state.base.buildings.building_7.cell
+	assert(cell[0]==8 and cell[1]==10)
+	await press(find_button(shell.phase_row,"昨夜战报"))
+	await frames(10)
+	assert(find_button(shell.rows,"发电厂 #06").disabled and not find_button(shell.rows,"发电厂 #07").disabled)
+	assert(not find_button(shell.rows,"发电厂 #08"))
+	await snapshot("removed")
+	await press(find_button(shell.rows,"发电厂 #07"))
+	await frames(9)
+	map=shell.arena.hud.navigator
+	assert(map.pinned=="building_7" and map.groups.generator.size()==2)
+	await close_panel()
+	for unit in shell.arena.fixtures:
+		if unit.id=="building_7":
+			shell.arena.player.position=unit.position+Vector2(0,90)
+			await frames(32)
+			await snapshot("yard")
+	print("FACILITY_ID_PASS #06 removed #07 moved #08 replacement")
+
 func run():
 	shell=load("res://scenes/relay/main.tscn").instantiate()
 	root.add_child(shell)
@@ -114,5 +190,6 @@ func run():
 	assert(Power.output(c.state,config)==60 and inv.count(c.state,"scrap","warehouse")==4)
 	assert(c.state.base.energy_store.energy==energy+60.)
 	await paid_night()
+	await distinguish()
 	print("POWER_BUILD_RELOAD_PASS ",root.size)
 	shell.request_exit()

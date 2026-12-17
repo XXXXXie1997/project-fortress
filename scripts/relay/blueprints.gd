@@ -1,5 +1,6 @@
 extends RefCounted
 ## Shared management still owns the actions, costs and inventory. This only arranges its controls.
+const Markers=preload("res://scripts/relay/yard_markers.gd")
 const Screen=preload("res://scripts/relay/screen.gd")
 const Works=preload("res://scripts/relay/works.gd")
 const Supplies=preload("res://scripts/relay/supplies.gd")
@@ -245,7 +246,7 @@ func arrange(ui,title:String)->bool:
 		return true
 	var build:bool=title=="基地建设"
 	var b:Dictionary={} if build else ui.state.base.buildings[ui.selected_building]
-	header(ui,"基地建设" if build else ui.name_for(b.type),original[1])
+	header(ui,"基地建设" if build else Markers.facility_name(b.type,b.id),original[1])
 	var strip:=HBoxContainer.new()
 	strip.add_theme_constant_override("separation",14)
 	content.add_child(strip)

@@ -6,7 +6,8 @@ const Layout=preload("res://scripts/ui/pixel_layout.gd")
 const Road=preload("res://scripts/game/session/road_story.gd")
 const People=preload("res://scripts/game/session/resident_memories.gd")
 const Geometry=preload("res://scripts/base/base_geometry.gd")
-const Names=preload("res://scripts/relay/yard_markers.gd").Text
+const Markers=preload("res://scripts/relay/yard_markers.gd")
+const Names=Markers.Text
 const Symbols={"warehouse":"warehouse","technology":"upgrade","quest":"plans","workstation":"bench",
 	"trade":"trade","generator":"power","turret":"guard","farm":"plant","shield":"shield"}
 const Paper=Screen.PAPER
@@ -26,6 +27,8 @@ var scale_map:=1.
 var offset:=Vector2.ZERO
 var groups:Dictionary={}
 var selected:=""
+var hovered_id:=""
+var facility_detail:=""
 var pinned:=""
 var report_id:=""
 var pressed_pin:=""
@@ -148,16 +151,26 @@ func _process(_dt):
 		if not groups.has(obj.kind):groups[obj.kind]=[]
 		groups[obj.kind].append(obj)
 	selected=""
+	hovered_id=""
+	facility_detail=""
 	var cursor:=pointer
 	update_residents(cursor)
 	var index:=0
+	var nearest:=INF
 	for key in Symbols:
 		if not groups.has(key):continue
-		if row(index).has_point(cursor):selected=key
+		if row(index).has_point(cursor) and resident_hover<0:selected=key
 		for unit in groups[key]:
-			if at(unit.position).distance_to(cursor)<14. or Geometry2D.is_point_in_polygon(cursor,polygon(unit.logical_rect)):selected=key
+			var distance:=at(unit.position).distance_to(cursor)
+			if resident_hover>=0 or distance>=nearest:continue
+			if distance>=14. and not Geometry2D.is_point_in_polygon(cursor,polygon(unit.logical_rect)):continue
+			nearest=distance
+			selected=key
+			hovered_id=unit.id
 		index+=1
-	if resident_hover>=0:selected=""
+	var b:Dictionary=arena.state.base.buildings.get(hovered_id,{})
+	if not b.is_empty():
+		facility_detail="%s　　耐久 %s / %d"%[Markers.facility_name(b.type,b.id),String.num(b.durability,1).trim_suffix(".0"),b.maximum]
 	queue_redraw()
 
 func resident_slot(index:int)->Rect2:
@@ -229,7 +242,9 @@ func terrain():
 	line(Vector2(22,114),"基地平面图",Dim)
 	var road:=project(Vector2(ground.end.x+252,Geometry.GATE.y))
 	line(road+Vector2(18,-11),"入口",Dim)
-	if resident_hover<0:
+	if not facility_detail.is_empty():
+		line(Vector2(22,597),facility_detail,Ice,18)
+	elif resident_hover<0:
 		line(Vector2(22,597),"悬停居民头像或设施名称定位" if not residents.is_empty() else "悬停设施或右侧名称定位",Dim)
 
 func facilities():
@@ -243,26 +258,26 @@ func facilities():
 			var data:Dictionary=unit.data()
 			var down:bool=data.energy<=0. if key=="shield" else data.durability<=0.
 			if down:offline+=1
-			var color:=Alert if down else (Gold if selected==key else Ice)
+			var active:bool=selected==key and (hovered_id.is_empty() or hovered_id==unit.id)
+			var color:=Alert if down else (Gold if active else Ice)
 			var shape:=polygon(unit.logical_rect)
 			draw_colored_polygon(shape,color.darkened(.33))
 			shape.append(shape[0])
-			draw_polyline(shape,color,3. if selected==key else 1.5)
+			draw_polyline(shape,color,3. if active else 1.5)
 			var center:=at(unit.position)
 			draw_circle(center,13,Ink)
 			draw_circle(center,13,color,false,1.5)
-			if key==selected:draw_circle(center,19,Gold,false,2.)
+			if active and unit.id!=pinned:draw_circle(center,19,Ice if not hovered_id.is_empty() else Gold,false,2.)
 			if not pinned.is_empty() and unit.id==pinned:
 				draw_circle(center,25,Gold,false,3.)
 				draw_line(center+Vector2(0,-27),center+Vector2(0,-43),Gold,3.)
 				draw_circle(center+Vector2(0,-43),4,Gold)
-			line(center+Vector2(-13,7),str(index),color,17,26,HORIZONTAL_ALIGNMENT_CENTER)
+			draw_texture_rect(Works.icon(Symbols[key]),Rect2(center.round()-Vector2(12,12),Vector2(24,24)),false)
 		var tone:=Gold if key==selected else Paper
 		draw_rect(area,Color("35444a") if key==selected else Color("1c3039"))
 		var base:=area.position+Vector2(12,30)
-		line(base,str(index),tone)
-		draw_texture(Works.icon(Symbols[key]),area.position+Vector2(37,7))
-		line(base+Vector2(70,0),Names[key],tone)
+		draw_texture(Works.icon(Symbols[key]),area.position+Vector2(12,7))
+		line(base+Vector2(46,0),Names[key],tone)
 		var count:int=groups[key].size()
 		var detail:="%d / %d"%[count-offline,count]
 		if key=="shield":detail="%d 电"%arena.state.base.shield.energy
@@ -274,7 +289,7 @@ func draw_pin():
 	if b.is_empty():return
 	var cost:=BuildingService.repair_cost(b)
 	var repaired:bool=b.durability>=b.maximum
-	var info:String=Names[b.type]+"　/　"
+	var info:String=Markers.facility_name(b.type,b.id)+"　/　"
 	if repaired:info+="已修复"
 	elif cost.size()==1 and cost.has("scrap"):
 		info+=("重建" if b.durability<=0 else "修复")+"要 %d 废料"%cost.scrap

@@ -219,7 +219,7 @@ static func show_report(shell, report:Dictionary) -> void:
 		scroll.add_child(list)
 		for entry in report.damage:
 			var b:Dictionary = Report.locate(shell.coordinator.state,entry)
-			var label:String = Map.Names.get(entry.type,"设施")
+			var label:String = Map.Markers.facility_name(entry.type,entry.id)
 			var status := "已移除" if b.is_empty() else ("已修复" if b.durability>=b.maximum else "地图定位")
 			if not b.is_empty() and b.durability<=0: status = "废墟定位"
 			var caption := "%s　　%s → %s　　/　%s" % [label,Dusk.number(entry.before),Dusk.number(entry.after),status]
