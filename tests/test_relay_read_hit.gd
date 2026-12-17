@@ -48,13 +48,50 @@ func run():
 	Input.action_release("fire")
 	await frames(3)
 	var origin:Vector2 = a.player.position
+	var accepted := 0
+	var unfocused := 0
+	var contacts := {}
 	steer(Vector2.LEFT)
-	await frames(10)
+	for i in 10:
+		await process_frame
+		if a.player.handling.focus_lost: unfocused+=1
+		if a.player.movement_input()==Vector2.LEFT: accepted+=1
+		for k in a.player.get_slide_collision_count():
+			var body = a.player.get_slide_collision(k).get_collider()
+			if is_instance_valid(body):
+				var key:String = body.enemy_id if body in a.targets else str(body.name)
+				contacts[key] = contacts.get(key,0)+1
 	steer(Vector2.ZERO)
-	assert(a.player.position.x<origin.x-10.)
+	var distance:float = origin.x-a.player.position.x
+	print("AFTER_CLOSE left=",accepted," lost_focus=",unfocused," contacts=",contacts," distance=",distance)
+	assert(accepted==10 and distance>10.)
+	await check_refocus(charge)
 	Input.action_press("fire")
 	await frames(2)
 	Input.action_release("fire")
 	assert(a.player.item().energy<charge)
 	print("READ_HIT_PASS ",root.size," charge=",charge," -> ",a.player.item().energy)
 	shell.request_exit()
+
+# A direction held across a focus change must not resume by itself.
+func check_refocus(charge:float):
+	root.focus_exited.emit()
+	Input.action_press("move_left")
+	Input.action_press("fire")
+	await frames(2)
+	assert(a.player.movement_input()==Vector2.ZERO)
+	root.focus_entered.emit()
+	await frames(2)
+	assert(a.player.movement_input()==Vector2.ZERO)
+	Input.action_press("move_down")
+	await frames(2)
+	assert(a.player.movement_input()==Vector2.DOWN)
+	assert(a.player.item().energy==charge)
+	Input.action_release("move_down")
+	Input.action_release("move_left")
+	Input.action_release("fire")
+	await frames(2)
+	Input.action_press("move_left")
+	await frames(2)
+	assert(a.player.movement_input()==Vector2.LEFT)
+	Input.action_release("move_left")
