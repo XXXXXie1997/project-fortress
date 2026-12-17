@@ -44,7 +44,19 @@ static func safe_muzzle(actor:Node2D,muzzle:Vector2,floor_offset:=Vector2.ZERO)-
  query.hit_from_inside=true
  if actor is CollisionObject2D:query.exclude=[actor.get_rid()]
  var hit:=actor.get_world_2d().direct_space_state.intersect_ray(query)
- if not hit.is_empty():return hit.position-floor_offset+actor.global_position.direction_to(floor_tip)*0.2
+ if not hit.is_empty():
+  # 贴门框时，侧肩伸出的枪管可能先撞墙。只有胸前到准星整段畅通才可缩枪。
+  if floor_offset==TO_FLOOR and targets==256 and actor.has_method("aim_origin"):
+   var cursor:=actor.get_global_mouse_position()+floor_offset
+   query.to=cursor
+   if actor.global_position.distance_squared_to(cursor)>1. and actor.get_world_2d().direct_space_state.intersect_ray(query).is_empty():
+    var chest:=actor.global_position-floor_offset
+    var reach:=minf(actor.global_position.distance_to(hit.position),actor.global_position.distance_to(cursor)-1.)
+    var retracted:=chest+actor.global_position.direction_to(cursor)*reach
+    var close:=ray(actor,chest,retracted,targets)
+    if not close.is_empty():return close.position+chest.direction_to(retracted)*.2
+    return retracted
+  return hit.position-floor_offset+actor.global_position.direction_to(floor_tip)*0.2
  # Shoulder-to-barrel catches a body closer than the end of a long weapon.
  var origin:=center(actor)
  if actor.get('visual')!=null and actor.visual.has_method('muzzle_position'):origin=actor.visual.to_global(Vector2(0,-9))

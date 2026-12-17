@@ -198,6 +198,20 @@ func check_contacts():
 		var shot:Dictionary=crew.shots.active.front()
 		assert(shot.contact and shot.clipped==(distance==29.),str(shot))
 		assert(absf(shot.end.x-wall.position.x+1.)<.3)
+	# 枪管碰门框，但胸前到准星畅通。左右两侧均须能沿开口开火。
+	point(Vector2(170,-36))
+	shape.shape.size=Vector2(4,18)
+	for side in [-1.,1.]:
+		wall.position=actor.position+Vector2(20,side*18)
+		await frames(12)
+		var chest:Vector2=actor.position-Body.TO_FLOOR
+		var tip:=chest+Vector2(40,side*36)
+		var cursor:Vector2=actor.get_global_mouse_position()
+		assert(Body.ray(actor,actor.position,tip+Body.TO_FLOOR,9).collider==wall)
+		var start:=Body.safe_muzzle(actor,tip,Body.TO_FLOOR)
+		assert(start.distance_to(chest)<30 and start.x>chest.x)
+		assert(Body.player_ray(actor,start,cursor).get("collider")==victim)
+	print("DOORWAY_BOTH_EDGES_PASS")
 	wall.queue_free()
 	await frames(15)
 	actor.bloom=0.
