@@ -675,6 +675,25 @@ func prepare_gear(location:String) -> void:
 		inventory.bind_external_container(location,func():return coordinator.state.session.location=="base")
 	inventory.open_panel()
 
+func prepare_supplies(job:Dictionary,night:bool,page:int) -> void:
+	if exiting or writing or mounting or mount_queued or not panel.visible or overlay_mode!="stage": return
+	if rows.get_child_count()==0 or rows.get_child(0).get_instance_id()!=page: return
+	var state:Dictionary=coordinator.state
+	if state.session.location!="base" or state.phase!=("dusk" if night else "morning"): return
+	var progress=arena.player.progression_panel.presentation
+	if not progress.permitted() or arena.management.presentation_open(): return
+	var journal=progress.journal
+	var task:Dictionary=state.quests.active.get(job.id,{})
+	if task.get("instance")!=job.order:
+		show_departures(night)
+		return
+	var quote:Dictionary=journal.report.describe(job.id,false,true)
+	if quote.expired or quote.target!=job.target or quote.stock.get("deposit",0)!=job.deposit:
+		show_departures(night)
+		return
+	cancel_overlay()
+	journal.open_delivery(quote,show_departures.bind(night))
+
 func show_departures(night: bool) -> void:
 	const LoadView=preload("res://scripts/relay/departure_load.gd")
 	overlay_mode = "stage"
@@ -702,19 +721,15 @@ func show_departures(night: bool) -> void:
 	var first:bool=state.quests.get("ending","")=="" and not state.quests.active.has("main_1") and not state.quests.completed.has("main_1")
 	var completed:=jobs.filter(func(j):return j.done and j.deposit==0)
 	var pending:=jobs.filter(func(j):return j.deposit>0)
-	if not pending.is_empty():
-		var job:Dictionary=pending.front()
-		var title:=preload("res://scripts/content/catalog.gd").item_name(job.target)
-		var more:="（另有 %d 项）"%(pending.size()-1) if pending.size()>1 else ""
-		var pack:=button("打开背包　·　交任务前先存入%s × %d%s"%[title,job.deposit,more],prepare_gear.bind("bag"))
-		preload("res://scripts/relay/works.gd").decorate(pack,"warehouse")
+	if not pending.is_empty(): LoadView.supplies(self,pending,night)
 	var terminal:bool=state.base.buildings.values().any(func(b):return b.type=="quest" and b.durability>0)
 	if (first or not completed.is_empty() or not pending.is_empty()) and not terminal:
 		notes.append("任务终端坏了，按 B 修好才能接任务、交任务。")
 	elif not completed.is_empty():
 		var report:=preload("res://scripts/relay/quest_quote.gd").new(state,coordinator.services.inventory)
-		if completed.any(func(j):return report.describe(j.id,true,true).ready):
-			notes.append("有任务已做完，可先去终端交任务")
+		var ready:=completed.filter(func(j):return report.describe(j.id,true,true).ready)
+		if not ready.is_empty():
+			notes.append("另有 %d 项可去任务终端交付。"%ready.size() if not pending.is_empty() else "有任务已做完，可先去终端交任务")
 		else:
 			notes.append("奖励放不下，按 J 查看任务详情。")
 	elif first: notes.append("到任务终端按 F 接主线")
@@ -722,7 +737,8 @@ func show_departures(night: bool) -> void:
 	for job in jobs:
 		if not job.done and job.main and job.area not in state.world.exploration.unlocked:
 			notes.append(Guide.Areas[job.area]+"明早开放")
-	if not notes.is_empty(): Screen.line(rows,"    /    ".join(notes),Screen.AMBER,17)
+	if not notes.is_empty():
+		Screen.line(rows,"    /    ".join(notes),Screen.AMBER,17).autowrap_mode=TextServer.AUTOWRAP_WORD_SMART
 	Screen.line(rows,"选起点    /    夜探回来后查看守夜结果" if night else "选起点    /    回来时是黄昏",Screen.PAPER)
 	var list := ScrollContainer.new()
 	list.follow_focus = true
@@ -757,7 +773,8 @@ func show_departures(night: bool) -> void:
 				pick.add_theme_color_override("font_color",Screen.AMBER)
 				pick.add_theme_stylebox_override("normal",Screen.flat(Color("26373c"),Screen.AMBER,14))
 			pick.reparent(places,false)
-	list.custom_minimum_size.y = minf(242,places.get_child_count()*70)
+	# Leave room for the supply row even with every spawn unlocked.
+	list.custom_minimum_size.y = minf(242 if pending.is_empty() else 196,places.get_child_count()*70)
 	button("取消", func(): preload("res://scripts/ui/panel_transition.gd").dismiss(panel))
 	message_line()
 

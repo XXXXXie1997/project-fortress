@@ -20,8 +20,11 @@ func run():
 	await press(pack)
 	await frames(12)
 	assert(p.visible and p.remote_location()=="warehouse" and scrap()==1)
-	await dismiss()
+	assert(p.presentation.delivery.target=="scrap" and p.presentation.deposit.text=="存入 1 份")
+	await hotkey(KEY_ESCAPE)
+	assert(shell.panel.visible and find_button(shell.rows,"打开背包"))
 	assert(inv.count(state,"scrap","bag")==1)
+	await hotkey(KEY_ESCAPE)
 	# Mounting a new world during the fade must discard the old return action.
 	panel=shell.arena.player.progression_panel
 	ledger=panel.presentation.journal

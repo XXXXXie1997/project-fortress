@@ -384,13 +384,19 @@ func invoice(host:Control, q:Dictionary, home:bool, terminal:bool):
 func open_supplies(token:int):
 	var p=ui.presentation
 	if not p.live(token) or not p.permitted() or selected.stock.get("deposit",0)<=0: return
-	var inventory:InventoryPanel=ui.actor.arena.management.inventory_panel
-	var bookmark:={"id":current,"instance":selected.instance,"scroll":list.scroll_vertical,
-		"terminal":p.terminal("quest"),"day":report.s.day,"phase":report.s.phase}
+	var card:={"id":current,"scroll":list.scroll_vertical,"terminal":p.terminal("quest")}
 	ui.close()
+	open_delivery(selected,return_to_card.bind(card))
+
+func open_delivery(q:Dictionary,resume:Callable):
+	var inventory:InventoryPanel=ui.actor.arena.management.inventory_panel
+	var token:int=ui.presentation.serial
+	var bookmark:={"id":q.id,"instance":q.instance,"key":q.key,"target":q.target,"total":q.total,
+		"day":report.s.day,"phase":report.s.phase}
+	if not valid_delivery(token,bookmark) or inventory.visible or q.stock.get("deposit",0)<=0: return
 	inventory.at_base=true
 	inventory.open_panel()
-	inventory.presentation.show_delivery(selected.target,selected.total,resume_supplies.bind(token,bookmark),
+	inventory.presentation.show_delivery(q.target,q.total,resume_supplies.bind(token,bookmark,resume),
 		store_supplies.bind(token,bookmark))
 
 func valid_delivery(token:int,bookmark:Dictionary) -> bool:
@@ -401,17 +407,20 @@ func valid_delivery(token:int,bookmark:Dictionary) -> bool:
 	var s:Dictionary=report.s
 	if s.session.location!="base" or s.day!=bookmark.day or s.phase!=bookmark.phase: return false
 	var task:Dictionary=s.quests.active.get(bookmark.id,{})
-	return task.get("instance")==bookmark.instance and task.definition==selected.key and (task.deadline<=0 or task.deadline>s.day)
+	return task.get("instance")==bookmark.instance and task.definition==bookmark.key and (task.deadline<=0 or task.deadline>s.day)
 
 func store_supplies(amount:int,token:int,bookmark:Dictionary) -> String:
 	if not valid_delivery(token,bookmark): return "任务已变化，请返回重新查看。"
-	var stock:=Summary.Guide.supplies(report.s,selected.target,selected.total)
+	var stock:=Summary.Guide.supplies(report.s,bookmark.target,bookmark.total)
 	if amount<=0 or stock.deposit!=amount: return "物资数量已变化，请重新核对。"
-	if not report.inv.store_amount(report.s,selected.target,amount): return "仓库放不下，物资仍在背包里。"
+	if not report.inv.store_amount(report.s,bookmark.target,amount): return "仓库放不下，物资仍在背包里。"
 	return ""
 
-func resume_supplies(token:int,bookmark:Dictionary):
+func resume_supplies(token:int,bookmark:Dictionary,resume:Callable):
 	if not valid_delivery(token,bookmark) or ui.actor.arena.session_context.shell.interface_open(): return
+	resume.call()
+
+func return_to_card(bookmark:Dictionary):
 	# A journal shortcut never grants remote access to the terminal.
 	resume_card=bookmark
 	ui.open_view("quests",bookmark.terminal and ui.terminal_in_range()=="quest")
