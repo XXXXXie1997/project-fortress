@@ -51,10 +51,12 @@ func describe(id:String, terminal:bool, home:bool) -> Dictionary:
 		"instance":status.get("instance",0), "days":int(status.get("days_remaining",d.get("duration",-1))),
 		"expired":status.get("expired",false), "near":status.get("near_deadline",false),
 		"progress":progress, "total":amount,
-		"area":"任意地图" if d.objective=="kill" else Guide.Areas[d.region],
-		"goal":"去城区公寓找钥匙，再去通信站开门，按 F 恢复通信。" if key=="main_2" else d.goal, "target":d.target, "objective":d.objective,
+		"region":d.region, "area":"任意地图" if d.objective=="kill" else Guide.Areas[d.region],
+		"goal":d.goal, "target":d.target, "objective":d.objective,
 		"cost":d.materials, "reward":d.reward, "ready":false, "reason":"", "tag":"",
 		"action":"", "stage":d.get("threat_stage",0)}
+	if key=="main_1": q.goal="在城郊按 F 调查中继记录。"
+	if key=="main_2": q.goal="通信站的钥匙在城区公寓。开门后按 F 恢复通信。"
 	if not main:
 		# Daily IDs are persistent issue and slot pairs. Never renumber after accepting.
 		var parts := id.split(":")

@@ -82,6 +82,7 @@ func prepare():
 	await select_task(Hunt)
 	await use("接取任务")
 	assert(ledger.selected.progress == 0 and shows_detail("任务范围"))
+	assert(shows_detail("还要击败 3 名") and not shows_detail("目标尚未完成"))
 	for i in 3: jobs.record(state, "kill","infected","journal-%d"%i)
 	await frames(5)
 	assert(ledger.selected.progress == 3 and not command("确认交付").disabled)

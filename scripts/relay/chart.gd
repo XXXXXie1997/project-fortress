@@ -135,6 +135,28 @@ func route_input(event:InputEvent)->bool:
 			first=clampi(first+(1 if event.button_index==MOUSE_BUTTON_WHEEL_DOWN else -1),0,maxi(0,labels.size()-row_limit()))
 	return true
 
+# 从任务记录打开时总是显示路线，重复查看不取消。沿用大地图的目标和寻路。
+func show_job_route(id:String,instance:int,returning:bool)->bool:
+	if not arena.ready_world or traveling or hud.menu.visible:return false
+	var trip:Dictionary=arena.state.expedition
+	if not trip.get("active",false) or arena.loaded_map!=trip.map_id:return false
+	for job in jobs:
+		if job.id!=id or job.order!=instance or job.done!=returning:continue
+		if returning:
+			home_path.clear()
+			home_path.toggle(territory)
+		elif job.current and job.objective=="reach":
+			read_markers()
+			var index:=labels.find_custom(func(entry):return entry.get("order",-1)==instance and entry.has("objective"))
+			if index<0:return false
+			home_path.clear()
+			home_path.toggle_job(territory,labels[index])
+		else:return false
+		hud.full_map=true
+		arrange()
+		return true
+	return false
+
 func select_route(point:Vector2):
 	if ReturnButton.has_point(point):
 		home_path.toggle(territory)

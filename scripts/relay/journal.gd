@@ -152,7 +152,7 @@ func draw():
 		var q:Dictionary = report.describe(id,terminal,home)
 		if id==current: selected = q
 		add_card(stack,q)
-	p.copy(tasks, "选择任务可核对交付条件" if terminal else "接取与交付请前往任务终端",Dim,16)
+	p.copy(tasks, "点左边的任务，查看要求和奖励" if terminal else "到基地任务终端按 F 接任务、交任务",Dim,16)
 	details(detail,selected,home)
 	invoice(bill,selected,home,terminal)
 	restore_scroll.call_deferred(p.serial)
@@ -179,7 +179,7 @@ func empty_page(home:bool):
 		Works.badge(panel,Badge.icon("map"),80)
 	p.line(panel,"当前没有进行中的任务",Screen.PAPER,22,true).horizontal_alignment = HORIZONTAL_ALIGNMENT_CENTER
 	p.line(panel,"清晨或黄昏，靠近基地任务终端按 %s 查看主线与今日委托。" % OS.get_keycode_string(InputBindings.KEYS.interact),Screen.ICE,18).horizontal_alignment = HORIZONTAL_ALIGNMENT_CENTER
-	p.line(panel,"主线没有期限。每日委托最多同时接取 5 项，完成目标后仍需在期限内交付。").horizontal_alignment = HORIZONTAL_ALIGNMENT_CENTER
+	p.line(panel,"主线不限时。委托最多同时接 5 个，做完记得在到期前回来交。").horizontal_alignment = HORIZONTAL_ALIGNMENT_CENTER
 	stage_note(panel)
 
 func stage_note(host:Control):
@@ -245,7 +245,7 @@ func details(host:Control, q:Dictionary, home:bool):
 		if q.objective=="kill": note = "已击败 %d 名感染者。"%q.total
 		elif q.objective=="deliver": note = "物资已找齐。"
 		elif q.key=="main_2": note = "通信站已启动。"
-		if report.s.expedition.get("active",false): note += "按 M 查看撤离点。"
+		if report.s.expedition.get("active",false): note += "到撤离点按 F 回基地。"
 		p.copy(host,note,Screen.PAPER,18)
 		p.price(host,Badge.icon("map"),"交付地点    基地任务终端",40)
 	else:
@@ -369,9 +369,18 @@ func invoice(host:Control, q:Dictionary, home:bool, terminal:bool):
 	p.spacer(host)
 	# The center column already names the terminal. Keep actual blockers and material instructions.
 	var repeats_destination:bool = q.active and not q.expired and not terminal and (q.ready or (not home and (q.objective=="deliver" or q.progress>=q.total)))
-	if q.reason and not q.done and not q.get("power_blocked",false) and not repeats_destination:
+	if q.active and not q.expired and q.objective=="deliver" and q.stock.found<q.total:
+		p.copy(host,"还缺%s × %d，仓库和背包里的都算。"%[Catalog.item_name(q.target),q.total-q.stock.found],Screen.ICE,17)
+	elif q.active and not q.expired and q.progress<q.total and q.objective!="deliver":
+		p.copy(host,next_step(q),Screen.ICE,17)
+	elif q.reason and not q.done and not q.get("power_blocked",false) and not repeats_destination:
 		p.copy(host,q.reason,Danger if q.expired or q.near or terminal else Dim,17)
 	if q.expired or q.done: return
+	if report.s.expedition.get("active",false) and q.active:
+		if q.progress>=q.total:
+			p.button(host,"查看撤离路线",route.bind(p.serial,true),"map",true,true)
+		elif q.objective=="reach" and q.region==report.s.expedition.map_id:
+			p.button(host,"地图指路",route.bind(p.serial,false),"map",true,true)
 	if home and q.stock.get("deposit",0)>0:
 		p.button(host,"打开背包",open_supplies.bind(p.serial),"warehouse",true,true)
 	if terminal:
@@ -380,6 +389,25 @@ func invoice(host:Control, q:Dictionary, home:bool, terminal:bool):
 		p.button(host,label_text,perform.bind(command,p.serial),"approve",q.action==command,true)
 	if q.active:
 		p.button(host,"放弃任务",ask.bind(true,p.serial),"cancel")
+
+func next_step(q:Dictionary)->String:
+	var s:Dictionary=report.s
+	if q.objective=="kill":return "还要击败 %d 名感染者，去哪张地图都行。"%(q.total-q.progress)
+	if s.expedition.get("active",false):
+		if s.expedition.map_id!=q.region:return "目标不在这张地图。去%s才能调查。"%q.area
+		return "点下方按钮，在地图上看路线。"
+	if s.base.get("combat",false):return "守完夜再出发。"
+	if q.region not in s.world.exploration.unlocked:return "%s明早开放。"%q.area if q.key=="main_2" else "%s还没开放。"%q.area
+	return "关掉任务页，按 F1 选%s。"%q.area if s.phase=="morning" else "关掉任务页，按 F3 夜探%s。"%q.area
+
+func route(token:int,returning:bool):
+	if not ui.presentation.live(token) or abandoning or not report.s.expedition.get("active",false):return
+	var chart=ui.actor.arena.hud.navigator
+	if selected!=report.describe(current,false,false) or not chart.show_job_route(current,selected.instance,returning):
+		ui.refresh()
+		ui.feedback.text="路线有变化，请重新选任务。"
+		return
+	ui.close()
 
 func open_supplies(token:int):
 	var p=ui.presentation
