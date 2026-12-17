@@ -23,7 +23,13 @@ static func examine(s:Dictionary, quests:QuestService, point:Dictionary) -> Stri
 		return "已核对值班表，回基地交任务。" if recorded else "已抄录。按 J 打开站务簿，查看值班表。"
 	if point.has("note"):
 		return ("委托已记录 · " if recorded else "")+point.note
-	return "调查已记录，返回基地交付主线" if recorded else "请在基地任务终端核对主线"
+	if point.quest_target=="map_2_transmitter" and s.quests.active.get("main_2",{}).get("progress",0)>0:
+		var need:int=quests.config.definitions.main_2.materials.scrap-quests.inventory.count(s,"scrap","warehouse")
+		var missing:int=need-quests.inventory.count(s,"scrap","bag")
+		if missing>0:return "通信站已启动。还缺 %d 份废料，看看站里的保险箱。"%missing
+		if need>0:return "通信站已启动。回基地先存入 %d 份废料，再交任务。"%need
+		return "通信站已启动。仓库里的废料够了，回基地交任务。"
+	return "调查完了，回基地找任务终端交任务。" if recorded else "请在基地任务终端核对主线"
 
 static func clinic_note(entry:Dictionary) -> String:
 	var route := "应急灯照着两层纸，原来的门号透了出来。" if entry.period=="night" else "轮印停在东墙边，车把磨破了盖在原表上的纸。"

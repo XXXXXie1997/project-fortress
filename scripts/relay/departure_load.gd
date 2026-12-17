@@ -38,15 +38,15 @@ static func supplies(shell, pending:Array, night:bool):
 		Screen.line(bar,"待入库",Screen.AMBER,17).vertical_alignment=VERTICAL_ALIGNMENT_CENTER
 	var page:int=shell.rows.get_child(0).get_instance_id()
 	for job in pending:
-		var title:=preload("res://scripts/content/catalog.gd").item_name(job.target)
+		var title:=preload("res://scripts/content/catalog.gd").item_name(job.stock.material)
 		var amount:="× %d"%job.deposit
 		var caption:=title+" "+amount if pending.size()<=3 else amount
 		if pending.size()==1: caption="打开背包　·　交任务前先存入"+caption
 		var pick:Button=shell.button(caption,shell.prepare_supplies.bind(job,night,page))
 		pick.reparent(bar,false)
 		pick.size_flags_horizontal=Control.SIZE_EXPAND_FILL
-		pick.set_meta("supply",job.target)
-		pick.icon=Art.icon(job.target)
+		pick.set_meta("supply",job.stock.material)
+		pick.icon=Art.icon(job.stock.material)
 		pick.texture_filter=CanvasItem.TEXTURE_FILTER_NEAREST
 		pick.add_theme_constant_override("icon_max_width",32)
 		pick.add_theme_constant_override("h_separation",8)

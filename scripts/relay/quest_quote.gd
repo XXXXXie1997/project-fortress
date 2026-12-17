@@ -43,9 +43,8 @@ func describe(id:String, terminal:bool, home:bool) -> Dictionary:
 	var amount:int = d.count
 	var progress:int = status.get("progress",0)
 	if done: progress = amount
-	var stock:={}
+	var stock:=Guide.delivery_stock(s,d,progress) if active else {}
 	if active and d.objective == "deliver":
-		stock=Guide.supplies(s,d.target,amount)
 		progress=mini(stock.stored,amount) if home else stock.found
 	var q := {"stock":stock,"id":id, "key":key, "main":main, "done":done, "active":active,
 		"instance":status.get("instance",0), "days":int(status.get("days_remaining",d.get("duration",-1))),
@@ -91,12 +90,12 @@ func describe(id:String, terminal:bool, home:bool) -> Dictionary:
 			else: q.reason = "请到任务终端交付"
 		elif not home and (progress >= amount or d.objective == "deliver"):
 			q.tag="回基地交"
-			if d.objective=="deliver":
-				if stock.deposit>0: q.tag="回去入库"
-				elif stock.found<amount: q.tag="还缺物资"
+			if stock.get("deposit",0)>0:q.tag="回去入库"
+			elif stock.get("missing",0)>0:q.tag="还缺物资"
 		elif progress >= amount or d.objective == "deliver":
 			q.tag = "电量过高" if q.power_blocked else "暂时交不了"
-			if progress<amount: q.tag = "存进仓库" if stock.deposit>0 else "还缺物资"
+			if stock.get("deposit",0)>0:q.tag="存进仓库"
+			elif stock.get("missing",0)>0:q.tag="还缺物资"
 	return q
 
 # Use the same targets as automatic charging, including installed weapon modules.

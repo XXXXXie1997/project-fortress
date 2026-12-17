@@ -43,6 +43,7 @@ func refresh_tasks():
 		var q:Dictionary=active[id]
 		var def:Dictionary=arena.services.quests.config.definitions[q.definition]
 		key.append([id,q.instance,q.definition,q.progress,q.deadline,quantities.get(def.target,0)])
+		for material in def.materials:key.append(quantities.get(material,0))
 	var locked:bool=state.expedition.get("map_id","")=="city" and arena.ready_world and arena.geometry.doors.has("radio")
 	var has_key:bool=quantities.get("city_key",0)>0
 	key.append([locked,has_key])
@@ -57,7 +58,12 @@ func refresh_tasks():
 		var tag:String="主线" if job.main else "%d天"%job.days
 		var hue:=Gold if job.main else (Red if job.days==1 else Ice)
 		var progress:String="%d/%d"%[job.amount,job.count]
-		if job.done:
+		var title:String=job.get("step_title",job.name.trim_prefix("找") if job.done or job.name.length()>6 else job.name)
+		if job.done and job.stock.get("missing",0)>0:
+			title="找"+Catalog.item_name(job.stock.material)
+			progress="缺%d"%job.stock.missing
+		elif job.done:
+			if job.deposit>0:title=Catalog.item_name(job.stock.material)
 			progress="带回去" if job.deposit>0 else "回基地"
 			hue=Ice
 		elif not job.current:
@@ -65,7 +71,7 @@ func refresh_tasks():
 			hue=Dim
 		elif job.objective=="reach":
 			progress="调查"
-		tasks.append({"tag":tag,"color":hue,"title":job.name.trim_prefix("找") if job.done or job.name.length()>6 else job.get("step_title",job.name),"progress":progress,
+		tasks.append({"tag":tag,"color":hue,"title":title,"progress":progress,
 			"local":job.current and not job.done})
 
 func _process(dt:float):

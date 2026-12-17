@@ -43,7 +43,7 @@ func log_stage(label:String):
 	var weapon:Dictionary=shell.arena.player.item()
 	var cells:=0.
 	for entry in inv.items_in(state,"bag"):
-		if entry.is_battery:cells+=entry.energy
+		if entry.get("is_battery",false):cells+=entry.energy
 	stats[label]={"time":snappedf((Engine.get_physics_frames()-start_frame)/60.,.1),"hp":state.player.vitals.hp,"weapon":weapon.energy,"cells":cells,"base":state.base.energy_store.energy,"bag":inv.count(state,"scrap","bag"),"stock":scrap()}
 	print("STAGE ",label," ",stats[label])
 

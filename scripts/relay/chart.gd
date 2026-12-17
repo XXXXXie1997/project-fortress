@@ -234,7 +234,7 @@ func read_markers():
 			var lock:bool=kind=="exit" and p.target_map not in world.unlocked
 			var tag: String={"extraction":"回基地","exit":"未解锁" if lock else "换区","spawn":"已发现","travel":"耗 15 电"}[kind]
 			var next_job:bool=kind=="exit" and not lock and jobs.any(func(j): return not j.done and j.area==p.target_map)
-			var home:bool=kind=="extraction" and jobs.any(func(j): return j.done)
+			var home:bool=kind=="extraction" and jobs.any(func(j): return j.done and j.stock.get("missing",0)==0)
 			var meet:bool=kind=="exit" and not lock and at_depot and p.target_map=="armory"
 			if meet:tag="任务·林秋" if next_job else "找林秋"
 			elif next_job:tag="有任务"

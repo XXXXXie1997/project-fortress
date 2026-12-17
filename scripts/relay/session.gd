@@ -718,7 +718,7 @@ func prepare_supplies(job:Dictionary,night:bool,page:int) -> void:
 		show_departures(night)
 		return
 	var quote:Dictionary=journal.report.describe(job.id,false,true)
-	if quote.expired or quote.target!=job.target or quote.stock.get("deposit",0)!=job.deposit:
+	if quote.expired or quote.target!=job.target or quote.stock!=job.stock or job.deposit<=0:
 		show_departures(night)
 		return
 	cancel_overlay()
@@ -740,7 +740,7 @@ func show_departures(night: bool) -> void:
 	var notes := PackedStringArray()
 	var next_main:="main_2" if state.quests.completed.has("main_1") else "main_1"
 	var available:bool=state.quests.get("ending","")=="" and not state.quests.active.has(next_main) and not state.quests.completed.has(next_main)
-	var completed:=jobs.filter(func(j):return j.done and j.deposit==0)
+	var completed:=jobs.filter(func(j):return j.done and j.stock.get("missing",0)==0 and j.deposit==0)
 	var pending:=jobs.filter(func(j):return j.deposit>0)
 	if not pending.is_empty(): LoadView.supplies(self,pending,night)
 	var terminal:bool=state.base.buildings.values().any(func(b):return b.type=="quest" and b.durability>0)

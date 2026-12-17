@@ -185,6 +185,7 @@ func empty_page(home:bool):
 func stage_note(host:Control):
 	var p = ui.presentation
 	for stage in report.s.quests.pending_stages:
+		if stage.effective_day<=report.s.day:continue
 		p.copy(host,"从第 %d 天起，怪潮升到 %d 级" % [stage.effective_day,stage.stage],Screen.AMBER,16)
 	if not report.s.quests.ending.is_empty():
 		p.copy(host,"已恢复外界通信，可继续生存。",Screen.ICE,16)
@@ -245,7 +246,8 @@ func details(host:Control, q:Dictionary, home:bool):
 		if q.objective=="kill": note = "已击败 %d 名感染者。"%q.total
 		elif q.objective=="deliver": note = "物资已找齐。"
 		elif q.key=="main_2": note = "通信站已启动。"
-		if report.s.expedition.get("active",false): note += "到撤离点按 F 回基地。"
+		if q.stock.get("missing",0)>0:note+="交任务还缺%s × %d。"%[Catalog.item_name(q.stock.material),q.stock.missing]
+		elif report.s.expedition.get("active",false): note += "到撤离点按 F 回基地。"
 		p.copy(host,note,Screen.PAPER,18)
 		p.price(host,Badge.icon("map"),"交付地点    基地任务终端",40)
 	else:
@@ -369,7 +371,9 @@ func invoice(host:Control, q:Dictionary, home:bool, terminal:bool):
 	p.spacer(host)
 	# The center column already names the terminal. Keep actual blockers and material instructions.
 	var repeats_destination:bool = q.active and not q.expired and not terminal and (q.ready or (not home and (q.objective=="deliver" or q.progress>=q.total)))
-	if q.active and not q.expired and q.objective=="deliver" and q.stock.found<q.total:
+	if q.active and not q.expired and q.key=="main_2" and q.stock.get("missing",0)>0:
+		p.copy(host,"通信站保险箱和城区市场都能找到废料。",Screen.ICE,17)
+	elif q.active and not q.expired and q.objective=="deliver" and q.stock.found<q.total:
 		p.copy(host,"还缺%s × %d，仓库和背包里的都算。"%[Catalog.item_name(q.target),q.total-q.stock.found],Screen.ICE,17)
 	elif q.active and not q.expired and q.progress<q.total and q.objective!="deliver":
 		p.copy(host,next_step(q),Screen.ICE,17)
@@ -382,7 +386,8 @@ func invoice(host:Control, q:Dictionary, home:bool, terminal:bool):
 	if q.expired or q.done: return
 	if report.s.expedition.get("active",false) and q.active:
 		if q.progress>=q.total:
-			p.button(host,"查看撤离路线",route.bind(p.serial,true),"map",true,true)
+			var short:bool=q.stock.get("missing",0)>0
+			p.button(host,"先撤离" if short else "查看撤离路线",route.bind(p.serial,true),"map",true,not short)
 		elif q.objective=="reach" and q.region==report.s.expedition.map_id:
 			p.button(host,"地图指路",route.bind(p.serial,false),"map",true,true)
 	if home and q.stock.get("deposit",0)>0:
@@ -423,12 +428,12 @@ func open_supplies(token:int):
 func open_delivery(q:Dictionary,resume:Callable):
 	var inventory:InventoryPanel=ui.actor.arena.management.inventory_panel
 	var token:int=ui.presentation.serial
-	var bookmark:={"id":q.id,"instance":q.instance,"key":q.key,"target":q.target,"total":q.total,
+	var bookmark:={"id":q.id,"instance":q.instance,"key":q.key,"target":q.stock.material,"total":q.stock.required,
 		"day":report.s.day,"phase":report.s.phase}
 	if not valid_delivery(token,bookmark) or inventory.visible or q.stock.get("deposit",0)<=0: return
 	inventory.at_base=true
 	inventory.open_panel()
-	inventory.presentation.show_delivery(q.target,q.total,resume_supplies.bind(token,bookmark,resume),
+	inventory.presentation.show_delivery(bookmark.target,bookmark.total,resume_supplies.bind(token,bookmark,resume),
 		store_supplies.bind(token,bookmark))
 
 func valid_delivery(token:int,bookmark:Dictionary) -> bool:

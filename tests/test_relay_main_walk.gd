@@ -23,12 +23,13 @@ func kiosk():
 	if not panel.visible or not panel.terminal:await stop_route("终端未打开")
 	return panel
 
-func follow_route(returning:bool):
+func follow_route(returning:bool,leave_early:=false):
 	var arena=shell.arena
 	var chart=arena.hud.navigator
 	var route=chart.home_path
 	await key(KEY_J)
-	await pick(arena.player.progression_panel.rows,"查看撤离路线" if returning else "地图指路")
+	var action:="查看撤离路线" if returning else "地图指路"
+	await pick(arena.player.progression_panel.rows,"先撤离" if leave_early else action)
 	if not chart.expanded or route.points.is_empty():await stop_route("地图无路线")
 	print("PATH ",route.title," ",route.points)
 	await snapshot("escape" if returning else "outbound")
@@ -38,7 +39,10 @@ func follow_route(returning:bool):
 		var pos:Vector2=arena.player.position
 		if engage():
 			steer(Vector2.ZERO)
-			if arena.player.item().energy<2:await stop_route("步枪没电")
+			if arena.player.item().energy<2:
+				Input.action_release("fire")
+				Input.action_release("aim")
+				await refill()
 		elif pos.distance_to(route.target)<26.:
 			steer(Vector2.ZERO)
 			await frames(6)
@@ -47,6 +51,9 @@ func follow_route(returning:bool):
 		else:steer(pos.direction_to(route.points[0]))
 		await physics_frame
 	await stop_route("沿线卡住 "+str(arena.player.position)+" -> "+str(route.points))
+
+func refill():
+	await stop_route("步枪没电")
 
 func run():
 	shell=load("res://scenes/relay/main.tscn").instantiate()
@@ -125,5 +132,8 @@ func run():
 	if not city or city.disabled:await stop_route("城区不可选")
 	assert(city.text.contains("恢复通信")!=later)
 	assert(shell.rows.find_children("*","Label",true,false).any(func(l):return l.text.contains("接下一条主线"))==later)
+	await second_day()
+
+func second_day():
 	print("MAIN_WALK_PASS ",encounters)
 	shell.request_exit()

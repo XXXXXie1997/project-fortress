@@ -127,6 +127,14 @@ func refresh_tasks():
 		elif d.objective=="deliver" and count<d.count and count+quantities.get(d.target,0)>=d.count:
 			progress="存仓库"
 			color=Gold
+		elif count>=d.count and d.objective=="reach" and not d.materials.is_empty():
+			var stock:=Guide.delivery_stock(state,d,count)
+			if stock.get("missing",0)>0:
+				text="找"+Catalog.item_name(stock.material)
+				progress="缺%d"%stock.missing
+			elif stock.get("deposit",0)>0:
+				text=Catalog.item_name(stock.material)
+				progress="存仓库"
 		elif count<d.count and d.objective=="reach":
 			progress=Guide.Areas[d.region]
 		tasks.append({"main":main,"tag":tag,"color":color,"title":text,"progress":progress,"order":int(q.instance),"ready":tag=="可交"})
