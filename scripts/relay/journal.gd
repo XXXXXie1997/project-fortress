@@ -45,7 +45,8 @@ func signature() -> Array:
 			sig.append([resident.id,resident.get("source_id",""),resident.hp>0])
 		return sig
 	if p.permitted():
-		sig.append_array([s.base.energy_store.energy,s.base.energy_store.capacity,
+		var shield:Dictionary=s.base.get("shield",{})
+		sig.append_array([s.phase,shield.get("energy"),shield.get("capacity"),s.base.energy_store.energy,s.base.energy_store.capacity,
 			hash(ui.actor.arena.warehouse_signature),s.world.get("exploration",{}).get("unlocked",[]).size()])
 		for field in ["offers","active"]:
 			for task in s.quests[field].values():
@@ -241,6 +242,45 @@ func details(host:Control, q:Dictionary, home:bool):
 	else:
 		p.line(host,"不用交物资",Dim)
 
+# 交付需要整笔奖励都能入库。接取时只提醒，不能用预计溢出的余额代替真实到账。
+func reward_balance(host:Control,q:Dictionary):
+	var p=ui.presentation
+	var base:Dictionary=report.s.base
+	var store:Dictionary=base.energy_store
+	var after:float=store.energy+q.reward.energy
+	const fmt=preload("res://scripts/relay/dusk.gd")
+	if after<=store.capacity:
+		p.line(host,"交付后储能    %s / %s"%[fmt.precise(after),fmt.precise(store.capacity)],Dim,16)
+		return
+	if not q.active and q.action!="accept":return
+	var limit:float=store.capacity-q.reward.energy
+	var current:=fmt.precise(store.energy)
+	if current.to_float()<=limit:current="略高于 "+fmt.precise(limit)
+	p.line(host,"当前储能    %s / %s"%[current,fmt.precise(store.capacity)],Dim,16)
+	if limit<0:
+		p.copy(host,"奖励超过储能上限，升级仓库后再交付。",Danger,17)
+		return
+	var prefix:="可先接取，" if not q.active else ""
+	p.copy(host,"%s领奖前最多留 %s 电。"%[prefix,fmt.precise(limit)],Screen.AMBER,17)
+	if not q.get("power_blocked",false):return
+	host.add_theme_constant_override("separation",6)
+	if not q.reward.materials.is_empty() and not p.inv.exchange(report.s,q.cost,q.reward.materials,false).ok:
+		p.copy(host,"仓库也放不下奖励，先腾出物品格。",Screen.AMBER,17)
+		return
+	var shield:Dictionary=base.get("shield",{}).duplicate()
+	var trial:=store.duplicate()
+	var spent:=EnergyService.transfer(trial,shield,shield.get("capacity",0))
+	if spent>0 and trial.energy+q.reward.energy<=store.capacity:
+		var shell=ui.actor.arena.session_context.shell
+		for button in shell.phase_row.get_children():
+			if button.accessibility_name!="补充基地护盾":continue
+			p.copy(host,"关闭后按 F%d 补盾会用 %s 电。\n领奖后剩 %s 电。"%[button.get_index()+1,fmt.precise(spent),fmt.precise(trial.energy+q.reward.energy)],Screen.ICE,17)
+			return
+	var options:=PackedStringArray()
+	if p.facility("trade").get("durability",0)>0:options.append("去贸易站买东西")
+	if p.facility("warehouse").get("durability",0)>0:options.append("到仓库旁充电")
+	if not options.is_empty():p.copy(host,"可"+"，或".join(options)+"。",Dim,17)
+
 func invoice(host:Control, q:Dictionary, home:bool, terminal:bool):
 	var p = ui.presentation
 	if abandoning and q.active:
@@ -259,15 +299,12 @@ func invoice(host:Control, q:Dictionary, home:bool, terminal:bool):
 	for key in q.reward.materials:
 		p.price(host,Art.icon(key),"%s    × %d" % [Catalog.item_name(key), q.reward.materials[key]],40)
 	if home and not q.done and not q.expired:
-		var store:Dictionary = report.s.base.energy_store
-		var after:float = store.energy+q.reward.energy
-		var color := Danger if after>store.capacity else Dim
-		p.line(host,"交付后储能    %d / %d" % [ceili(after),store.capacity],color,16)
+		reward_balance(host,q)
 	if q.stage>0 and not q.done and q.tag != "未解锁":
 		p.copy(host,"交完后，明天的怪潮会升到 %d 级" % q.stage,Screen.AMBER,16)
 	stage_note(host)
 	p.spacer(host)
-	if q.reason and not q.done:
+	if q.reason and not q.done and not q.get("power_blocked",false):
 		p.copy(host,q.reason,Danger if q.expired or q.near or terminal else Dim,17)
 	if q.expired or q.done: return
 	if terminal:

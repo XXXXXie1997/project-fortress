@@ -4,6 +4,7 @@ extends RefCounted
 const Catalog = preload("res://scripts/content/catalog.gd")
 const Guide = preload("res://scripts/relay/objective_guide.gd")
 const Main = ["main_1", "main_2"]
+const EnergyLimit = "储能空间不足，不能交付。"
 const Limits = {"limit":"每日委托已达 5 项上限","duplicate_target":"已有同目标委托","unavailable":"目标暂不可达"}
 var service:QuestService
 var inv:InventoryService
@@ -78,6 +79,7 @@ func describe(id:String, terminal:bool, home:bool) -> Dictionary:
 	else:
 		q.tag = "进行中"
 		q.reason = delivery_limit(d, progress, home)
+		q.power_blocked = q.reason == EnergyLimit
 		if q.reason.is_empty():
 			q.ready = true
 			q.tag = "待交付"
@@ -86,7 +88,7 @@ func describe(id:String, terminal:bool, home:bool) -> Dictionary:
 		elif not home and (progress >= amount or d.objective == "deliver"):
 			q.tag = "回基地交" if d.objective!="deliver" or Guide.supplies(s,d.target)>=amount else "还缺物资"
 		elif progress >= amount or d.objective == "deliver":
-			q.tag = "暂时交不了"
+			q.tag = "电量过高" if q.power_blocked else "暂时交不了"
 			if progress<amount: q.tag = "存进仓库" if Guide.supplies(s,d.target)>=amount else "还缺物资"
 	return q
 
@@ -101,7 +103,7 @@ func delivery_limit(d:Dictionary, progress:int, home:bool) -> String:
 		if bag >= need: return "请先从背包转入仓库 %s × %d" % [title,need]
 		return "仓库还差 %s × %d，背包有 %d" % [title,need,bag]
 	var excess:float = s.base.energy_store.energy + d.reward.energy - s.base.energy_store.capacity
-	if excess > 0: return "储能空间不够，先用掉 %d 电再领奖" % ceili(excess)
+	if excess > 0:return EnergyLimit
 	# The shared exchange calculates reward space after consuming the materials.
 	if not inv.exchange(s, d.materials, d.reward.materials, false).ok:
 		return "仓库放不下奖励，请先腾出空间"
