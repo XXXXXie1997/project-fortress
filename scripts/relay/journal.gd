@@ -20,6 +20,7 @@ var topic := ""
 var archive := ""
 var list:ScrollContainer
 var cards := {}
+var navigation:Array[Button] = []
 var selected := {}
 var offset := 0
 
@@ -43,23 +44,36 @@ func signature() -> Array:
 	if reading:
 		for resident in s.base.get("residents",[]):
 			sig.append([resident.id,resident.get("source_id",""),resident.hp>0])
-		return sig
+		return [sig,[]]
+	var balance:=[]
 	if p.permitted():
 		var shield:Dictionary=s.base.get("shield",{})
-		sig.append_array([s.phase,shield.get("energy"),shield.get("capacity"),s.base.energy_store.energy,s.base.energy_store.capacity,
+		balance=[shield.get("energy"),s.base.energy_store.energy]
+		sig.append_array([s.phase,shield.get("capacity"),s.base.energy_store.capacity,
 			hash(ui.actor.arena.warehouse_signature),s.world.get("exploration",{}).get("unlocked",[]).size()])
 		for field in ["offers","active"]:
 			for task in s.quests[field].values():
 				var key:String = task if field == "offers" else task.definition
 				for cost in report.service.config.definitions[key].materials:
 					sig.append(p.inv.count(s,cost,"bag"))
-	return sig
+	return [sig,balance]
+
+# Only navigation may finish across a change in the live power preview.
+# It immediately redraws from current data. Never defer a transaction check.
+func balance_only(previous:Array,now:Array) -> bool:
+	return previous.size()==2 and now.size()==2 and previous[0]==now[0]
+
+func navigating() -> bool:
+	for b in navigation:
+		if is_instance_valid(b) and b.is_pressed():return true
+	return false
 
 func label(q:Dictionary) -> String:
 	if q.main: return "主线 · " + ui.quest_name(q.key)
 	return "每日委托 %d    /    第 %d 天" % [q.number,q.issued]
 
 func draw():
+	navigation.clear()
 	var p = ui.presentation
 	var terminal:bool = p.terminal("quest")
 	var home:bool = p.permitted()
@@ -76,9 +90,11 @@ func draw():
 	if Book.available(report.s):
 		var top:HBoxContainer = ui.rows.get_child(-1)
 		var toggle:Button = p.button(top, "返回任务" if reading else "站务簿",toggle_book.bind(p.serial),"return" if reading else "receipt")
+		navigation.append(toggle)
 		top.move_child(toggle,top.get_child_count()-2)
 		if not item.is_empty():
 			var keepsake:Button=p.button(top,"查看"+item,open_keepsakes.bind(p.serial),"resident")
+			navigation.append(keepsake)
 			top.move_child(keepsake,toggle.get_index())
 		if reading:
 			cards.clear()
@@ -127,13 +143,13 @@ func draw():
 	restore_scroll.call_deferred(p.serial)
 
 func open_keepsakes(token:int):
-	if not ui.presentation.live(token) or reading or not ui.presentation.terminal("quest"):return
+	if not ui.presentation.live(token,true) or reading or not ui.presentation.terminal("quest"):return
 	if Book.People.display_name(report.s).is_empty():return
 	section="people"
 	toggle_book(token)
 
 func toggle_book(token:int):
-	if not ui.presentation.live(token): return
+	if not ui.presentation.live(token,true): return
 	reading = not reading
 	abandoning = false
 	ui.refresh()
@@ -171,6 +187,7 @@ func task_icon(q:Dictionary) -> Texture2D:
 func add_card(host:Control, q:Dictionary):
 	var p = ui.presentation
 	var b:Button = p.button(host,"",select.bind(q.id,p.serial),"")
+	navigation.append(b)
 	cards[q.id] = b
 	b.accessibility_name = label(q) + "    " + q.tag
 	b.custom_minimum_size.y = 84
@@ -315,7 +332,7 @@ func invoice(host:Control, q:Dictionary, home:bool, terminal:bool):
 		p.button(host,"放弃任务",ask.bind(true,p.serial),"cancel")
 
 func select(id:String, token:int):
-	if not ui.presentation.live(token): return
+	if not ui.presentation.live(token,true): return
 	current = id
 	abandoning = false
 	offset = list.scroll_vertical

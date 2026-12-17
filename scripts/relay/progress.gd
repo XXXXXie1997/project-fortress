@@ -81,14 +81,18 @@ func signature() -> Array:
 	return key
 
 func tick():
-	if signature() != stamp:
+	var now:=signature()
+	if now != stamp:
+		if ui.mode=="quests" and journal.balance_only(stamp,now) and journal.navigating():return
 		journal.abandoning = false
 		resetting = false
 		ui.refresh()
 
-func live(token:int) -> bool:
+func live(token:int, navigation:=false) -> bool:
 	if not ui.visible or not ui.box.visible or ui.get_tree().paused or token != serial: return false
-	if signature() == stamp: return true
+	var now:=signature()
+	if now == stamp: return true
+	if navigation and ui.mode=="quests" and journal.balance_only(stamp,now):return true
 	journal.abandoning = false
 	resetting = false
 	ui.refresh()
