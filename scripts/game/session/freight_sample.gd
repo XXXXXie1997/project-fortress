@@ -7,6 +7,9 @@ const INSCRIPTION := "「十七路首车试响，响一声上车，响两声等�
 static func entry(s:Dictionary) -> Dictionary:
 	return s.world.get("story",{}).get("freight",{})
 
+static func taken(s:Dictionary) -> bool:
+	return s.world.get("clock_taken",false) or s.unique_items.has(ITEM)
+
 static func specimen(s:Dictionary) -> Dictionary:
 	var id:String = s.unique_items.get(ITEM,"")
 	var item:Dictionary = s.items.get(id,{})
@@ -25,7 +28,7 @@ static func decision(s:Dictionary,inv:InventoryService,action:String) -> Diction
 		return {"ok":false,"reason":"resolved"}
 	var result := {"choice":action,"day":int(s.day)}
 	if action=="take":
-		if s.unique_items.has(ITEM) or s.world.get("clock_taken",false):
+		if taken(s):
 			return {"ok":false,"reason":"taken"}
 		var item := inv.spawn(s,ITEM,"bag")
 		if item.is_empty():
@@ -51,12 +54,13 @@ static func location(s:Dictionary) -> String:
 		if bag.is_empty():return "原件留在遗物袋中，过期将遗失。"
 		var place:String=preload("res://scripts/content/catalog.gd").AREAS.get(bag.map_id,"野外")
 		return "原件在%s的遗物袋里，第 %d 天清晨消失。到达后按 M 找报站钟。"%[place,bag.expires_day]
-	if box.begins_with("relics_"): return "原件随上一任的物品留在遗物箱。"
+	if box.begins_with("relics_"): return "原件在第 %s 任遗物箱里。"%box.trim_prefix("relics_")
 	if box=="buyback": return "原件已出售，今天仍可回购。"
 	if box=="ground": return "原件在基地地面箱。"
 	if not box.is_empty(): return "原件已经移出陈列。"
 	return "原件已经遗失。"
 
 static func note(s:Dictionary) -> String:
-	if entry(s).get("choice")=="rub": return INSCRIPTION+"\n只留下了一份拓印。"
+	if entry(s).get("choice")=="rub":
+		return INSCRIPTION+"\n"+("已拓印铭牌。"+location(s) if taken(s) else "只留下了一份拓印。")
 	return INSCRIPTION+"\n"+location(s)

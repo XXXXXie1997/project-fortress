@@ -68,7 +68,7 @@ static func draw(ui):
 		else:p.copy(page,"回到基地后可以查看遗物箱。")
 		return
 	p.line(page,"第 %s 任　/　旧档"%current,Screen.ICE,22,true)
-	p.copy(page,"这些是前任收到的信和留下的拓印，只能翻阅。")
+	p.copy(page,"旧档只能翻阅。旧信不用回，旧拓印不算本任的调查记录。")
 	var stack:=scroll(page)
 	for row in archives[current]:
 		var bar:HBoxContainer=p.row(stack)

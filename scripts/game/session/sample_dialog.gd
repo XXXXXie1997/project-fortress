@@ -8,13 +8,13 @@ const Space = preload("res://scripts/relay/sample_space.gd")
 static func show_sample(shell) -> void:
 	var s:Dictionary = shell.coordinator.state
 	shell.overlay_mode = "stage"
-	shell.clear("装卸区　/　回家的最后四格")
+	var already:=Sample.taken(s)
+	shell.clear("装卸区　/　报站钟铭牌" if already else "装卸区　/　回家的最后四格")
 	if not Sample.entry(s).is_empty():
 		Dialog.line(shell,Sample.note(s),Screen.ICE)
 		Dialog.line(shell,"离开后按 J，选「站务簿」就能重读铭文。")
 		Works.decorate(shell.button("离开",shell.cancel_overlay),"return")
 		return
-	var already:bool = s.world.get("clock_taken",false) or s.unique_items.has(Sample.ITEM)
 	if already:
 		Dialog.line(shell,"箱里只剩一块铭牌。"+Sample.location(s))
 	else:

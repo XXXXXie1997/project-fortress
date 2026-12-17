@@ -87,7 +87,7 @@ func draw():
 	var pending:int=inbox.pending(report.s)
 	if reading: hint = "第 %d 天" % report.s.day
 	if pending>0:
-		hint+="　待回信 %d"%pending
+		hint+=("　本任待回信 %d" if report.s.get("run_number",1)>1 else "　待回信 %d")%pending
 		var known:int=inbox.ready_topics(report.s).size()
 		if known>0:hint+="　有线索 %d"%known
 	p.header("站务簿" if reading else caption, "main_1", hint)

@@ -47,6 +47,9 @@ func run():
 	c=shell.coordinator
 	inv=c.services.inventory
 	for take in [true,false]:
+		# 读档后查看站务簿期间仍可能触发自动保存，换测试目录前先等写盘结束。
+		if not take:
+			assert(c.saver.flush().ok and c.saver.worker==null and c.saver.pending.is_empty())
 		c.saver=SaveService.new("user://sample-home-%d"%Time.get_ticks_usec())
 		assert(c.create_world(67).ok)
 		await mounted()

@@ -111,6 +111,9 @@ func clock(where:String) -> bool:
 			assert(s.items[id].container_id==("warehouse" if where=="warehouse" else "relics_1"))
 			if where=="warehouse": assert(not Sample.displayed(s) and Sample.location(s).contains("修复"))
 	assert(c.depart("armory","entrance").ok and not Sample.decision(s,sv.inventory,"take").ok)
+	assert(Sample.decision(s,sv.inventory,"rub").ok)
+	var place:String={"bag":"第 1 任遗物箱","death":"已经遗失","warehouse":"还在仓库"}[where]
+	assert(Sample.note(s).contains(place) and Sample.note(s).contains(Sample.INSCRIPTION))
 	assert(c.shutdown().ok)
 	print("clock ",where," after two successors, copies=",s.world.handover.count("报站钟"))
 	return true

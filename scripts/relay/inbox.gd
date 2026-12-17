@@ -25,10 +25,12 @@ static func ready_topics(s:Dictionary) -> Array[String]:
 static func hint(s:Dictionary,topic:String) -> String:
 	match topic:
 		"bus":
-			if Road.has_driver(s):return "上一任接过这趟车。现在没有林秋的确切消息。"
+			if Road.has_driver(s):return "以前有人接过这趟车。现在没有林秋的确切消息。"
 			return "去城郊的断联公路，听听十七路站牌旁的电台。"
 		"clinic":return "去废弃城区的诊所，找找值班表。白天和夜里都能查。"
-		"freight":return "去封锁武器库的装卸区。拓印钟上的铭文就够了。"
+		"freight":
+			if Letters.Sample.taken(s):return "去封锁武器库的装卸区，拓印箱里留下的铭牌。"
+			return "去封锁武器库的装卸区。拓印钟上的铭文就够了。"
 	return ""
 
 static func select(ui,topic:String,token:int) -> void:
@@ -52,7 +54,8 @@ static func draw(ui) -> void:
 	var body:HBoxContainer=p.row(ui.rows,14)
 	var list:VBoxContainer=p.layout.plate(body,Vector2(348,454))
 	var page:VBoxContainer=p.layout.plate(body,Vector2(758,454))
-	p.line(list,"收件箱",Screen.PAPER,21,true)
+	var title:="第 %d 任　/　收件箱"%int(p.state.run_number) if p.state.get("run_number",1)>1 else "收件箱"
+	p.line(list,title,Screen.PAPER,21,true)
 	for key in Letters.Questions:
 		if not inbox.has(key):continue
 		var letter:Dictionary=inbox[key]

@@ -60,6 +60,7 @@ static func letter_lead(state:Dictionary,jobs:Array,region:String)->String:
 	var letter:Dictionary=Letters.inbox(state).get(topic,{})
 	if letter.is_empty() or letter.has("answer") or not Letters.answer(state,topic).is_empty():return ""
 	if topic=="bus" and (Road.locked(state) or not Road.waiting(state).is_empty()):return ""
+	if topic=="freight" and Letters.Sample.taken(state):return "拓印装卸区的铭牌"
 	if topic=="clinic" and jobs.any(func(j):return not j.done and j.target=="survey_clinic"):
 		return "值班表也能用来回信"
 	return Leads[region][1]

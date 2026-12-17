@@ -3,7 +3,8 @@ const Letters=preload("res://scripts/game/session/letters.gd")
 const Sample=preload("res://scripts/game/session/freight_sample.gd")
 
 func successor():
-	assert(c.to_dusk().ok and c.begin_night("manual").ok)
+	if state.phase=="morning":assert(c.to_dusk().ok)
+	assert(c.begin_night("manual").ok)
 	for building in state.base.buildings.values():building.durability=0
 	assert(not c.finish_night({"enemy_power":0},true).held)
 	assert(c.failure_choice("plus").ok)
@@ -21,6 +22,63 @@ func inspect_box(n:int):
 	await frames(12)
 	assert(p.visible and p.remote_location()=="relics_%d"%n)
 
+func shows(fragment:String)->bool:
+	return panel.rows.find_children("*","Label",true,false).any(func(l):return l.text.contains(fragment))
+
+func compare_mail(clock:String):
+	assert(Sample.specimen(state).id==clock and Sample.location(state).contains("第 1 任遗物箱"))
+	assert(Letters.inbox(state).is_empty() and Letters.answer(state,"freight").is_empty())
+	var archives:Dictionary=state.world.archives.duplicate(true)
+	state.quests.ending="contact_restored"
+	state.session.ending_seen=true
+	Letters.receive(state)
+	await hotkey(KEY_J)
+	await use("站务簿")
+	await use("货运站")
+	assert(shows("第 3 任　/　收件箱") and shows("箱里留下的铭牌"))
+	assert(shows("本任待回信 3") and not find_button(panel,"按记录回信"))
+	await screen("current")
+	await use("尚不清楚")
+	await use("交接与旧档")
+	await use("第 1 任")
+	assert(shows("旧信不用回") and not find_button(panel,"确认寄出"))
+	await screen("readonly")
+	await use("第 2 任")
+	assert(shows(Sample.INSCRIPTION) and Letters.answer(state,"freight").is_empty())
+	await use("来信")
+	assert(ledger.topic=="freight" and not find_button(panel,"确认寄出"))
+	assert(state.world.archives==archives and not Letters.inbox(state).freight.has("answer"))
+	await hotkey(KEY_ESCAPE)
+
+func investigate_plate(clock:String):
+	var a=shell.arena
+	for entry in a.catalog.armory.events:
+		if entry.id==Sample.POINT:a.player.position=Vector2(entry.position[0],entry.position[1])+Vector2(45,22)
+	await frames(10)
+	assert(a.nearby().id==Sample.POINT and a.geometry.scenery.indicators.prompt()=="查看留下的铭牌")
+	await hotkey(KEY_F)
+	assert(not find_button(shell.rows,"带走样机"))
+	assert(shell.rows.get_child(0).text.contains("报站钟铭牌"))
+	assert(shell.rows.find_children("*","Label",true,false).any(func(l):return l.text.contains("第 1 任遗物箱")))
+	await snapshot("plate")
+	await press(find_button(shell.rows,"只拓印铭牌"))
+	await frames(10)
+	assert(Sample.note(state).contains("第 1 任遗物箱"))
+	await press(find_button(shell.rows,"离开"))
+	assert(c.finish_exploration(false,[0,0],"escape").ok)
+	assert(c.shutdown().ok and c.restore().ok)
+	await mounted()
+	bind()
+	panel=shell.arena.player.progression_panel
+	await hotkey(KEY_J)
+	await use("站务簿")
+	assert(panel.presentation.journal.topic=="freight" and shows("有线索 1"))
+	assert(Sample.specimen(state).id==clock and state.items[clock].container_id=="relics_1")
+	assert(find_button(panel,"按记录回信") and not Letters.inbox(state).freight.has("answer"))
+	await screen("evidence")
+	await hotkey(KEY_ESCAPE)
+	print("SUCCESSOR_MAIL_PASS run=3 box=1 archived=2 ready=1")
+
 func run():
 	await start()
 	var gun:String=state.player.equipment.weapon_1
@@ -28,6 +86,10 @@ func run():
 	state.quests.ending="contact_restored"
 	Letters.receive(state)
 	assert(Letters.send(state,"bus",Letters.UNKNOWN).ok)
+	assert(c.depart("armory","entrance").ok)
+	assert(Sample.decision(state,inv,"take").ok)
+	var clock:String=Sample.specimen(state).id
+	assert(c.finish_exploration(false,[0,0],"escape").ok)
 	await successor()
 	assert(state.run_number==2 and state.items[gun].container_id=="relics_1")
 	var view=preload("res://scripts/relay/recovery.gd")
@@ -74,15 +136,21 @@ func run():
 	await use("查看遗物与地面箱")
 	assert(find_button(shell.rows,"前代幸存者遗物　·　第 2 任")==null)
 	await hotkey(KEY_ESCAPE)
-	assert(c.depart("suburbs","south").ok)
-	shell.queue_mount()
+	await compare_mail(clock)
+	await hotkey(KEY_F1)
+	var target:Button=find_button(shell.rows,"支线")
+	assert(target.text.contains("拓印装卸区的铭牌"))
+	await snapshot("directions")
+	await press(target)
 	await mounted()
 	for enemy in shell.arena.targets:enemy.set_physics_process(false)
 	panel=shell.arena.player.progression_panel
 	await hotkey(KEY_J)
 	await use("站务簿")
+	await use("交接与旧档")
 	assert(find_button(panel,"查看遗物与地面箱")==null)
 	await screen("away")
 	await hotkey(KEY_ESCAPE)
+	await investigate_plate(clock)
 	print("RELAY_HANDOVER_PASS ",root.size)
 	shell.request_exit()
