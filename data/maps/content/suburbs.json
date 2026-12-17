@@ -394,7 +394,8 @@
         },
         {
           "definition_id": "battery_basic",
-          "quantity": 1
+          "quantity": 1,
+          "energy_each": 10
         }
       ],
       "search_seconds": 0.6,
@@ -435,7 +436,8 @@
         },
         {
           "definition_id": "battery_basic",
-          "quantity": 2
+          "quantity": 2,
+          "energy_each": 20
         },
         {
           "definition_id": "medical_needle",

@@ -35,7 +35,15 @@ func ensure_map(s: Dictionary, id: String) -> void:
   s.expedition.maps[id].containers[box.id] = {"container_id":cid,"revealed":[],"position":box.get("position",[0,0]),"search_seconds":box.get("search_seconds",0.5)}
   for entry: Dictionary in box.get("loot",[]):
    if not loot_allowed(s,entry): continue
-   inventory.spawn(s,entry.definition_id,cid,int(entry.get("quantity",1)))
+   var quantity:=int(entry.get("quantity",1))
+   var charge:=float(entry.get("energy_each",0.0))
+   if charge>0 and is_finite(charge) and inventory.definitions.get(entry.definition_id,{}).get("category")=="battery":
+    # 每块电池都有独立电量。只在本次探索首次生成该地图时赋值。
+    for index in quantity:
+     var cell:=inventory.spawn(s,entry.definition_id,cid)
+     if not cell.is_empty(): cell.energy=minf(charge,cell.capacity)
+   else:
+    inventory.spawn(s,entry.definition_id,cid,quantity)
 func loot_allowed(s: Dictionary, entry: Dictionary) -> bool:
  var door_key: String = entry.get("door_key","")
  return door_key.is_empty() or not s.world.exploration.doors.has(door_key)

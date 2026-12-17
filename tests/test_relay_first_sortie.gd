@@ -164,6 +164,17 @@ func run():
 	await loot_box("starter_cache")
 	var destination:="road_parts" if "road" in OS.get_cmdline_user_args() else "cottage_box"
 	await loot_box(destination)
+	var refill:bool=destination=="cottage_box" and "refill" in OS.get_cmdline_user_args()
+	assert(stats[destination].cells==stats.south.cells+(10 if destination=="cottage_box" else 0))
+	if refill:
+		var cells:=inv.items_in(state,"bag").filter(func(item):return item.get("is_battery",false) and item.energy==10)
+		assert(cells.size()==1)
+		await key(KEY_R)
+		await frames(60)
+		log_stage("refilled")
+		assert(state.items[cells[0].id].energy==0 and stats.refilled.weapon==60)
+		assert(is_equal_approx(stats.refilled.cells+stats.refilled.weapon,stats.cottage_box.cells+stats.cottage_box.weapon))
+		await snapshot("refilled")
 	await walk(shell.arena.catalog.suburbs.points.escape.position)
 	await key(KEY_F)
 	await mounted()
@@ -172,7 +183,11 @@ func run():
 	var carried:=14 if destination=="road_parts" else 11
 	assert(stats.starter_cache.bag==6 and stats.dusk.bag==carried)
 	assert(encounters.has("s_home") and encounters.has("s_road1"))
-	assert(stats.south.weapon==60 and stats.dusk.weapon>=34 and stats.dusk.weapon<=40)
+	assert(stats.south.weapon==60)
+	if refill:
+		assert(stats.dusk.weapon==stats.refilled.weapon and stats.dusk.cells==stats.refilled.cells)
+	else:
+		assert(stats.dusk.weapon>=34 and stats.dusk.weapon<=40 and stats.dusk.cells==stats[destination].cells)
 	assert(stats.dusk.base==stats.morning.base+30)
 	ui=shell.arena.management
 	await key(KEY_B)
