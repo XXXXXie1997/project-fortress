@@ -81,6 +81,9 @@ static func draw(ui) -> void:
 		if key==current:
 			tab.add_theme_stylebox_override("normal",Screen.flat(Color("215057"),Screen.ICE,12,SIDE_BOTTOM))
 			tab.add_theme_color_override("font_color",Screen.ICE)
+	if current=="past":
+		preload("res://scripts/relay/archives.gd").draw(ui)
+		return
 	if current=="mail":
 		preload("res://scripts/relay/inbox.gd").draw(ui)
 		return

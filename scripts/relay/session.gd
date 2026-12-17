@@ -83,7 +83,7 @@ func mount_current() -> void:
 		arena.add_child(yard)
 		var arrival := preload("res://scripts/game/session/road_story.gd").update_arrival(coordinator.state)
 		if arrival.is_empty() and coordinator.state.day==1 and coordinator.state.phase=="morning" and coordinator.state.world.has("handover"):
-			arrival = "前任留下了一张交接条　/　J 站务簿"
+			arrival = "按 J 看交接条，按 F3 查看遗物与地面箱。"
 		if not arrival.is_empty():
 			phase_note.text = arrival
 			note_time = 6.
@@ -193,10 +193,21 @@ func refresh_phase_controls() -> void:
 
 func show_base_containers() -> void:
 	super.show_base_containers()
+	var relics:={}
 	for child in rows.get_children():
 		if child is Button:
-			var art:="return" if child.text=="关闭" else ("relics" if child.text.begins_with("前代") else "loot")
+			var id:String=child.get_meta("container_id","")
+			var art:="return" if id.is_empty() else ("relics" if id.begins_with("relics_") else "loot")
+			if not id.is_empty():
+				var count:int=coordinator.services.inventory.items_in(coordinator.state,id).size()
+				var title:="前代幸存者遗物　·　第 %s 任"%id.trim_prefix("relics_") if art=="relics" else "基地地面箱"
+				child.text="%s　/　%d 组"%[title,count]
+				if art=="relics":relics[int(id.trim_prefix("relics_"))]=child
 			preload("res://scripts/relay/works.gd").decorate(child,art)
+	# Match the most recent box first in the handover.
+	var generations:=relics.keys()
+	generations.sort()
+	for generation in generations:rows.move_child(relics[generation],1)
 	limit_list()
 
 func show_report() -> void:

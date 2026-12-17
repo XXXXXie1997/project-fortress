@@ -452,12 +452,13 @@ func show_base_containers() -> void:
 		if id != "ground" and not id.begins_with("relics_"): continue
 		var count: int = coordinator.services.inventory.items_in(coordinator.state,id).size()
 		if count==0:continue
-		button(("前代幸存者遗物" if id.begins_with("relics_") else "基地地面箱") + " · %d 件" % count, func():
+		var pick := button(("前代幸存者遗物" if id.begins_with("relics_") else "基地地面箱") + " · %d 件" % count, func():
 			preload("res://scripts/ui/panel_transition.gd").dismiss(panel)
 			var inventory: InventoryPanel = arena.management.inventory_panel
 			inventory.at_base = true
 			inventory.bind_external_container(id, func(): return coordinator.state.session.location == "base")
 			inventory.open_panel())
+		pick.set_meta("container_id",id)
 	var empty:=rows.get_child_count()==1
 	button("关闭", func(): preload("res://scripts/ui/panel_transition.gd").dismiss(panel))
 	message_line()

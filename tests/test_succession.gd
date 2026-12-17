@@ -76,6 +76,7 @@ func recover(choice:String) -> bool:
 		s = c.state
 		assert(s.run_number==3 and s.base.residents.size()==1 and s.base.residents[0].id==survivor.id)
 		assert(s.items[backpack].container_id=="relics_2" and s.items[stock.id].quantity==7)
+		assert(s.world.handover.contains("第 1 任遗物箱") and s.world.handover.contains("第 2 任遗物箱"))
 		assert(sv.inventory.count(s,"scrap","warehouse")==7 and s.world.archives.size()==1)
 		assert(s.threat.events.is_empty() and s.world.exploration.travel.size()==1)
 		for building in s.base.buildings.values(): assert(building.durability==0)

@@ -50,13 +50,18 @@ static func handover(s:Dictionary) -> String:
 		if not s.containers.has(box): continue
 		if box.begins_with("relics_"):
 			var key:String = item.definition_id
-			stock[key] = stock.get(key,0)+int(item.get("quantity",1))
+			if not stock.has(box): stock[box]={}
+			stock[box][key] = stock[box].get(key,0)+int(item.get("quantity",1))
 		elif box=="warehouse" and item.definition_id==Sample.ITEM:
 			rows.append("仓库留存　"+Catalog.item_name(Sample.ITEM))
-	var relics := PackedStringArray()
-	for key in stock:
-		relics.append(Catalog.item_name(key)+(" × %d" % stock[key] if stock[key]>1 else ""))
-	if not relics.is_empty(): rows.append("遗物箱　"+"、".join(relics))
+	var boxes := stock.keys()
+	boxes.sort_custom(func(a,b):return int(a.trim_prefix("relics_"))>int(b.trim_prefix("relics_")))
+	for box in boxes:
+		var relics := PackedStringArray()
+		for key in stock[box]:
+			var count:int = stock[box][key]
+			relics.append(Catalog.item_name(key)+(" × %d" % count if count>1 else ""))
+		rows.append("第 %s 任遗物箱　"%box.trim_prefix("relics_")+"、".join(relics))
 	return "\n".join(rows)
 
 static func pages(s:Dictionary) -> Array:

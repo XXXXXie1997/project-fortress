@@ -95,6 +95,14 @@ func checkpoint(key:String) -> Dictionary:
 	var c=shell.coordinator
 	return c.services.restart.restore(c.saver,c.slot,key=="morning")
 
+static func relic_preview(s:Dictionary)->String:
+	var count:=0
+	var equipped:Array=s.player.equipment.values()
+	for item in s.items.values():
+		if item.container_id in ["bag","equipment"] or item.id in equipped:count+=1
+	if count==0:return "你将空手接任。这一任没留下随身物品。"
+	return "你将空手接任。第 %d 任遗物箱有 %d 组物品，清晨按 F3 取回。"%[int(s.run_number),count]
+
 func select(key:String):
 	if writing:return
 	# A just-finished night can still have its last playable snapshot queued.
@@ -132,7 +140,8 @@ func select(key:String):
 					caption("危险可能仍在，读入后请留意周围。",Screen.AMBER)
 		"plus":
 			caption("新幸存者接手残局。仓储、科技、幸存居民、已解锁区域和旅行点保留，废墟不会自动修复。",Screen.PAPER)
-			caption("随身物品和装备留在基地遗物箱。个人成长、任务、天数和威胁重新开始，未发生的危机清除。")
+			caption(relic_preview(s),Screen.ICE)
+			caption("收到的信和拓印可在旧档查看。角色成长、任务、天数和威胁重置，未发生的危机清除。")
 			caption("野外遗物袋会消失。确认后覆盖当前进度。",Danger)
 		"new":
 			caption("从第 1 天清晨开始。新角色拿到初始装备和物资，基地恢复初始布局。",Screen.PAPER)

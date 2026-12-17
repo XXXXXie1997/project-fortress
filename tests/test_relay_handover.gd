@@ -1,0 +1,88 @@
+extends "res://tests/test_relay_journal.gd"
+const Letters=preload("res://scripts/game/session/letters.gd")
+const Sample=preload("res://scripts/game/session/freight_sample.gd")
+
+func successor():
+	assert(c.to_dusk().ok and c.begin_night("manual").ok)
+	for building in state.base.buildings.values():building.durability=0
+	assert(not c.finish_night({"enemy_power":0},true).held)
+	assert(c.failure_choice("plus").ok)
+	assert(c.shutdown().ok and c.restore().ok)
+	await mounted()
+	bind()
+	panel=shell.arena.player.progression_panel
+	ledger=panel.presentation.journal
+
+func inspect_box(n:int):
+	await frames(12)
+	var pick:Button=find_button(shell.rows,"前代幸存者遗物　·　第 %d 任"%n)
+	assert(pick!=null and pick.get_meta("container_id")=="relics_%d"%n)
+	await press(pick)
+	await frames(12)
+	assert(p.visible and p.remote_location()=="relics_%d"%n)
+
+func run():
+	await start()
+	var gun:String=state.player.equipment.weapon_1
+	state.items[gun].energy=19
+	state.quests.ending="contact_restored"
+	Letters.receive(state)
+	assert(Letters.send(state,"bus",Letters.UNKNOWN).ok)
+	await successor()
+	assert(state.run_number==2 and state.items[gun].container_id=="relics_1")
+	var view=preload("res://scripts/relay/recovery.gd")
+	assert(view.relic_preview(state).contains("没留下"))
+	assert(inv.equip(state,gun,"weapon_1").ok)
+	assert(view.relic_preview(state).contains("第 2 任遗物箱有 1 组"))
+	state.world["story"]={"freight":{"choice":"rub","day":1}}
+	await successor()
+	assert(state.run_number==3 and state.items[gun].container_id=="relics_2")
+	var snapshot_items:Dictionary=state.items.duplicate(true)
+	var note:String=state.world.handover
+	await snapshot("start")
+	await hotkey(KEY_J)
+	await use("站务簿")
+	assert(ledger.section=="past" and ledger.archive=="current")
+	await screen("handover")
+	await use("第 1 任")
+	assert(ledger.archive=="1" and find_button(panel,"确认寄出")==null)
+	assert(not str(state.world.archives).contains(Letters.UNKNOWN))
+	await screen("letters")
+	await use("第 2 任")
+	assert(ledger.archive=="2" and find_button(panel,"查看遗物")==null)
+	assert(panel.rows.find_children("*","Label",true,false).any(func(l):return l.text==Sample.INSCRIPTION))
+	await screen("rubbing")
+	await use("本任交接条")
+	assert(state.items==snapshot_items)
+	await use("查看遗物与地面箱")
+	assert(shell.panel.visible and not panel.visible)
+	assert(shell.rows.get_child(1).get_meta("container_id")=="relics_2")
+	await snapshot("boxes")
+	await inspect_box(1)
+	assert(not p.accessible_item(gun))
+	await dismiss()
+	await hotkey(KEY_F3)
+	await inspect_box(2)
+	assert(p.accessible_item(gun))
+	await snapshot("second")
+	await drag_between(item(gun),tile(0,0,Vector2(96,32)))
+	assert(state.items[gun].container_id=="bag" and state.items[gun].energy==19)
+	await dismiss()
+	await hotkey(KEY_J)
+	await use("站务簿")
+	assert(state.world.handover==note and state.items==snapshot_items.merged({gun:state.items[gun]},true))
+	await use("查看遗物与地面箱")
+	assert(find_button(shell.rows,"前代幸存者遗物　·　第 2 任")==null)
+	await hotkey(KEY_ESCAPE)
+	assert(c.depart("suburbs","south").ok)
+	shell.queue_mount()
+	await mounted()
+	for enemy in shell.arena.targets:enemy.set_physics_process(false)
+	panel=shell.arena.player.progression_panel
+	await hotkey(KEY_J)
+	await use("站务簿")
+	assert(find_button(panel,"查看遗物与地面箱")==null)
+	await screen("away")
+	await hotkey(KEY_ESCAPE)
+	print("RELAY_HANDOVER_PASS ",root.size)
+	shell.request_exit()

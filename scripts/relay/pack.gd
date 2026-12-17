@@ -334,10 +334,12 @@ func draw_remote():
 	var h:float=p.grid_surfaces[1].size.y
 	sheet(840,408,617 if not box else minf(617.,h+133),Gold if box else Ice)
 	label(Vector2(850,100),caption,Paper,20,true)
-	var status:="%d 件"%count
+	var status:=("%d 组" if not p.external_container.is_empty() else "%d 件")%count
 	if box:status="已取空" if not count else "已查 %d / %d"%[p.visible_items(p.remote_location()).size(),count]
 	label(Vector2(937,100),status,Gold if box else Dim)
-	if count==0 and not box:
+	if p.external_container.begins_with("relics_"):
+		label(Vector2(1006,100),"第 %s 任"%p.external_container.trim_prefix("relics_"),Ice,16,true)
+	elif count==0 and not box:
 		label(Vector2(995,99),"暂无物品",Dim,14)
 
 func draw_kit():

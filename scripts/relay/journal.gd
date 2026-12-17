@@ -17,6 +17,7 @@ var abandoning := false
 var reading := false
 var section := ""
 var topic := ""
+var archive := ""
 var list:ScrollContainer
 var cards := {}
 var selected := {}
@@ -30,6 +31,7 @@ func begin():
 	reading = false
 	section = ""
 	topic = ""
+	archive = ""
 	current = ""
 	offset = 0
 	abandoning = false
