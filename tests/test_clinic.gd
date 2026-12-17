@@ -48,5 +48,11 @@ func run(period:String) -> bool:
 	Props.clinic(prop,night)
 	assert(prop.has_node("Emergency" if night else "Tracks"))
 	assert(prop.find_children("*","OmniLight3D",true,false).size()==int(night))
+	Props.clinic_entrance(prop,Vector3(12,0,16),night)
+	var trail := prop.get_node("ClinicApproach")
+	assert(trail.position==Vector3(12,0,16))
+	assert(trail.find_children("*","MeshInstance3D",true,false).size()>=4)
+	assert(trail.find_children("*","OmniLight3D",true,false).size()==int(night))
+	assert(prop.find_children("*","CollisionObject3D",true,false).is_empty())
 	prop.free()
 	return true

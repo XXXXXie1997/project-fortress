@@ -89,6 +89,39 @@ static func keepsakes(model:Node3D, mask:int) -> void:
 		for n in 3:
 			block(tag,Vector3(-.016,.04-.063*n,.031),Vector3(.146-n*.022,.022,.022),Color("495345"))
 
+static func emergency_strip(parent:Node3D,at:Vector3) -> void:
+	var housing := block(parent,at,Vector3(.33,.09,.19),Color("293735"))
+	var lamp := block(housing,Vector3(0,.052,0),Vector3(.24,.036,.13),Color("609782"))
+	var mat:StandardMaterial3D = lamp.mesh.material
+	mat.emission_enabled = true
+	mat.emission = Color("63dab1")
+	mat.emission_energy_multiplier = 1.45
+	block(housing,Vector3(0,.075,0),Vector3(.025,.02,.15),Color("43534f"))
+
+# The approach is independent of the room's roof.
+static func clinic_entrance(stage:Node3D,threshold:Vector3,night:bool) -> void:
+	var trail := Node3D.new()
+	trail.name = "ClinicApproach"
+	trail.position = threshold
+	stage.add_child(trail)
+	if night:
+		for j in 4:
+			emergency_strip(trail,Vector3(.48,.095,.14+j*.81))
+		var light := OmniLight3D.new()
+		light.position = Vector3(.48,.51,1.21)
+		light.light_color = Color("65d9b6")
+		light.omni_range = 2.2
+		light.light_energy = .78
+		trail.add_child(light)
+	else:
+		for j in 10:
+			for side in [-1,1]:
+				if j==8 and side==1:continue
+				var x:float = .22*side-.25+clampf(j/3.,0.,1.)*.25
+				var track := block(trail,Vector3(x,.077,-.38+j*.36),Vector3(.076,.016,.32 if j<7 else .2),
+					Color("362f29" if (j+side)%3 else "574637"))
+				if j<3:track.rotation.y = .23
+
 static func clinic(parent:Node3D,night:bool) -> void:
 	# Aligned to the record inside the clinic. The parent handles roof visibility.
 	var marks := Node3D.new()
@@ -96,11 +129,7 @@ static func clinic(parent:Node3D,night:bool) -> void:
 	parent.add_child(marks)
 	if night:
 		for i in 4:
-			var unit := block(marks,Vector3(-.54-i*.79,.18,1.+i*.62),Vector3(.23,.082,.13),Color("658579"))
-			var mat:StandardMaterial3D = unit.mesh.material
-			mat.emission_enabled = true
-			mat.emission = Color("86d3b5")
-			mat.emission_energy_multiplier = 1.85
+			emergency_strip(marks,Vector3(-.54-i*.79,.095,1.+i*.62))
 		var light := OmniLight3D.new()
 		light.position = Vector3(.1,1.24,.38)
 		light.light_color = Color("92d1bc")

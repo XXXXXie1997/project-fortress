@@ -19,8 +19,8 @@ static func examine(s:Dictionary, quests:QuestService, point:Dictionary) -> Stri
 	# The optional find and the daily objective have independent lifetimes.
 	var recorded := quests.record(s,"reach",point.quest_target,point.id)
 	if point.id==Clinic:
-		if fresh: return ("委托已记录 · " if recorded else "")+"值班表已收进站务簿。末班去了地下候车室。"
-		return "值班表已核对，回基地交付。" if recorded else "已抄录　/　可在站务簿重读。"
+		if fresh: return ("委托已核对。" if recorded else "")+"值班表已存入站务簿。末班的人去了地下候车室。"
+		return "已核对值班表，回基地交任务。" if recorded else "已抄录。按 J 打开站务簿，查看值班表。"
 	if point.has("note"):
 		return ("委托已记录 · " if recorded else "")+point.note
 	return "调查已记录，返回基地交付主线" if recorded else "请在基地任务终端核对主线"

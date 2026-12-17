@@ -74,7 +74,15 @@ func add_landmarks():
 				freight_clock=Details.clock_model(props[anchor],Vector3(-.67,0,.48))
 			landmarks[entry.id]=anchor
 			if entry.id=="survey_clinic":
-				Details.clinic(props[anchor],arena.state.expedition.period=="night")
+				var night:bool=arena.state.expedition.period=="night"
+				Details.clinic(props[anchor],night)
+				for room in geometry.content.rooms:
+					if room.id!="clinic":continue
+					var door:Rect2=geometry.rect(room.door)
+					var threshold:Vector2=geometry.projection.logical_to_world(Vector2(door.get_center().x,door.end.y))
+					indicators.clinic_door=threshold
+					Details.clinic_entrance(stage,stage.flat(threshold),night)
+					break
 
 func add_prop(id:String,point:Vector2)->Node2D:
 	var anchor:=Node2D.new()

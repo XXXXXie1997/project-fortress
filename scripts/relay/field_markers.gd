@@ -9,6 +9,8 @@ const Names={"starter_cache":"路边物资箱","road_parts":"公路零件箱","c
 const Sample=preload("res://scripts/game/session/freight_sample.gd")
 const Waypoints=preload("res://assets/runtime/relay/waypoints.png")
 
+var clinic_door:=Vector2.INF
+
 func current_task(target:String)->Dictionary:
 	for job in arena.hud.navigator.jobs:
 		if job.current and job.target==target and job.objective=="reach":return job
@@ -27,7 +29,10 @@ func box_prompt(id:String)->String:
 		remaining=true
 	return label+("  ·  还有物资" if remaining else "  ·  已空")
 
+var prompt_key:="F"
+
 func prompt()->String:
+	prompt_key="F"
 	var candidate:String=arena.session_context.shell.near_candidate()
 	if not candidate.is_empty():
 		return "交谈  "+arena.state.world.recruitment.candidates[candidate].name
@@ -42,10 +47,17 @@ func prompt()->String:
 				if obj.id!=id:continue
 				var job:=current_task(obj.quest_target)
 				if job.is_empty():break
+				if id=="survey_clinic":
+					if not job.done:return "委托  ·  核对值班表"
+					prompt_key=""
+					return "已核对  ·  回基地交任务"
 				if job.done:return "已调查  ·  "+obj.label
 				return ("主线  ·  " if job.main else "委托  ·  ")+job.name
 			if id=="survey_clinic":
-				return "透过应急灯读值班表" if arena.state.expedition.period=="night" else "沿轮印核对值班表"
+				if arena.state.world.get("story",{}).has("clinic"):
+					prompt_key="J"
+					return "已抄录  ·  在站务簿重读"
+				return "查看应急灯下的值班表" if arena.state.expedition.period=="night" else "查看推车旁的值班表"
 		"event":
 			if id==Sample.POINT:
 				if not Sample.entry(arena.state).is_empty():return "重读报站钟铭文"
@@ -85,10 +97,19 @@ func _draw():
 	var origin:=hint_origin(pos,width)
 	draw_rect(Rect2(origin,Vector2(width,40)),shade)
 	draw_rect(Rect2(origin+Vector2(7,6),Vector2(32,28)),Screen.ICE)
-	draw_string(face,origin+Vector2(7,26),"F",HORIZONTAL_ALIGNMENT_CENTER,32,text_size,shade)
+	if prompt_key.is_empty():
+		draw_polyline(PackedVector2Array([origin+Vector2(15,20),origin+Vector2(21,26),origin+Vector2(31,14)]),shade,3.)
+	else:
+		draw_string(face,origin+Vector2(7,26),prompt_key,HORIZONTAL_ALIGNMENT_CENTER,32,text_size,shade)
 	draw_string(face,origin+Vector2(54,26),title,HORIZONTAL_ALIGNMENT_LEFT,-1,text_size,pale)
 
-# 和交互使用同一世界坐标。只提示最近的屏外调查点，不绘制穿墙路线。
+# 仅改变场景引导，地图与交互仍使用调查点原坐标。
+func guidance_point(obj:Dictionary)->Vector2:
+	var point:=Vector2(obj.position[0],obj.position[1])
+	if obj.id=="survey_clinic" and clinic_door.is_finite() and not arena.geometry.scenery.visible_at(point):
+		return clinic_door
+	return point
+
 func draw_guidance():
 	if arena.hud.navigator.jobs.is_empty() or arena.hud.full_map:return
 	var canvas:Transform2D=arena.get_canvas_transform()
@@ -100,7 +121,9 @@ func draw_guidance():
 	for obj in arena.catalog[arena.state.expedition.map_id].objectives:
 		var job:=current_task(obj.quest_target)
 		if job.is_empty() or job.done:continue
-		var foot:Vector2=canvas*Vector2(obj.position[0],obj.position[1])/factor
+		var target:=guidance_point(obj)
+		var title:String="诊所入口" if target==clinic_door else job.name
+		var foot:Vector2=canvas*target/factor
 		var pin:=foot-Vector2(0,78)
 		var distance:=foot.distance_to(player)
 		if not zone.has_point(pin) or (pin.x>975 and pin.y<420) or (pin.x<236 and pin.y<172):
@@ -117,10 +140,10 @@ func draw_guidance():
 		draw_polyline(ring,gold,2.)
 		if absf(foot.x-player.x)<55 and absf(foot.y-player.y)<90:
 			pin.x+=67. if foot.x>=player.x else -67.
-		var center:=badge_center(pin,job.name)
+		var center:=badge_center(pin,title)
 		draw_line(center,foot-Vector2(0,16),shade,4.)
 		draw_line(center,foot-Vector2(0,16),gold,1.5)
-		badge(center,job.name,gold)
+		badge(center,title,gold)
 	if visible_point or closest==INF or toward.is_zero_approx():return
 	var dir:=toward.normalized()
 	var edge:=Vector2(640,360)+dir/maxf(absf(dir.x)/327.,absf(dir.y)/222.)
