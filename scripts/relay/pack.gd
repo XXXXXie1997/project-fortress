@@ -35,6 +35,10 @@ var carried:=0
 var burden:Dictionary={}
 var packing_goal:Callable
 var delivery:Dictionary={}
+var gear_id:=""
+var gear_goal:=""
+var gear_before:Dictionary={}
+var gear_slot:=""
 var deposit:=Button.new()
 var pending_store:Dictionary={}
 var packing:Dictionary={}
@@ -189,6 +193,45 @@ static func load_info(weight:float,limit:float,config:Dictionary)->Dictionary:
 	if limit>=0.:amount_text+=" / "+String.num(limit,2).trim_suffix(".0")
 	return {"ratio":ratio,"active":active,"cue":cue,"effects":effects,"weight":"负重  "+amount_text+" kg"}
 
+func show_gear(id:String,current:int,resume:Callable):
+	gear_id=id
+	gear_goal=id
+	gear_before=p.state.player.equipment.duplicate()
+	close.text="返回   Esc"
+	p.movement_lock_changed.connect(end_gear.bind(resume),CONNECT_ONE_SHOT)
+	gear_slot="weapon_%d"%current
+	if not p.state.player.equipment[gear_slot].is_empty():
+		for index in range(1,4):
+			if p.state.player.equipment["weapon_%d"%index].is_empty():
+				gear_slot="weapon_%d"%index
+				break
+	var item:Dictionary=p.state.items[id]
+	var right:bool=item.container_id==p.remote_location()
+	var pos:Vector2=p.item_rect(item,item.container_id,right).position-p.grid_origin(right)+p.grid_offset(right)
+	p.grid_hscroll[int(right)].value=pos.x
+	p.grid_vscroll[int(right)].value=pos.y
+	p.refresh()
+
+func end_gear(_locked:bool,resume:Callable):
+	if p.closing:
+		p.selected=""
+		p.transition.finished.connect(resume.bind(gear_id),CONNECT_ONE_SHOT)
+	gear_id=""
+	gear_goal=""
+	gear_before.clear()
+	gear_slot=""
+	close.text="关闭   Esc"
+	queue_redraw()
+
+func gear_hint():
+	if not p.accessible_item(gear_id):return
+	var item:Dictionary=p.state.items[gear_id]
+	var equipped:bool=item.container_id=="equipment"
+	var hint:="把%s拖到 %s 号武器槽"%[title(item),gear_slot.right(1)]
+	if equipped:hint="%s已装备，返回出发页"%title(item)
+	draw_texture_rect(Art.icon(item.definition_id),Rect2(356,7,34,34),false)
+	label(Vector2(400,31),hint,Ice if equipped else Gold,17,true,520)
+
 # The marker belongs to one opening of the shared bag. A new opening
 # cancels the previous fade and its return to the quest list.
 func show_delivery(target:String,required:int,resume:Callable,store:Callable):
@@ -322,6 +365,15 @@ func arrange():
 	queue_redraw()
 
 func arrange_equipment():
+	if not gear_goal.is_empty():
+		# 玩家可以改拿另一把，提示和返回时的手持对象都跟随实际装备结果。
+		var equipped:Dictionary=p.state.player.equipment
+		if not equipped.values().has(gear_id):gear_id=gear_goal
+		for index in range(1,4):
+			var key:="weapon_%d"%index
+			var id:String=equipped[key]
+			if id!=gear_before[key] and p.state.items.get(id,{}).get("durability",0)>0:gear_id=id
+			gear_before[key]=id
 	for slot in p.slot_buttons:
 		var b:Button=p.slot_buttons[slot]
 		slot_style(b)
@@ -420,6 +472,8 @@ func _draw():
 				hint="%s　·　双击物品整组入库"%title if delivery.carried>=missing else "%s还缺 %d 份"%[title,missing-delivery.carried]
 			draw_texture_rect(Art.icon(delivery.target),Rect2(356,7,34,34),false)
 			label(Vector2(400,31),hint,Gold if missing>0 else Ice,17,true,332)
+		elif not gear_id.is_empty():
+			gear_hint()
 		elif not selecting and burden.get("active",false):
 			label(Vector2(360,31),burden.effects,Gold,17,true,554,HORIZONTAL_ALIGNMENT_CENTER)
 		if last_hp>=0.:label(Vector2(755,31),"生命  %d / %d"%[ceili(last_hp),p.state.player.vitals.max_hp],Red if last_hp<30 else Paper,17,true,338.,HORIZONTAL_ALIGNMENT_RIGHT)
@@ -548,6 +602,8 @@ func slot(canvas:Control,key:String,item:Dictionary):
 	var b:Button=canvas.get_parent()
 	var slot_id:String=item.get("id","")
 	var match_id:bool=slot_id!="" and p.selected==slot_id
+	if not gear_id.is_empty():
+		match_id=slot_id==gear_id if p.state.items.get(gear_id,{}).get("container_id")=="equipment" else key==gear_slot
 	var highlight:bool=b.is_hovered() or b.has_focus()
 	canvas.draw_rect(rect,Tile if not item.is_empty() or highlight else Empty)
 	canvas.draw_rect(rect,Gold if match_id else (Ice if highlight else Line),false,2 if match_id else 1)
@@ -578,7 +634,7 @@ func background(canvas:Control,area:Rect2):
 	canvas.draw_rect(area.grow(-1),Color("293c44"),false,1.)
 
 func draw_item(canvas:Control,area:Rect2,item:Dictionary):
-	var focused:bool=p.selected==item.id
+	var focused:bool=p.selected==item.id or gear_id==item.id
 	var highlight:bool=p.hover_id==item.id
 	var colors:=Color("35352e") if focused else (Color("2b4550") if highlight else Tile)
 	var outline:=Gold if focused else (Ice if highlight else Color("3e545b"))

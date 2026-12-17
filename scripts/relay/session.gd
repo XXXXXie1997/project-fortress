@@ -664,16 +664,35 @@ const Guide = preload("res://scripts/relay/objective_guide.gd")
 func power_tip(state:Dictionary) -> String:
 	return preload("res://scripts/relay/power_plan.gd").departure(state,coordinator.services)
 
-func prepare_gear(location:String) -> void:
-	if exiting or mounting or mount_queued or not panel.visible or overlay_mode!="stage": return
+func prepare_gear(location:String,weapon:String) -> void:
+	if exiting or writing or mounting or mount_queued or not panel.visible or overlay_mode!="stage":return
 	var state:Dictionary=coordinator.state
-	if state.session.location!="base" or state.base.get("combat",false) or not state.containers.has(location): return
-	cancel_overlay()
+	if state.session.location!="base" or state.phase not in ["morning","dusk"] or state.base.get("combat",false):return
+	if arena.management.presentation_open() or not state.containers.has(location):return
+	if state.items.get(weapon,{}).get("container_id")!=location:return
+	var page:int=rows.get_child(0).get_instance_id()
+	var resume:=resume_gear.bind(page,state.day,state.phase,arena.player.slot)
 	var inventory:InventoryPanel=arena.management.inventory_panel
+	cancel_overlay()
 	inventory.at_base=true
 	if location=="ground" or location.begins_with("relics_"):
 		inventory.bind_external_container(location,func():return coordinator.state.session.location=="base")
+	inventory.selected=""
 	inventory.open_panel()
+	inventory.presentation.show_gear(weapon,arena.player.slot,resume)
+
+func resume_gear(weapon:String,page:int,day:int,phase:String,original:int):
+	if exiting or writing or mounting or mount_queued or get_tree().paused or interface_open():return
+	if rows.get_child_count()==0 or rows.get_child(0).get_instance_id()!=page:return
+	var state:Dictionary=coordinator.state
+	if state.session.location!="base" or state.day!=day or state.phase!=phase or state.base.get("combat",false):return
+	var actor=arena.player
+	if actor.slot==original and actor.selected_charge_target.is_empty() and state.items.get(weapon,{}).get("durability",0)>0:
+		for offset in [-1,1]:
+			if state.player.equipment["weapon_%d"%(posmod(original-1+offset,3)+1)]==weapon:
+				actor.cycle_weapon(offset)
+				break
+	show_departures(phase=="dusk")
 
 func prepare_supplies(job:Dictionary,night:bool,page:int) -> void:
 	if exiting or writing or mounting or mount_queued or not panel.visible or overlay_mode!="stage": return

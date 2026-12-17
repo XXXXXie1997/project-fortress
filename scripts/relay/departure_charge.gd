@@ -53,7 +53,7 @@ func setup(host):
 	LoadView.bag_row(self,shell.arena)
 	var advice:=LoadView.preparation(shell.arena,battery_energy())
 	if advice.has("location"):
-		var open:Button=shell.button(advice.tip,shell.prepare_gear.bind(advice.location))
+		var open:Button=shell.button(advice.tip,open_gear.bind(advice))
 		open.reparent(get_parent(),false)
 		Works.decorate(open,"relics" if advice.location.begins_with("relics_") else "loot")
 	else:
@@ -71,6 +71,14 @@ func setup(host):
 		for offset in [-1,1]:add_alternative(bar,offset)
 		bar.visible=warning!=null or not alternatives.is_empty()
 	refresh()
+
+func open_gear(advice:Dictionary):
+	if not active() or shell.writing:return
+	var current:=LoadView.preparation(shell.arena,battery_energy())
+	if current!=advice:
+		populate(get_parent(),shell)
+		return
+	shell.prepare_gear(advice.location,advice.weapon)
 
 func alternate(offset:int)->Dictionary:
 	var state:Dictionary=shell.coordinator.state

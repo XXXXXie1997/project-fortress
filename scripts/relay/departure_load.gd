@@ -150,6 +150,6 @@ static func stored_weapon(arena:Node, reason:String, require_ready:bool) -> Dict
 		if not available.has(id): continue
 		if best.is_empty() or available[id].ready:
 			var title:=preload("res://scripts/content/catalog.gd").item_name(available[id].item.definition_id)
-			best={"tip":"%s　·　打开%s，装备%s%s"%[reason,locations[id],title,"" if available[id].ready else "（需充电）"],"location":id}
+			best={"tip":"%s　·　打开%s，装备%s%s"%[reason,locations[id],title,"" if available[id].ready else "（需充电）"],"location":id,"weapon":available[id].item.id}
 			if available[id].ready: break
 	return best

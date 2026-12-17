@@ -1,0 +1,130 @@
+extends "res://tests/test_relay_handover.gd"
+
+var target_id:String
+
+func inspect_departure():
+	await frames(10)
+	assert(shell.panel.visible and not p.visible and not paused and not p.closing)
+	assert(shell.rows.get_child(0).text==("夜间探索" if state.phase=="dusk" else "白天出发"))
+	assert(p.presentation.gear_id.is_empty() and p.external_container.is_empty())
+	assert(not state.expedition.get("active",false))
+
+func take_from(location:String):
+	var pick:Button=find_button(shell.rows,"没拿武器")
+	assert(pick!=null)
+	await press(pick)
+	await frames(12)
+	assert(p.visible and not shell.panel.visible)
+	assert(p.remote_location()==("warehouse" if location=="bag" else location))
+	assert(p.presentation.gear_id==target_id and p.accessible_item(target_id))
+	assert(p.presentation.close.text.contains("返回") and p.presentation.gear_slot=="weapon_1")
+	var surface:Control=p.grid_surfaces[int(location!="bag")]
+	var box:=Rect2(surface.get_global_transform_with_canvas().origin,surface.size*surface.get_global_transform_with_canvas().get_scale())
+	assert(box.has_point(item(target_id)),location)
+	await snapshot(location)
+
+func equip_and_return(location:String,index:int):
+	await take_from(location)
+	await drag_between(item(target_id),slot("weapon_%d"%index))
+	await frames(6)
+	assert(state.player.equipment["weapon_%d"%index]==target_id)
+	assert(state.items[target_id].container_id=="equipment")
+	await snapshot("equipped-"+location)
+	if location=="warehouse":await hotkey(KEY_TAB)
+	else:await press(p.presentation.close)
+	await inspect_departure()
+	assert(shell.arena.player.slot==index and shell.arena.player.item().id==target_id)
+	assert(state.player.equipment.values().count(target_id)==1 and state.items[target_id].energy==19.)
+	await snapshot("returned-"+location)
+	print("GEAR ",state.phase," ",location," slot=",index," id=",target_id)
+
+func run():
+	await start()
+	target_id=state.player.equipment.weapon_1
+	state.items[target_id].energy=19.
+	state.items[state.player.equipment.weapon_2].durability=0.
+	await successor()
+	assert(state.items[target_id].container_id=="relics_1")
+	await hotkey(KEY_F1)
+	var untouched:Dictionary=state.items.duplicate(true)
+	await take_from("relics_1")
+	await drag_between(item(target_id),slot("armor"))
+	await frames(8)
+	assert(state.items==untouched and p.presentation.gear_id==target_id)
+	await hotkey(KEY_ESCAPE)
+	await inspect_departure()
+	assert(state.items==untouched and shell.arena.player.slot==1)
+	await equip_and_return("relics_1",2)
+	await hotkey(KEY_ESCAPE)
+	shell.arena.player.slot=1
+	assert(inv.move(state,target_id,"warehouse").ok)
+	var storage:Dictionary=state.containers.warehouse
+	var extent:=inv.dimensions(state.items[target_id])
+	var corner:=Vector2i(storage.width,storage.height)-extent
+	assert(inv.relocate(state,target_id,corner,state.items[target_id].rotated))
+	var other:Dictionary=inv.spawn(state,"rifle_basic","warehouse")
+	assert(not other.is_empty() and other.id!=target_id)
+	state.items[other.id].energy=0.
+	await hotkey(KEY_F1)
+	await take_from("warehouse")
+	p.grid_hscroll[1].value=0
+	p.grid_vscroll[1].value=0
+	await frames(5)
+	await drag_between(item(other.id),slot("weapon_2"))
+	await frames(8)
+	assert(p.presentation.gear_id==other.id)
+	await hotkey(KEY_ESCAPE)
+	await inspect_departure()
+	assert(shell.arena.player.item().id==other.id and state.items[target_id].container_id=="warehouse")
+	await hotkey(KEY_ESCAPE)
+	shell.arena.player.slot=1
+	assert(inv.move(state,other.id,"warehouse").ok)
+	await hotkey(KEY_F1)
+	await equip_and_return("warehouse",3)
+	assert(state.items[other.id].container_id=="warehouse")
+	await hotkey(KEY_ESCAPE)
+	shell.arena.player.slot=1
+	assert(inv.move(state,target_id,"bag").ok)
+	await hotkey(KEY_F1)
+	await take_from("bag")
+	state.day+=1
+	await hotkey(KEY_ESCAPE)
+	assert(not shell.panel.visible and not p.visible)
+	state.day-=1
+	await hotkey(KEY_TAB)
+	assert(p.visible and p.presentation.gear_id.is_empty() and not p.presentation.close.text.contains("返回"))
+	await hotkey(KEY_ESCAPE)
+	assert(not shell.interface_open())
+	await hotkey(KEY_F1)
+	await take_from("bag")
+	p.close_panel()
+	p.open_panel()
+	await frames(10)
+	assert(p.visible and p.presentation.gear_id.is_empty() and not shell.panel.visible)
+	await hotkey(KEY_ESCAPE)
+	assert(not shell.interface_open())
+	await hotkey(KEY_F2)
+	await mounted()
+	bind()
+	assert(state.phase=="dusk")
+	await hotkey(KEY_F3)
+	await equip_and_return("bag",1)
+	await hotkey(KEY_ESCAPE)
+	assert(inv.move(state,target_id,"ground").ok)
+	await hotkey(KEY_F3)
+	var stale:Button=find_button(shell.rows,"没拿武器")
+	assert(inv.move(state,target_id,"bag").ok)
+	await press(stale)
+	assert(not p.visible and shell.panel.visible and find_button(shell.rows,"没拿武器　·　打开背包"))
+	await hotkey(KEY_ESCAPE)
+	assert(inv.move(state,target_id,"ground").ok)
+	await hotkey(KEY_F3)
+	await equip_and_return("ground",3)
+	await press(find_button(shell.rows,"城郊"))
+	await frames(10)
+	await press(find_button(shell.rows,"确认行动"))
+	await mounted()
+	assert(c.state.phase=="night" and c.state.expedition.active)
+	assert(shell.arena.player.item().id==target_id and shell.arena.player.slot==3)
+	print("DEPARTURE_GEAR_PASS sources=4 cancel stale ordinary travel ",root.size)
+	shell.request_exit()
