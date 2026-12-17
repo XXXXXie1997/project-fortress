@@ -266,10 +266,13 @@ func arrange_equipment():
 func details(item:Dictionary,tooltip:=false)->String:
 	var d:Dictionary=p.inventory.definitions[item.definition_id]
 	var dims:Vector2i=p.inventory.dimensions(item)
-	var text:="%s   %d×%d 格   %.1f kg"%[Kind.get(d.category,"物资"),dims.x,dims.y,d.weight*item.quantity]
-	if item.definition_id=="freight_clock":text+="\n存入仓库自动陈列"
-	if tooltip:text+="\n品质 %s     ×%d"%[item.quality,item.quantity]
-	else:text+="    品质 %s"%item.quality
+	var text:="%s   %d×%d 格"%[Kind.get(d.category,"物资"),dims.x,dims.y]
+	if item.quantity>1:
+		text+="    品质 %s\n%.2f kg × %d    共 %.2f kg"%[item.quality,d.weight,item.quantity,d.weight*item.quantity]
+	else:
+		text+="   %.1f kg"%d.weight
+		if item.definition_id=="freight_clock":text+="\n存入仓库自动陈列"
+		text+=("\n品质 %s" if tooltip else "    品质 %s")%item.quality
 	if item.capacity>0. or d.get("durability",0)>0:
 		text+="\n"
 		if item.capacity>0.:text+=("电量" if item.get("is_battery",false) else "电容")+" %d / %d    "%[item.energy,item.capacity]

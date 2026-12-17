@@ -50,7 +50,12 @@ func shot_direction(origin:Vector2,aim:Vector2)->Vector2:
 func _unhandled_input(event):
  if progression_ui_blocked:return
  var s:Dictionary=arena.state.player.combat
- if arena.hud!=null and (arena.hud.opened or (arena.hud.inventory_panel!=null and arena.hud.inventory_panel.visible)):return
+ if arena.hud!=null and arena.hud.opened:return
+ if arena.hud!=null and arena.hud.inventory_panel!=null and arena.hud.inventory_panel.visible:
+  # The bag fades for 80 ms after close. Only fresh quick-slot presses may pass.
+  if handling!=null and arena.hud.inventory_panel.closing and not handling.focus_lost and arena.state.expedition.get("active",false):
+   use_quick_slot(event)
+  return
  if handling!=null:
   if handling.focus_lost or (event.is_action_pressed('sprint') and not handling.can_sprint()):return
   handling.command(event)
@@ -67,6 +72,8 @@ func _unhandled_input(event):
   s.charging=not s.charging
  if event.is_action_pressed('dodge'):
   if ActionRules.dodge(s,movement_input(),get_global_mouse_position()-global_position,effective_config(),action_stamina_factor()):arena.emit_sfx('dodge',global_position)
+ use_quick_slot(event)
+func use_quick_slot(event:InputEvent):
  for i in range(6):
   if event.is_action_pressed('quick_%d'%(i+1)):
    var type:String=arena.state.player.quick[i]
