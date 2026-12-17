@@ -4,6 +4,7 @@ const Screen=preload("res://scripts/relay/screen.gd")
 const Works=preload("res://scripts/relay/works.gd")
 const Layout=preload("res://scripts/ui/pixel_layout.gd")
 const Road=preload("res://scripts/game/session/road_story.gd")
+const People=preload("res://scripts/game/session/resident_memories.gd")
 const Geometry=preload("res://scripts/base/base_geometry.gd")
 const Names=preload("res://scripts/relay/yard_markers.gd").Text
 const Symbols={"warehouse":"warehouse","technology":"upgrade","quest":"plans","workstation":"bench",
@@ -27,6 +28,10 @@ var pinned:=""
 var contacts:=PackedVector2Array()
 var player_at:=Vector2.ZERO
 var visitor_at:=Vector2.INF
+var residents:Array[Dictionary]=[]
+var resident_hover:=-1
+var resident_detail:=""
+var pointer:=Vector2.INF
 
 func _ready():
 	hud=get_parent()
@@ -49,6 +54,7 @@ func open(value:bool):
 	set_process(value)
 	if value:
 		selected=""
+		pointer=get_local_mouse_position()
 		_process(0.)
 	arena.player.handling.capture_pointer()
 
@@ -61,6 +67,7 @@ func route_input(event:InputEvent)->bool:
 		if not event.is_action_pressed("map"):return false
 		if not shell.interface_open(false) and arena.placing_type.is_empty():open(true)
 		return true
+	if event is InputEventMouse:pointer=get_global_transform_with_canvas().affine_inverse()*event.position
 	if event.is_action_pressed("map") or event.is_action_pressed("cancel"):
 		open(false)
 	elif event.is_action_pressed("inventory") or event.is_action_pressed("quests") or event.is_action_pressed("talents") or (event is InputEventKey and event.pressed and event.keycode==KEY_B):
@@ -110,7 +117,8 @@ func _process(_dt):
 		if not groups.has(obj.kind):groups[obj.kind]=[]
 		groups[obj.kind].append(obj)
 	selected=""
-	var cursor:=get_local_mouse_position()
+	var cursor:=pointer
+	update_residents(cursor)
 	var index:=0
 	for key in Symbols:
 		if not groups.has(key):continue
@@ -118,7 +126,55 @@ func _process(_dt):
 		for unit in groups[key]:
 			if at(unit.position).distance_to(cursor)<14. or Geometry2D.is_point_in_polygon(cursor,polygon(unit.logical_rect)):selected=key
 		index+=1
+	if resident_hover>=0:selected=""
 	queue_redraw()
+
+func resident_slot(index:int)->Rect2:
+	return Rect2(375+index*76,633,70,46)
+
+func update_residents(cursor:Vector2):
+	residents.clear()
+	resident_hover=-1
+	resident_detail=""
+	var nearest:=16.
+	for actor in arena.residents:
+		if not is_instance_valid(actor) or actor.is_queued_for_deletion() or not actor.is_visible_in_tree():continue
+		var data:Dictionary=actor.data()
+		if data.get("hp",0)<=0:continue
+		var point:=at(actor.global_position)
+		var i:=residents.size()
+		residents.append({"point":point,"data":data})
+		var distance:=cursor.distance_to(point)
+		if resident_slot(i).has_point(cursor) or distance<nearest:
+			resident_hover=i
+			nearest=distance
+	if resident_hover>=0:
+		var person:Dictionary=residents[resident_hover].data
+		var title:=People.identity(arena.state,person)
+		resident_detail="%s     生命 %d / %d     防守 %d"%[title,ceili(person.hp),person.max_hp,person.power]
+
+func draw_residents():
+	if residents.is_empty():return
+	line(Vector2(321,662),"居民",Ice)
+	for i in residents.size():
+		var active:=i==resident_hover
+		var color:=Gold if active else Ice
+		var rect:=resident_slot(i)
+		var data:Dictionary=residents[i].data
+		draw_rect(rect,Color("35444a") if active else Color("1c3039"))
+		draw_texture(Works.icon("resident"),rect.position+Vector2(2,3))
+		line(rect.position+Vector2(31,27),People.badge_number(data),color,17,38,HORIZONTAL_ALIGNMENT_CENTER)
+		draw_rect(Rect2(rect.position+Vector2(4,38),Vector2(62,4)),Ink)
+		draw_rect(Rect2(rect.position+Vector2(4,38),Vector2(62.*data.hp/data.max_hp,4)),color)
+		var point:Vector2=residents[i].point
+		if not Plot.grow(-8).has_point(point):continue
+		draw_circle(point,8,Ink)
+		draw_circle(point,5,color)
+	if resident_hover>=0:
+		var point:Vector2=residents[resident_hover].point
+		draw_circle(point,18,Gold,false,2.)
+		draw_rect(Rect2(13,569,811,42),Ink)
+		line(Vector2(25,597),resident_detail,Gold,18)
 
 func line(p:Vector2,content:String,tint:=Paper,px:=17,width:=-1.,align:=HORIZONTAL_ALIGNMENT_LEFT):
 	draw_string(Screen.headline(),p,content,align,width,Layout.readable_size(self,px),tint)
@@ -142,7 +198,8 @@ func terrain():
 	line(Vector2(22,114),"基地平面图",Dim)
 	var road:=project(Vector2(ground.end.x+252,Geometry.GATE.y))
 	line(road+Vector2(18,-11),"入口",Dim)
-	line(Vector2(22,597),"悬停设施或右侧名称定位",Dim)
+	if resident_hover<0:
+		line(Vector2(22,597),"悬停居民头像或设施名称定位" if not residents.is_empty() else "悬停设施或右侧名称定位",Dim)
 
 func facilities():
 	var index:=0
@@ -201,12 +258,13 @@ func _draw():
 	draw_rect(Rect2(0,0,92,3),Gold)
 	line(Vector2(22,43),"幸存者基地",Paper,24)
 	line(Vector2(214,42),"第 %d 天    /    %s"%[arena.state.day,{"morning":"清晨","dusk":"黄昏","night":"守夜"}.get(arena.state.phase,"基地")],Gold,19)
-	draw_rect(Close,Edge if Close.has_point(get_local_mouse_position()) else Color("293e46"))
+	draw_rect(Close,Edge if Close.has_point(pointer) else Color("293e46"))
 	line(Close.position+Vector2(0,27),"M  关闭",Paper,18,Close.size.x,HORIZONTAL_ALIGNMENT_CENTER)
 	line(Vector2(888,111),"设施",Dim)
 	line(Vector2(1051,111),"可用 / 总数",Dim,17,164,HORIZONTAL_ALIGNMENT_RIGHT)
 	terrain()
 	facilities()
+	draw_residents()
 	draw_visitor()
 	for p in contacts:
 		if Plot.grow(-7.).has_point(p):

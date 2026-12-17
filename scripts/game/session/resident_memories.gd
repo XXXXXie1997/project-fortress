@@ -84,6 +84,24 @@ static func text(s:Dictionary,kind:String) -> String:
 		note += "后来离开了基地。" if status=="left" else "已阵亡。值班簿上留下了一道黑线。"
 	return note
 
+static func badge_number(person:Dictionary) -> String:
+	var id:=str(person.id)
+	if not id.begins_with("resident:") or not id.get_slice(":",1).is_valid_int():return ""
+	return "%02d"%int(id.get_slice(":",1))
+
+# An object belongs to the specific original owner, even when another guest has the same name.
+static func identity(s:Dictionary,person:Dictionary) -> String:
+	var source:String=person.get("source_id","")
+	var kind:=category(source)
+	var candidate:Dictionary=s.world.get("recruitment",{}).get("candidates",{}).get(source,{})
+	var title:String=candidate.get("name",Stories.get(kind,{}).get("name","居民"))
+	var number:=badge_number(person)
+	if not number.is_empty():title+="（"+number+" 号）"
+	var entry:Dictionary=records(s).get(kind,{})
+	if entry.get("resident")==person.id and entry.get("source")==source and entry.day<s.day:
+		return title+"  /  "+Stories[kind].object
+	return title
+
 static func display_name(s:Dictionary) -> String:
 	var mask:=display_mask(s)
 	if mask==0:return ""
