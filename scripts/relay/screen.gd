@@ -142,7 +142,8 @@ static func slot_info(saver:SaveService, id:String, maps:Dictionary) -> Dictiona
 	var phase:String = {"morning":"清晨","day":"白天","dusk":"黄昏","night":"夜晚"}.get(s.get("phase",""),"")
 	var place:String = "避难所"
 	if s.get("expedition",{}).get("active",false):
-		place = maps.get(s.expedition.get("map_id",""),{}).get("title","野外").get_slice("：",0)
+		var region:String = s.expedition.get("map_id","")
+		place = preload("res://scripts/content/catalog.gd").AREAS.get(region,maps.get(region,{}).get("title","野外"))
 	var recovered:bool = snapshot.get("recovered",false)
 	var note := "  ·  备份" if recovered else ""
 	return {"empty":false,"ok":true,"recovered":recovered,"text":"第 %d 天  /  %s  /  %s%s" % [s.day,phase,place,note]}

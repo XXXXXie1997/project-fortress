@@ -2,7 +2,7 @@ extends RefCounted
 ## 只读行程。调查点可以精确定位，物资和感染者只给区域提示。
 const Catalog = preload("res://scripts/content/catalog.gd")
 const Road=preload("res://scripts/game/session/road_story.gd")
-const Areas = {"suburbs":"城郊","armory":"武器库","city":"城区"}
+const Areas = Catalog.AREAS
 const Actions = {
 	"map_1_relay":"调查中继记录", "map_2_transmitter":"恢复通信",
 	"survey_meter":"抄电表", "survey_water":"查农棚水表", "survey_camp":"翻值守簿",

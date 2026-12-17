@@ -21,6 +21,7 @@ func box_prompt(id:String)->String:
 	if bags.has(id):
 		var left:=maxi(0,int(bags[id].expires_day)-int(arena.state.day))
 		var title:="遗物袋已空" if arena.inventory.items_in(arena.state,bags[id].container_id).is_empty() else "搜刮遗物袋"
+		if Sample.in_drop(arena.state,id):title+=" · 报站钟"
 		return title+"    ·    剩 %d 天"%left
 	var label:String=Names.get(id,"遗留物" if id.begins_with("loot_") else "物资箱")
 	var box:Dictionary=arena.exploration.box(arena.state,id)

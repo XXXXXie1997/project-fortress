@@ -14,6 +14,7 @@ const Danger=Color("fa856c")
 const Tones={"spawn":Color("ddd6a7"),"extraction":Color("8ceaab"),"exit":Gold,"locked":Dim,
 	"travel":Ice,"objective":Color("ffd552"),"death":Danger}
 const Type={"spawn":"出发","extraction":"撤离","travel":"传送","exit":"出口","objective":"任务","death":"遗物"}
+const Sample=preload("res://scripts/game/session/freight_sample.gd")
 const Names={"suburbs":"城郊","armory":"武器库","city":"废弃城区"}
 const MaxRows=9
 const Close=Rect2(1113,12,118,40)
@@ -198,7 +199,9 @@ func read_markers():
 		if bag.map_id!=id:continue
 		var days:=maxi(0,int(bag.expires_day)-int(arena.state.day))
 		var empty:bool=expanded and arena.inventory.items_in(arena.state,bag.container_id).is_empty()
-		mark(key,"death",bag.position,"遗物袋已空" if empty else "遗物袋","剩 %d 天"%days)
+		var title:="遗物袋已空" if empty else "遗物袋"
+		if expanded and Sample.in_drop(arena.state,key):title="遗物袋 · 报站钟"
+		mark(key,"death",bag.position,title,"剩 %d 天"%days)
 		if empty:labels.back().color=Dim
 	for kind in ["extraction","exit","spawn","travel"]:
 		for key in territory.points:

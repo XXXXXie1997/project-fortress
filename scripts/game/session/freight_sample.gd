@@ -38,12 +38,19 @@ static func decision(s:Dictionary,inv:InventoryService,action:String) -> Diction
 	Road.record(s).freight = result
 	return {"ok":true}
 
+static func in_drop(s:Dictionary,box:String) -> bool:
+	return box.begins_with("death_") and specimen(s).get("container_id","")==box
+
 static func location(s:Dictionary) -> String:
 	var box:String = specimen(s).get("container_id","")
 	if box=="warehouse":
 		return "原件在仓库门前陈列。" if displayed(s) else "原件还在仓库，修复后会重新陈列。"
 	if box=="bag": return "原件在背包。入库后会自动陈列。"
-	if box.begins_with("death_"): return "原件留在遗物袋中，过期将遗失。"
+	if box.begins_with("death_"):
+		var bag:Dictionary=s.world.get("exploration",{}).get("death_bags",{}).get(box,{})
+		if bag.is_empty():return "原件留在遗物袋中，过期将遗失。"
+		var place:String=preload("res://scripts/content/catalog.gd").AREAS.get(bag.map_id,"野外")
+		return "原件在%s的遗物袋里，第 %d 天清晨消失。到达后按 M 找报站钟。"%[place,bag.expires_day]
 	if box.begins_with("relics_"): return "原件随上一任的物品留在遗物箱。"
 	if box=="buyback": return "原件已出售，今天仍可回购。"
 	if box=="ground": return "原件在基地地面箱。"

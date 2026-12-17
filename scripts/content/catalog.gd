@@ -1,5 +1,6 @@
 extends RefCounted
 # All consumers receive independent dictionaries; no fixture augmentation.
+const AREAS = {"suburbs":"城郊","armory":"武器库","city":"城区"}
 static var _cache:Dictionary={}
 static func reload_cache():
  _cache.clear()

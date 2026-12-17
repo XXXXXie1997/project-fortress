@@ -67,7 +67,7 @@ static func return_notice(world) -> String:
 	if bag.is_empty() or s.phase=="night" or bag.expires_day<=s.day: return ""
 	if world.inventory.items_in(s,id).is_empty():return "探索失败    /    随身背包为空，未掉落物品"
 	var maps:Dictionary=world.session_context.coordinator.services.exploration.maps
-	var place:String=maps.get(bag.map_id,{}).get("title","野外").get_slice("：",0)
+	var place:String=Guide.Areas.get(bag.map_id,maps.get(bag.map_id,{}).get("title","野外"))
 	return "遗物袋留在%s    /    第 %d 天清晨消失    /    到达后按 M 定位"%[place,bag.expires_day]
 
 # Quick bindings are definition IDs. Sum each bag stack once, including
