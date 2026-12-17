@@ -23,7 +23,7 @@ static func apply(state:Dictionary, service:BuildingService, displayed:Dictionar
 	return true
 
 static func upgrade_limit(ui, b:Dictionary) -> String:
-	if not ui.services.building.preparation(ui.state): return "仅准备阶段可升级"
+	if not ui.services.building.preparation(ui.state): return "清晨或黄昏可升级"
 	if b.durability <= 0: return "先原位重建"
 	var definition: Dictionary = ui.services.building.config.types[b.type]
 	if b.level >= definition.max_level or (b.type == "warehouse" and b.level >= 2):
@@ -33,9 +33,9 @@ static func upgrade_limit(ui, b:Dictionary) -> String:
 	return ui.missing_materials(definition.cost)
 
 static func removal_limit(ui, b:Dictionary, refund:Dictionary) -> String:
-	if b.preset: return "预置设施不能拆除"
-	if not ui.services.building.preparation(ui.state): return "仅准备阶段可拆除"
+	if b.preset: return "初始设施不能拆"
+	if not ui.services.building.preparation(ui.state): return "清晨或黄昏可拆除"
 	if b.has("order"): return "请先完成或取消订单"
 	if not b.get("batches",[]).is_empty(): return "田里还有作物"
-	if not ui.services.inventory.exchange(ui.state,{},refund,false).ok: return "仓库放不下退料"
+	if not ui.services.inventory.exchange(ui.state,{},refund,false).ok: return "仓库装不下退回的材料"
 	return ""

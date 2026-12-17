@@ -152,13 +152,13 @@ func refresh():
 func empty():
 	layout.art(focus_panel,"workstation",not ui.services.building.active(ui.state,station),178)
 	var active:bool=ui.services.workstation.allowed(ui.state,station)
-	line(focus_panel,"选择已装备、背包或仓库中的物品。" if active else "工作站已毁或当前阶段不能操作。",Screen.PAPER,18)
-	line(focus_panel,"确认前请核对来源和编号。")
+	line(focus_panel,"选择已装备、背包或仓库中的物品。" if active else "先修好工作站，在清晨或黄昏使用。",Screen.PAPER,18)
+	line(focus_panel,"同名装备可以看编号区分。")
 	spacer(focus_panel)
 	layout.move_button(ui.button("选择物品",choose.bind(mode),focus_panel),focus_panel,true,"pick")
 	Works.badge(invoice,Works.icon(Icons[mode]),96)
-	line(invoice,{"repair":"根据受损程度消耗废料，恢复耐久。","upgrade":"逐级升级，按差额消耗材料与储能。","install":"先选装备，再选插件。","uninstall":"选择已安装插件的装备，卸下后放回仓库。","dismantle":"拆解会消耗选中的整组物品。"}[mode],Screen.ICE,19)
-	line(invoice,"选定后可查看成本和结果，确认时才会执行。")
+	line(invoice,{"repair":"根据受损程度消耗废料，恢复耐久。","upgrade":"每次升一级，只需补齐材料和电量的差额。","install":"先选装备，再选插件。","uninstall":"选择已安装插件的装备，卸下后放回仓库。","dismantle":"拆解会消耗选中的整组物品。"}[mode],Screen.ICE,19)
+	line(invoice,"选好后可以先看要花什么、能得到什么。")
 	spacer(invoice)
 	layout.move_button(ui.button("查看制作配方",ui.show_production.bind(station),invoice),invoice,false,"plans")
 

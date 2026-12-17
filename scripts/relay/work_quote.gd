@@ -15,10 +15,10 @@ static func describe(ui:BaseManagementUI,station:String,action:String,id:String,
 	var inv:InventoryService=ui.services.inventory
 	var info:={"ok":false,"id":id,"action":action,"target":target,"reason":"","cost":"","summary":"","output":""}
 	if not shop.allowed(state,station):
-		info.reason="仅准备阶段可使用完好的工作站"
+		info.reason="清晨或黄昏才能使用，工作站坏了要先修好"
 		return info
 	if not state.items.has(id) or not shop.owned(state,id):
-		info.reason="原物品已不在可用容器中，请重选"
+		info.reason="这件物品已不在原处，请重新选"
 		return info
 	var item:Dictionary=state.items[id]
 	var d:Dictionary=inv.definitions[item.definition_id]
@@ -67,7 +67,7 @@ static func describe(ui:BaseManagementUI,station:String,action:String,id:String,
 	var trial:=state.duplicate(true)
 	if not shop.modify(trial,station,id,action,target,true):
 		info.reason="请检查仓库空间和物品状态"
-		if action=="upgrade":info.reason="请检查升级后的占格与容量"
+		if action=="upgrade":info.reason="请为升级后的装备腾出空间"
 		if action=="uninstall":info.reason="仓库空间不足，无法卸下"
 		return info
 	info.ok=true

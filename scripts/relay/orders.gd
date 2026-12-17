@@ -1,6 +1,7 @@
 extends HBoxContainer
 ## The list and invoice are presentation only. Checkout and cancellation use
 ## the same workstation, warehouse and order as the shared management panel.
+const Schedule = preload("res://scripts/relay/production_time.gd")
 const Screen = preload("res://scripts/relay/screen.gd")
 const Works = preload("res://scripts/relay/works.gd")
 const Art = preload("res://scripts/relay/supplies.gd")
@@ -148,10 +149,10 @@ func update_totals(value:float):
 	var r:Dictionary=recipes[ui.selected_recipe]
 	var amount:=int(value)
 	layout.order_amount=amount
-	duration.text="每阶段最多 %d 份    /    至少 %d 阶段"%[r.capacity,ceili(value/r.capacity)]
+	duration.text="一次 %d 份  ·  %s"%[r.capacity,Schedule.order(ui.state,amount,r.capacity)]
 	var power:int=int(r.energy)*amount
 	var low:bool=ui.state.base.energy_store.energy<power
-	price.text="整单预付    /    储能 %d"%power
+	price.text="下单扣除    /    储能 %d"%power
 	price.add_theme_color_override("font_color",Danger if low else Screen.AMBER)
 	var shortfall:=PackedStringArray()
 	for code:String in inputs:
@@ -164,11 +165,13 @@ func update_totals(value:float):
 	if low:shortfall.append("储能缺 %d"%ceili(power-float(ui.state.base.energy_store.energy)))
 	if needs_tech(r):shortfall.append("先研究仓储技术")
 	var building:Dictionary=ui.state.base.buildings[station]
-	if not ui.services.building.preparation(ui.state):shortfall=PackedStringArray(["仅清晨或黄昏准备阶段可下单"])
-	elif building.durability<=0:shortfall=PackedStringArray(["工作站已毁，修复后可下单"])
+	if building.has("order") or building.durability<=0 or not ui.services.building.preparation(ui.state):
+		duration.text="每天早晚各做一次，每次最多 %d 份"%r.capacity
+	if not ui.services.building.preparation(ui.state):shortfall=PackedStringArray(["清晨或黄昏才能下单"])
+	elif building.durability<=0:shortfall=PackedStringArray(["工作站坏了，修好再下单"])
 	elif building.has("order"):shortfall=PackedStringArray(["工作站已有订单，完成或取消后可再下单"])
 	submit.disabled=not shortfall.is_empty()
-	note.text="、".join(shortfall) if submit.disabled else "材料从仓库扣除，成品自动入库。"
+	note.text="、".join(shortfall) if submit.disabled else "下单时从仓库扣材料。做好的东西会自动存进仓库。"
 	note.add_theme_color_override("font_color",Screen.AMBER if submit.disabled else Dim)
 	Screen.style_button(submit,not submit.disabled)
 	Works.decorate(submit,"plans")
@@ -179,7 +182,7 @@ func submit_order(key:String):
 	if submit.disabled:return
 	var amount:=int(quantity.value)
 	var ok:=ui.submit_order(station,key,amount)
-	ui.report(ok,"已预付并下单  %d 份"%amount,"" if ok else ui.order_block_reason(station,key,amount))
+	ui.report(ok,"已下单 %d 份，材料和电已扣除"%amount,"" if ok else ui.order_block_reason(station,key,amount))
 	if ok:layout.order_amount=1
 	ui.show_production(station)
 
@@ -188,8 +191,8 @@ func show_order(host:Control,building:Dictionary):
 	if not building.has("order"):
 		layout.art(host,"workstation",building.durability<=0,146)
 		var paused:bool=building.durability<=0
-		layout.line(host,"废墟停用" if paused else "工作站空闲",Screen.AMBER if paused else Screen.ICE,20,true)
-		var caption:=Screen.line(host,"每次只接一单。白天或夜晚结束时结算产量，仓库放不下时暂停生产。",Dim,18)
+		layout.line(host,"工作站坏了" if paused else "工作站空闲",Screen.AMBER if paused else Screen.ICE,20,true)
+		var caption:=Screen.line(host,"每次接一单，早晚各做一次。仓库放不下就停工。",Dim,18)
 		caption.autowrap_mode=TextServer.AUTOWRAP_WORD_SMART
 		caption.size_flags_vertical=Control.SIZE_EXPAND_FILL
 	else:
@@ -200,12 +203,12 @@ func show_order(host:Control,building:Dictionary):
 		Works.badge(row,Art.icon(recipe.output.keys()[0]),40)
 		var tag:Label=layout.line(row,title(order.recipe),Screen.PAPER,18,true)
 		tag.vertical_alignment=VERTICAL_ALIGNMENT_CENTER
-		var reason:="生产中    /    每阶段 %d 份"%recipe.capacity
+		var reason:=Schedule.order(ui.state,order.remaining,recipe.capacity)
 		var available:bool=ui.services.inventory.exchange(ui.state,{},recipe.output,false).ok
-		if building.durability<=0:reason="废墟暂停，重建后续做"
-		elif not available:reason="满仓暂停，先腾出成品空间"
+		if building.durability<=0:reason="工作站坏了，修好后继续做"
+		elif not available:reason="仓库放不下，腾出空间才能继续"
 		layout.line(host,reason,Screen.ICE if building.durability>0 and available else Screen.AMBER,18,true)
-		Screen.line(host,"已产 %d / %d    ·    剩余 %d 份"%[order.produced,order.produced+order.remaining,order.remaining],Screen.PAPER)
+		Screen.line(host,"已做好 %d / %d    ·    还剩 %d 份"%[order.produced,order.produced+order.remaining,order.remaining],Screen.PAPER)
 		var gauge:=ProgressBar.new()
 		gauge.max_value=order.produced+order.remaining
 		gauge.value=order.produced
@@ -219,23 +222,23 @@ func show_order(host:Control,building:Dictionary):
 		var energy:int=int(recipe.energy)*int(order.remaining)
 		var store:Dictionary=ui.state.base.energy_store
 		var why:=""
-		if not ui.services.building.preparation(ui.state):why="仅准备阶段可取消"
-		elif store.energy+energy>store.capacity:why="储能空间不足，无法退款"
-		elif not ui.services.inventory.exchange(ui.state,{},refund,false).ok:why="仓库放不下退料"
-		var hint:=Screen.line(host,"取消退回    /    储能 %d\n%s\n%s"%[energy,layout.cost(ui,refund),why],Dim,17)
+		if not ui.services.building.preparation(ui.state):why="清晨或黄昏才能取消"
+		elif store.energy+energy>store.capacity:why="储能空间不足，放不下退回的电"
+		elif not ui.services.inventory.exchange(ui.state,{},refund,false).ok:why="仓库放不下退回的材料"
+		var hint:=Screen.line(host,"取消可退 %d 电和以下材料\n%s\n%s"%[energy,layout.cost(ui,refund),why],Dim,17)
 		hint.autowrap_mode=TextServer.AUTOWRAP_WORD_SMART
 		hint.size_flags_vertical=Control.SIZE_EXPAND_FILL
 		if not why.is_empty():hint.add_theme_color_override("font_color",Screen.AMBER)
 		var stop:=ui.button("取消订单",cancel_order,host)
 		stop.disabled=not why.is_empty()
 		layout.move_button(stop,host,false,"cancel")
-	layout.move_button(ui.button("查看已产成品",view_stock,host),host,false,"collect")
+	layout.move_button(ui.button("查看仓库成品",view_stock,host),host,false,"collect")
 	layout.move_button(ui.button("返回设施",ui.inspect.bind(station),host),host,false,"return")
 
 func cancel_order():
 	if not is_inside_tree() or not ui.root_panel.visible:return
 	var ok:bool=ui.services.production.cancel(ui.state,station)
-	ui.report(ok,"订单已取消，未生产部分已退款","" if ok else ui.cancel_block_reason(station))
+	ui.report(ok,"订单已取消，没做的部分已退回材料和电","" if ok else ui.cancel_block_reason(station))
 	ui.show_production(station)
 
 func view_stock():

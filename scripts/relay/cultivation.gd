@@ -1,6 +1,7 @@
 extends HBoxContainer
 ## Each field retains its actual batches. Harvest contents exist only once
 ## the farming service has rolled them and are never claimed by this view.
+const Schedule=preload("res://scripts/relay/production_time.gd")
 const Screen=preload("res://scripts/relay/screen.gd")
 const Works=preload("res://scripts/relay/works.gd")
 const Art=preload("res://scripts/relay/supplies.gd")
@@ -32,7 +33,7 @@ func setup(owner_ui:BaseManagementUI,id:String):
 	for kind:String in ui.services.farming.crops:
 		planting_card(kind,capacity<=batches.size(),record.durability<=0)
 	var host:VBoxContainer=layout.plate(self,Vector2(408,518))
-	layout.line(host,"田间批次    %d / %d"%[batches.size(),capacity],Screen.PAPER,20,true)
+	layout.line(host,"已用地块    %d / %d"%[batches.size(),capacity],Screen.PAPER,20,true)
 	for i in capacity:
 		var box:=PanelContainer.new()
 		var fill:=Screen.flat(Color("10222e"),Color("345060"),12)
@@ -47,8 +48,8 @@ func setup(owner_ui:BaseManagementUI,id:String):
 		if i<batches.size():
 			describe(batch,batches[i],record.durability<=0)
 		else:
-			Screen.line(batch,"空闲地块" if record.durability>0 else "废墟停用",Dim).horizontal_alignment=HORIZONTAL_ALIGNMENT_CENTER
-	var tip:=Screen.line(host,"阶段结束时生长，成熟后自动入库。满仓时作物留在田里，有作物时不能拆除。",Dim,17)
+			Screen.line(batch,"空闲地块" if record.durability>0 else "农田坏了",Dim).horizontal_alignment=HORIZONTAL_ALIGNMENT_CENTER
+	var tip:=Screen.line(host,"每到清晨和黄昏，作物就长一次。成熟后自动送进仓库。仓库放不下就留在田里。田里有作物时不能拆。",Dim,17)
 	tip.autowrap_mode=TextServer.AUTOWRAP_WORD_SMART
 	tip.size_flags_vertical=Control.SIZE_EXPAND_FILL
 	layout.move_button(ui.button("返回设施",ui.inspect.bind(id),host),host,false,"return")
@@ -72,16 +73,16 @@ func planting_card(kind:String,full:bool,down:bool):
 	products.add_theme_constant_override("separation",6)
 	host.add_child(products)
 	Works.badge(products,Art.icon(product_id),40)
-	var yield_text:="%d 阶段    /    %s"%[crop.stages,layout.cost(ui,crop.output)]
+	var yield_text:String="收获    "+layout.cost(ui,crop.output)
 	Screen.line(products,yield_text,Screen.PAPER,17).vertical_alignment=VERTICAL_ALIGNMENT_CENTER
 	var guaranteed:bool=ui.state.base.get("technology",{}).has("agriculture")
-	Screen.line(host,"稳定返种    /    必定返种" if guaranteed else "返种概率    /    %d%%"%roundi(crop.seed_chance*100.),Dim,17)
+	Screen.line(host,"收获时一定能拿回种子" if guaranteed else "收获时有 %d%% 的机会拿回种子"%roundi(crop.seed_chance*100.),Dim,17)
 	var block:=""
-	if not ui.services.building.preparation(ui.state):block="仅准备阶段可种植"
+	if not ui.services.building.preparation(ui.state):block="清晨或黄昏才能种"
 	elif down:block="农田已毁，修复后可种植"
-	elif full:block="批次已满，等待收获入库"
+	elif full:block="地种满了，收完再种"
 	elif not missing.is_empty():block=missing
-	var reason:=Screen.line(host,block if block!="" else "种植后占用一块地",Screen.AMBER if block!="" else Dim,17)
+	var reason:=Screen.line(host,block if block!="" else "现在种，预计%s成熟"%Schedule.delivery(ui.state,crop.stages),Screen.AMBER if block!="" else Dim,17)
 	reason.size_flags_vertical=Control.SIZE_EXPAND_FILL
 	reason.vertical_alignment=VERTICAL_ALIGNMENT_CENTER
 	reason.autowrap_mode=TextServer.AUTOWRAP_WORD_SMART
@@ -98,13 +99,13 @@ func plant(kind:String):
 func describe(parent:VBoxContainer,batch:Dictionary,down:bool):
 	var stages:int=ui.services.farming.crops[batch.crop].stages
 	var ready:bool=not batch.harvest.is_empty()
-	var title:="成熟待收" if ready else "生长中"
-	if down:title="废墟暂停"
-	elif ready and not ui.services.inventory.exchange(ui.state,{},batch.harvest,false).ok:title="满仓留田"
+	var title:="已成熟" if ready else "生长中"
+	if down:title="农田坏了"
+	elif ready and not ui.services.inventory.exchange(ui.state,{},batch.harvest,false).ok:title="仓库放不下，留在田里"
 	layout.line(parent,Names[batch.crop]+"    /    "+title,Screen.AMBER if down or ready else Screen.ICE,18,true)
 	if ready:
 		var harvest:=Screen.line(parent,layout.cost(ui,batch.harvest),Screen.PAPER,16)
 		harvest.autowrap_mode=TextServer.AUTOWRAP_WORD_SMART
 	else:
-		Screen.line(parent,"阶段  %d / %d    ·    剩余 %d 阶段"%[batch.age,stages,stages-int(batch.age)],Dim,17)
-		if down: Screen.line(parent,"修复后继续生长",Dim,16)
+		var next:="修好后继续生长" if down else Schedule.crop(ui.state,batch,stages,false)
+		Screen.line(parent,"%d / %d    ·    %s"%[batch.age,stages,next],Dim,17)

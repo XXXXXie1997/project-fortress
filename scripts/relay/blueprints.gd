@@ -3,6 +3,7 @@ extends RefCounted
 const Screen=preload("res://scripts/relay/screen.gd")
 const Works=preload("res://scripts/relay/works.gd")
 const Supplies=preload("res://scripts/relay/supplies.gd")
+const Schedule=preload("res://scripts/relay/production_time.gd")
 const Power=preload("res://scripts/relay/power_plan.gd")
 const Maintenance=preload("res://scripts/relay/maintenance.gd")
 var refresh_after_pack:=false
@@ -324,7 +325,7 @@ func build_cards(ui,strip:Control,original:Array):
 	line(service_card,needed,Screen.ICE if can_fix else (Screen.AMBER if amount else Subtle)).size_flags_vertical=Control.SIZE_EXPAND_FILL
 	var fix:Button=ui.button("一键修复",func():
 		var ok:=Maintenance.apply(ui.state,service,estimate)
-		ui.report(ok,"已修复 %d 座设施，消耗%s"%[amount,cost(ui,estimate.price)],"设施或材料已变化，请核对新报价。"),service_card)
+		ui.report(ok,"已修复 %d 座设施，消耗%s"%[amount,cost(ui,estimate.price)],"需要的材料变了，请再看一下维修费用。"),service_card)
 	fix.disabled=not can_fix
 	move_button(fix,service_card,false,"service")
 	var stores := plate(operations,Vector2(362,168))
@@ -376,18 +377,19 @@ func facility(ui,strip:Control,b:Dictionary,original:Array):
 	preview.add_child(hp)
 	line(preview,"耐久  %d / %d    ·    占地  %d × %d 格"%[b.durability,b.maximum,d.size[0],d.size[1]],LabelInk,18,true)
 	describe(ui,preview,b,down)
-	line(actions,"设施操作" if ready else "当前阶段不能施工",Screen.AMBER,19,true)
+	line(actions,"设施操作" if ready else "清晨或黄昏才能施工",Screen.AMBER,19,true)
 	var keys:Array={"workstation":["plans","bench"],"farm":["plant"],"trade":["trade"],"warehouse":["warehouse"]}.get(b.type,[])
+	if b.type=="farm":original[8].text="种植与收获"
 	if b.type=="workstation":
 		original[9].text="装备工坊    /    维修与改装"
 	for i in keys.size():
 		move_button(original[8+i],actions,true,keys[i])
 		original[8+i].custom_minimum_size.y=50
-	option(original[4],actions,"move","选择新的占地","" if ready else "仅准备阶段可移动")
+	option(original[4],actions,"move","选择新的占地","" if ready else "清晨或黄昏可移动")
 	var payment:=BuildingService.repair_cost(b)
 	var blocked:String=ui.missing_materials(payment)
 	if payment.is_empty():blocked="耐久已满"
-	if not ready:blocked="仅准备阶段可维修"
+	if not ready:blocked="清晨或黄昏可维修"
 	var bill:=cost(ui,payment)
 	if blocked!="" and ready and not payment.is_empty():blocked=bill+"    /    "+blocked
 	option(original[5],actions,"repair","恢复至 %d    /    %s"%[b.maximum,bill],blocked)
@@ -416,7 +418,7 @@ func describe(ui,preview:Control,b:Dictionary,down:bool):
 				info+="\n升级后  %d × %d 格    /    储能上限 %d"%[size.width+2,size.height+2,stats.energy_store.capacity+config.storage_increment]
 			var wireless:="无线充能可用"
 			if stats.energy_store.energy<=0: wireless="储能耗尽，仍可取物"
-			if down: wireless="无线充能停用，库存与储能保留，仍可取物"
+			if down: wireless="仓库坏了，能取物，不能无线充电"
 			line(preview,wireless,Screen.AMBER if down else Screen.ICE)
 		"generator":
 			info="发电厂坏了，修好才能发电" if down else "每天早晚各发 %d 电，自动存进基地"%[config.generation*b.level]
@@ -424,15 +426,18 @@ func describe(ui,preview:Control,b:Dictionary,down:bool):
 				info+="\n升级后，早晚各发 %d 电"%(config.generation*(b.level+1))
 		"farm":
 			var batches:Array=b.get("batches",[])
-			info="已种  %d / %d 批"%[batches.size(),config.types.farm.plots]
+			info="已用地块  %d / %d"%[batches.size(),config.types.farm.plots]
 			for batch in batches:
 				var kind:="材料作物" if batch.crop=="material" else "催化作物"
-				info+="\n"+kind+"    /    "+("生长中" if batch.harvest.is_empty() else "成熟待收")
+				var stages:int=ui.services.farming.crops[batch.crop].stages
+				info+="\n"+kind+"    /    "+Schedule.crop(ui.state,batch,stages,down)
 		"workstation":
 			if b.has("order"):
 				var recipe:Dictionary=ui.services.production.recipes[b.order.recipe]
 				info="订单    /    %s    ·    剩余 %d 份"%[ui.definition_name(recipe.output.keys()[0]),b.order.remaining]
-				if down:info+="\n订单暂停，修复后继续"
+				if down:info+="\n工作站坏了，修好后继续做"
+				elif not ui.services.inventory.exchange(ui.state,{},recipe.output,false).ok:info+="\n仓库放不下，腾出空间才能继续"
+				else:info+="\n"+Schedule.order(ui.state,b.order.remaining,recipe.capacity)
 			else: info+="\n当前没有生产订单"
 	if Maintenance.upgrade_limit(ui,b).is_empty():
 		info+="\n升级后耐久  %d / %d"%[b.maximum+config.types[b.type].hp,b.maximum+config.types[b.type].hp]
