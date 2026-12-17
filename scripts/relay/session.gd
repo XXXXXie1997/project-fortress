@@ -699,9 +699,10 @@ func show_departures(night: bool) -> void:
 	overlay_mode = "stage"
 	clear("夜间探索" if night else "白天出发",804)
 	var state:Dictionary = coordinator.state
-	var gear:=preload("res://scripts/relay/departure_charge.gd").new()
-	rows.add_child(gear)
-	gear.setup(self)
+	var loadout:=VBoxContainer.new()
+	loadout.add_theme_constant_override("separation",6)
+	rows.add_child(loadout)
+	preload("res://scripts/relay/departure_charge.gd").populate(loadout,self)
 	var power := power_tip(state)
 	if not power.is_empty(): Screen.line(rows,power,Screen.ICE,17)
 	var jobs := Guide.collect(state,coordinator.services.quests.config.definitions)

@@ -108,11 +108,18 @@ static func preparation(arena:Node, energy:float) -> Dictionary:
 			if missing<=0: return {}
 			reason="电量不够开一枪"
 			if energy>=missing: return {"tip":reason+"，按 R 充电。"}
+	var rechargeable:=""
 	for offset in [1,-1]:
 		var slot:=posmod(arena.player.slot-1+offset,3)+1
 		var other:Dictionary=state.items.get(state.player.equipment["weapon_%d"%slot],{})
-		if other.get("durability",0)>0 and deficit(arena,other)<=0:
-			return {"tip":"%s，取消出发后按 %s 换成%s。"%[reason,OS.get_keycode_string(InputBindings.KEYS.weapon_next if offset==1 else InputBindings.KEYS.weapon_previous),preload("res://scripts/content/catalog.gd").item_name(other.definition_id)]}
+		if other.get("durability",0)<=0:continue
+		var cost:=deficit(arena,other)
+		var key:=OS.get_keycode_string(InputBindings.KEYS.weapon_next if offset==1 else InputBindings.KEYS.weapon_previous)
+		var name:=preload("res://scripts/content/catalog.gd").item_name(other.definition_id)
+		if cost<=0:return {"tip":"%s，按 %s 换成%s。"%[reason,key,name]}
+		if cost<=energy and rechargeable.is_empty():
+			rechargeable="%s，按 %s 换上%s再充电。"%[reason,key,name]
+	if not rechargeable.is_empty():return {"tip":rechargeable}
 	var low:bool=current.get("durability",0)>0
 	if low and arena.station_active() and state.base.energy_store.energy>0:
 		return {"tip":reason+"，取消出发后到仓库旁自动充电。"}

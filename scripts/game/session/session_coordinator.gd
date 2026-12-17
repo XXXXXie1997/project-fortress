@@ -105,7 +105,7 @@ func depart(map_id: String, spawn_id: String) -> Dictionary:
 		if not services.cycle.depart_day(trial, map_id, spawn_id): return {"ok": false}
 		trial.expedition.catalog = services.exploration.maps.duplicate(true)
 		trial.session.location = "exploration"
-		trial.session.erase("runtime")
+		preload("res://scripts/game/session/runtime_snapshot.gd").depart(trial)
 		return {"ok": true})
 
 func to_dusk() -> Dictionary:
@@ -129,7 +129,7 @@ func begin_night(mode: String, confirmed := false, map_id := "", spawn_id := "",
 				var plan: Dictionary = BaseWavePlan.new().ensure_plan(trial, GridProjection.new())
 				if plan.is_empty(): return {"ok": false, "reason": "wave_plan"}
 			trial.session.location = "exploration" if mode == "explore" else "base"
-			if mode == "explore": trial.session.erase("runtime")
+			if mode == "explore": preload("res://scripts/game/session/runtime_snapshot.gd").depart(trial)
 		return result
 	var transaction:Dictionary = transact(prepare) if order.is_empty() else commit_story(prepare)
 	if not transaction.ok: services.exploration.maps = previous_maps

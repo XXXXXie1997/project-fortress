@@ -60,10 +60,7 @@ func _unhandled_input(event):
   if handling.focus_lost or (event.is_action_pressed('sprint') and not handling.can_sprint()):return
   handling.command(event)
  if event.is_action_pressed('weapon_next') or event.is_action_pressed('weapon_previous'):
-  clear_charge_selection()
-  var previous_id:String=item().get('id','')
-  slot=posmod(slot-1+(1 if event.is_action_pressed('weapon_next') else -1),3)+1;ActionRules.switch_weapon(s);tactical.sync()
-  if item().get('id','')!=previous_id:arena.emit_sfx('weapon_switch',global_position)
+  cycle_weapon(1 if event.is_action_pressed('weapon_next') else -1)
  if event.is_action_pressed('sprint') and arena.hud.sprint_toggle:sprint_latched=not sprint_latched
  if event.is_action_pressed('tactical'):tactical.toggle()
  if event.is_action_pressed('interact') and tactical.fixture_shortcuts_allowed() and global_position.distance_to(arena.station)<80:tactical.install_next_fixture()
@@ -270,6 +267,14 @@ func receive_attack(attack:Dictionary,direction:Vector2=Vector2.ZERO,self_hit:bo
 
 
 
+
+func cycle_weapon(offset:int):
+ clear_charge_selection()
+ var previous_id:String=item().get('id','')
+ slot=posmod(slot-1+offset,3)+1
+ ActionRules.switch_weapon(arena.state.player.combat)
+ tactical.sync()
+ if item().get('id','')!=previous_id:arena.emit_sfx('weapon_switch',global_position)
 
 func toggle_weapon_charge():
  var combat:Dictionary=arena.state.player.combat

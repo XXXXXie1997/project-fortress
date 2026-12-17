@@ -49,5 +49,7 @@ func run():
 	assert(shell.coordinator.shutdown().ok)
 	print("SESSION_RUNTIME_PROJECTILE_HEAL_CHARGE_PAUSE_PASS")
 	shell.audio_manager.shutdown_audio()
-	await create_timer(0.1,true).timeout
+	# --fixed-fps 可在混音线程处理停止请求之前跑完整段模拟时间。
+	var deadline:=Time.get_ticks_msec()+170
+	while Time.get_ticks_msec()<deadline:await process_frame
 	quit()

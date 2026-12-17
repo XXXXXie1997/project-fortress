@@ -51,9 +51,26 @@ static func capture(arena: Node2D, state: Dictionary) -> void:
 		runtime.projectiles.append(record)
 	state.session.runtime = runtime
 
+# 切图不带入基地坐标和战斗实体。首次挂载及中途退出后重开都要保留手持槽和手选充电对象。
+const TRAVEL_FIELDS = ["slot", "selected_charge_battery", "selected_charge_target", "selected_charge_parent"]
+
+static func depart(state: Dictionary) -> void:
+	var player:Dictionary=state.session.get("runtime",{}).get("player",{})
+	var carried:Dictionary={}
+	for key in TRAVEL_FIELDS:
+		if player.has(key):carried[key]=player[key]
+	if not carried.is_empty():state.expedition.departure_gear=carried
+	state.session.erase("runtime")
+
 static func restore(arena: Node2D, state: Dictionary) -> void:
 	var runtime: Dictionary = state.session.get("runtime", {})
-	if runtime.is_empty(): return
+	if runtime.is_empty():
+		if state.expedition.get("active",false):
+			var gear:Dictionary=state.expedition.get("departure_gear",{})
+			for key in TRAVEL_FIELDS:
+				if gear.has(key):arena.player.set(key,gear[key])
+			arena.player.tactical.sync()
+		return
 	var record: Dictionary = runtime.player.duplicate(true)
 	arena.player.position = from_array(record.position)
 	arena.player.velocity = from_array(record.velocity)
