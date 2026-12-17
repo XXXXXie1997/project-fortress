@@ -171,12 +171,40 @@ func _input(event: InputEvent):
 func show_candidate(id: String) -> void:
 	super.show_candidate(id)
 	if arena is BaseArena or not coordinator.state.expedition.get("active",false): return
+	_add_field_choices(arena.nearby(), arena.nearby_point("extraction"))
+
+func offer_extraction() -> bool:
+	var gate: Dictionary = arena.nearby_point("extraction")
+	if gate.is_empty(): return false
 	var target: Dictionary = arena.nearby()
-	if target.get("kind") != "box": return
-	var label: String = arena.geometry.scenery.indicators.box_prompt(target.id)
-	var search := button(label, _search_nearby.bind(arena, target.id))
-	search.icon = preload("res://scripts/relay/insignia.gd").icon("storage")
-	rows.move_child(search, status.get_index())
+	if target.get("kind") != "box" or not near_candidate().is_empty(): return false
+	overlay_mode = "stage"
+	clear("撤离点", 440)
+	message_line()
+	_add_field_choices(target, gate)
+	button("取消  Esc", cancel_overlay)
+	status.text = "撤离只带走身上的物品。"
+	return true
+
+func _add_field_choices(target: Dictionary, gate: Dictionary) -> void:
+	if target.get("kind") == "box":
+		var label: String = arena.geometry.scenery.indicators.box_prompt(target.id)
+		var search := button(label, _search_nearby.bind(arena, target.id))
+		search.icon = preload("res://scripts/relay/insignia.gd").icon("storage")
+		rows.move_child(search, status.get_index())
+	if not gate.is_empty():
+		var leave := button("撤离回基地", _leave_nearby.bind(arena, arena.loaded_map, gate.id), true)
+		leave.icon = preload("res://scripts/relay/insignia.gd").icon("map")
+		rows.move_child(leave, status.get_index())
+
+func _leave_nearby(field: Node2D, region: String, gate_id: String) -> void:
+	if not panel.visible or overlay_mode != "stage" or mounting or mount_queued: return
+	if not is_instance_valid(field) or field != arena or not arena.ready_world: return
+	if arena.loaded_map != region or arena.nearby_point("extraction").get("id") != gate_id:
+		status.text = "离得太远了，靠近撤离点再试。"
+		return
+	cancel_overlay()
+	arena.finish(false, gate_id)
 
 func _search_nearby(field: Node2D, box_id: String) -> void:
 	if not panel.visible or overlay_mode != "stage" or mounting or mount_queued: return

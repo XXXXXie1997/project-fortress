@@ -99,8 +99,13 @@ func nearby()->Dictionary:
   if geometry.doors.has(room.id) and player.position.distance_to(projection.logical_to_world(Rect2(room.door[0],room.door[1],room.door[2],room.door[3]).get_center()))<85:return {'kind':'door','id':room.id,'label':'消耗钥匙打开封锁门'}
  for o in content.objectives+content.events:
   if player.position.distance_to(Vector2(o.position[0],o.position[1]))<70:return {'kind':'objective' if o.has('quest_target') else 'event','id':o.id,'label':o.label,'data':o}
+ return nearby_point()
+func nearby_point(kind:='')->Dictionary:
+ if not state.expedition.get('active',false):return {}
+ var content:Dictionary=catalog[state.expedition.map_id]
  for id in content.points:
   var p:Dictionary=content.points[id]
+  if not kind.is_empty() and p.kind!=kind:continue
   if player.position.distance_to(Vector2(p.position[0],p.position[1]))<70:return {'kind':p.kind,'id':id,'label':p.label}
  return {}
 func interact():

@@ -103,7 +103,8 @@ func route_input(event:InputEvent)->bool:
 		hud.full_map=not hud.full_map
 		arrange()
 		return true
-	if not hud.full_map:return false
+	if not hud.full_map:
+		return event.is_action_pressed("interact") and not hud.opened and shell.offer_extraction()
 	if event.is_action_pressed("inventory") or event.is_action_pressed("quests") or event.is_action_pressed("talents"):
 		hud.full_map=false
 		arrange()
@@ -169,7 +170,9 @@ func read_markers():
 		var bag:Dictionary=world.death_bags[key]
 		if bag.map_id!=id:continue
 		var days:=maxi(0,int(bag.expires_day)-int(arena.state.day))
-		mark(key,"death",bag.position,"遗物袋","剩 %d 天"%days)
+		var empty:bool=expanded and arena.inventory.items_in(arena.state,bag.container_id).is_empty()
+		mark(key,"death",bag.position,"遗物袋已空" if empty else "遗物袋","剩 %d 天"%days)
+		if empty:labels.back().color=Dim
 	for kind in ["extraction","exit","spawn","travel"]:
 		for key in territory.points:
 			var p:Dictionary=territory.points[key]
