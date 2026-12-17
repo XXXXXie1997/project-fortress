@@ -1,6 +1,7 @@
 extends SceneTree
 const Session = preload("res://scripts/game/session/session_coordinator.gd")
 const Report = preload("res://scripts/base/morning_report.gd")
+const View = preload("res://scripts/relay/morning_view.gd")
 var c := Session.new("user://reports_%d"%Time.get_ticks_usec())
 
 func _init():
@@ -20,6 +21,7 @@ func night(mode:String) -> bool:
 		assert(not sv.building.build(s,"turret",cell,Rect2i(0,0,24,18)).is_empty())
 	assert(ResidentService.new(sv.inventory).recruit(s,"fixture").ok)
 	assert(c.to_dusk().ok)
+	if mode=="manual":s.base.energy_store.energy=s.base.energy_store.capacity
 	var action := "manual" if mode=="converted" else mode
 	assert(c.begin_night(action,true,"suburbs","south").ok)
 	var starting:Dictionary = s.cycle.night.snapshot.base
@@ -45,7 +47,19 @@ func night(mode:String) -> bool:
 	assert(report.shield.before==starting.shield.energy and report.shield.after==s.base.shield.energy)
 	assert(report.before==starting.energy_store.energy and report.automatic==outcome.report.energy_spent)
 	assert(report.before-report.after==report.automatic+{"converted":9,"manual":8}.get(mode,0))
-	assert(report.after<=s.base.energy_store.energy)
+	assert(report.after<=s.base.energy_store.energy and report.morning_energy==s.base.energy_store.energy)
+	var rows := View.energy_rows(report)
+	assert(rows[0][1]==report.before and rows[-1][1]==report.morning_energy)
+	var total:float = rows[0][1]
+	for i in range(1,rows.size()-1): total+=rows[i][1]
+	assert(is_equal_approx(total,report.morning_energy))
+	if mode=="manual":assert(rows[-2][1]==8 and rows[-1][1]==s.base.energy_store.capacity)
+	if mode=="converted":assert(rows[1][1]==-9 and rows[2][1]==-report.automatic)
+	var prior:=report.duplicate(true)
+	prior.erase("morning_energy")
+	assert(View.energy_rows(prior)[-1]==["发电前",report.after])
+	s.base.energy_store.energy-=1
+	assert(View.energy_rows(Report.current(s))==rows)
 	assert(report.converted==(mode=="converted"))
 	assert(report.fallen==int(mode=="converted"))
 	if mode=="manual":
@@ -63,7 +77,7 @@ func night(mode:String) -> bool:
 	var before := WorldState.encode(s)
 	assert(not c.finish_night().ok and before==WorldState.encode(s))
 	assert(c.shutdown().ok and c.restore().ok and c.restore().ok)
-	assert(Report.current(c.state).id==report.id)
+	assert(Report.current(c.state).id==report.id and View.energy_rows(Report.current(c.state))==rows)
 	assert(c.to_dusk().ok and c.begin_night("manual").ok)
 	assert(c.shutdown().ok and c.restore(true).ok)
 	assert(c.state.phase=="morning" and Report.current(c.state).id==report.id)

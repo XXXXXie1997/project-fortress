@@ -119,6 +119,8 @@ func finish_night(s: Dictionary, manual_remaining: Dictionary = {}, manual_compl
 		t.day += 1
 		t.phase = "morning"
 		if not _settle(t,"morning"): return {"ok":false}
+		# Freeze the credited amount before the player can spend or recharge.
+		t.cycle.last_report.morning_energy = float(t.base.energy_store.energy)
 	InventoryService.commit(s,t)
 	return {"ok":true,"held":result.result.held,"report":result.result}
 func claim_loot(s: Dictionary, id: String) -> bool:

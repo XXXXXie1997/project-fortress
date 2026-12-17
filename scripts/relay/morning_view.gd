@@ -13,20 +13,60 @@ static func metric(host:Control, icon:String, caption:String, tone:=Screen.PAPER
 	Works.badge(row,Works.icon(icon),32)
 	Screen.line(row,caption,tone,18).vertical_alignment = VERTICAL_ALIGNMENT_CENTER
 
+# The defense snapshot is taken after payment. Later base activity must
+# never change the figures shown for this particular night.
+static func energy_rows(report:Dictionary) -> Array:
+	var fee:float = report.get("bulletin",{}).get("fee",0)
+	var rows := [["黄昏储电",report.before+fee]]
+	if fee>0: rows.append(["收录",-fee])
+	var delta:float = report.after-report.before+report.automatic
+	if report.mode=="manual":
+		rows.append(["亲自守夜",delta])
+	elif not is_zero_approx(delta):
+		rows.append(["其他变动",delta])
+	if report.mode!="manual" or report.converted:
+		rows.append(["自动防守",-report.automatic])
+	if report.has("morning_energy"):
+		rows.append(["发电存入",report.morning_energy-report.after])
+		rows.append(["清晨储电",report.morning_energy])
+	else:
+		rows.append(["发电前",report.after])
+	return rows
+
+static func power_strip(host:Control, report:Dictionary) -> void:
+	var bar := HBoxContainer.new()
+	bar.add_theme_constant_override("separation",4)
+	host.add_child(bar)
+	var rows := energy_rows(report)
+	for i in rows.size():
+		var balance := i==0 or i==rows.size()-1
+		var value:float = rows[i][1]
+		var color := Screen.PAPER if balance else (Screen.AMBER if value<0 else Screen.ICE)
+		var card := PanelContainer.new()
+		card.size_flags_horizontal = Control.SIZE_EXPAND_FILL
+		card.add_theme_stylebox_override("panel",Screen.flat(Color("1a303b") if balance else Color("132731")))
+		bar.add_child(card)
+		var stack := VBoxContainer.new()
+		stack.add_theme_constant_override("separation",0)
+		card.add_child(stack)
+		Screen.line(stack,rows[i][0],Color("adc3bf"),16).horizontal_alignment = HORIZONTAL_ALIGNMENT_CENTER
+		var prefix := "+" if not balance and value>0 else ""
+		var number := "0" if is_zero_approx(value) else prefix+Dusk.number(value)
+		Screen.line(stack,number,color,21).horizontal_alignment = HORIZONTAL_ALIGNMENT_CENTER
+
 static func show_report(shell, report:Dictionary) -> void:
 	var mode:String = Modes[report.mode]
 	if report.converted: mode += "　/　你倒下后基地接手防守" if report.downed else "　/　基地接手防守"
 	var signals:Dictionary = report.get("signals",{})
 	if not signals.is_empty() and not Dusk.signs(signals).is_empty(): mode+="　/　"+Dusk.signs(signals)
 	metric(shell.rows,report.mode,mode+"　·　守住基地",Screen.ICE)
-	var auto := "　　自动防守消耗 "+Dusk.number(report.automatic) if report.automatic>0 else ""
-	metric(shell.rows,"power","基地电量　%s → %s%s" % [Dusk.number(report.before),Dusk.number(report.after),auto])
+	power_strip(shell.rows,report)
 	if report.has("shield"):
 		metric(shell.rows,"shield","护盾　%s → %s" % [Dusk.number(report.shield.before),Dusk.number(report.shield.after)])
-	metric(shell.rows,"resident","守夜 %d 人　　阵亡 %d 人　　设施受损 %d 处" % [report.guards.size(),report.fallen,report.damage.size()],
+	metric(shell.rows,"resident","守夜居民 %d 人　　阵亡 %d 人　　设施受损 %d 处" % [report.guards.size(),report.fallen,report.damage.size()],
 		Screen.AMBER if report.fallen>0 else Screen.PAPER)
 	if report.has("bulletin"):
-		metric(shell.rows,"station","已收录《%s》　花了 %d 电　/　按 J 回看" % [report.bulletin.title,report.bulletin.fee],Screen.ICE)
+		metric(shell.rows,"station","已收录《%s》　关闭后按 J 回看" % report.bulletin.title,Screen.ICE)
 	if not report.damage.is_empty():
 		var scroll := ScrollContainer.new()
 		scroll.custom_minimum_size.y = mini(156 if report.has("bulletin") else 206,report.damage.size()*55)
@@ -46,7 +86,7 @@ static func show_report(shell, report:Dictionary) -> void:
 			target.disabled = b.is_empty()
 			Works.decorate(target,Map.Symbols.get(entry.type,"damage"))
 			target.reparent(list,false)
-	Screen.line(shell.rows,"数据截至清晨生产前。选择受损设施可查看它现在的位置。",Color("adc3bf"),16)
+		Screen.line(shell.rows,"点选受损设施，在地图上查看它现在的位置。",Color("adc3bf"),16)
 	shell.button("关闭　Esc",shell.cancel_overlay)
 
 static func locate(shell,id:String,entry:Dictionary) -> void:
