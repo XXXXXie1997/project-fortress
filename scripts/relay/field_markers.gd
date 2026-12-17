@@ -6,6 +6,7 @@ const Names={"starter_cache":"路边物资箱","road_parts":"公路零件箱","c
 	"clinic_supplies":"医疗物资箱","market_stock":"市场货箱","apartment_key":"公寓寄存柜","garage_stock":"车库零件箱",
 	"radio_vault":"通信站保险箱","botanical_lab":"实验样本箱","market_seeds":"市场种子箱"}
 
+const Sample=preload("res://scripts/game/session/freight_sample.gd")
 const Waypoints=preload("res://assets/runtime/relay/waypoints.png")
 
 func current_task(target:String)->Dictionary:
@@ -45,6 +46,11 @@ func prompt()->String:
 				return ("主线  ·  " if job.main else "委托  ·  ")+job.name
 			if id=="survey_clinic":
 				return "透过应急灯读值班表" if arena.state.expedition.period=="night" else "沿轮印核对值班表"
+		"event":
+			if id==Sample.POINT:
+				if not Sample.entry(arena.state).is_empty():return "重读报站钟铭文"
+				if arena.state.world.get("clock_taken",false):return "查看留下的铭牌"
+				return "查看报站钟"
 		"box":
 			if world.death_bags.has(id):
 				var left:=maxi(0,int(world.death_bags[id].expires_day)-int(arena.state.day))
