@@ -12,6 +12,7 @@ var roads:Array[Rect2]=[]
 var plots:Array[Rect2]=[]
 var mask:=ShaderMaterial.new()
 var cutouts:=PackedVector4Array()
+var openings:=PackedVector2Array()
 var solids:=[]
 var flash:=OmniLight3D.new()
 var pulse:=0.
@@ -43,7 +44,9 @@ func sound(event:String,_point:Vector2,_spatial:bool,source:String):
 	if source=="player" and event.begins_with("shot_"):pulse=1.
 
 func site():
-	cutouts.resize(12)
+	# 废弃城区夜探最多 15 名感染者，另留玩家位置。
+	cutouts.resize(16)
+	openings.resize(cutouts.size())
 	mask.shader=preload("res://scripts/relay/field_cutaway.gdshader")
 	projection=geometry.projection
 	data=geometry.content
@@ -240,6 +243,15 @@ func highway():
 			var z=rand(-2.5,2.5)+p[1]
 			batch("Leaves" if j%2 else "Dry",x,z,rand(.37,.83),rand(0.,TAU))
 
+# 沿已经通过视线检测的线段揭开屋顶，止于房间外沿。
+func doorway_span(target:Vector2,foot:Vector2)->Vector2:
+	for house in structures:
+		var r:Rect2=house.grid
+		if r.has_point(target) and foot.y>r.end.y:
+			var delta:Vector2=(foot-target)*((r.end.y-target.y)/(foot.y-target.y))
+			return Vector2(48.*(delta.x-delta.y),24.*(delta.x+delta.y))
+	return Vector2.ZERO
+
 func update_field(dt:float):
 	var player=arena.player
 	var cam:Camera2D=player.camera
@@ -258,16 +270,18 @@ func update_field(dt:float):
 			pair[1].visible=pair[1].visible and geometry.scenery.visible_at(p) and arena.clear_line(pos,p,1)
 	people.reveal_player()
 	var count:=1
+	var foot:=Vector2(hero.position.x,hero.position.z)
 	# Only the simulation can reveal an actor. Never make a hidden actor cut a hole.
 	for record in people.views.values():
 		var unit=record.fig
 		if not unit.visible or record.hp<=0. or count>=cutouts.size():continue
 		var pt:Vector3=unit.position
 		cutouts[count]=Vector4(pt.x,pt.y,pt.z,86.*unit.scale.y)
+		openings[count]=doorway_span(Vector2(pt.x,pt.z),foot)
 		count+=1
+	mask.set_shader_parameter("openings",openings)
 	mask.set_shader_parameter("actors",cutouts)
 	mask.set_shader_parameter("actor_count",count)
-	var foot:=Vector2(hero.position.x,hero.position.z)
 	for house in structures:
 		var r:Rect2=house.grid
 		var inside:=r.grow(8./48.).has_point(foot)

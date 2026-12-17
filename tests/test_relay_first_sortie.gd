@@ -63,6 +63,8 @@ func engage()->bool:
 	var distance:=350.
 	for enemy in a.targets:
 		if not is_instance_valid(enemy) or enemy.record().vitals.hp<=0:continue
+		var view:Dictionary=a.geometry.scenery.stage.people.views.get(enemy.get_instance_id(),{})
+		if view.is_empty() or not view.fig.visible or not a.enemy_visible_to_player(enemy):continue
 		var d:float=player.position.distance_to(enemy.position)
 		if d<distance and a.clear_line(player.position,enemy.position,41):
 			target=enemy

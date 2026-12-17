@@ -154,8 +154,9 @@ func visibility():
 	enemy.position=a.player.position+Vector2(2900,0)
 	await frames()
 	assert(not chart.contacts.has(chart.map_point(enemy.position)))
-	enemy.position=a.projection.logical_to_world(Vector2(580,1200))
+	enemy.position=a.projection.logical_to_world(Vector2(510,1200))
 	await frames()
+	assert(not enemy.visible_to_player())
 	assert(not a.enemy_visible_to_player(enemy) and not chart.contacts.has(chart.map_point(enemy.position)))
 	enemy.position=a.player.position+Vector2(38,0)
 	var key="loot_"+enemy.enemy_id

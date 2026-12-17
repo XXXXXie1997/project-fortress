@@ -191,6 +191,8 @@ func find_path(start:Vector2,goal:Vector2)->PackedVector2Array:
  return path
 func enemy_visible_to_player(enemy:Node2D)->bool:
  if not enemy.visible_to_player():return false
+ # 新场景会在已有视线的角色周围局部淡出屋顶。旧版屋顶只能整块隐藏。
+ if is_instance_valid(geometry) and geometry.presentation!=null:return true
  var enemy_point:=projection.world_to_logical(enemy.position)
  var player_point:=projection.world_to_logical(player.position)
  for room in logical_catalog[state.expedition.map_id].rooms:

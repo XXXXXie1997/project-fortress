@@ -1,6 +1,7 @@
 shader_type spatial;
 render_mode diffuse_burley, specular_schlick_ggx;
-uniform vec4 actors[12];
+uniform vec4 actors[16];
+uniform vec2 openings[16];
 uniform int actor_count;
 varying vec3 world;
 
@@ -15,6 +16,15 @@ void fragment() {
 		for (int i = 0; i < actor_count; i++) {
 			vec3 rel = world - actors[i].xyz;
 			vec2 d = vec2(48.0 * (rel.x - rel.z), 24.0 * (rel.x + rel.z) - 58.78775 * rel.y);
+			vec2 path = openings[i];
+			float span = dot(path, path);
+			if (span > 0.01 && rel.x + rel.z > -0.12) {
+				vec2 spine = d + vec2(0.0, actors[i].w * 0.45);
+				float t = clamp(dot(spine, path) / span, 0.0, 1.0);
+				if (length(spine - t * path) < actors[i].w * 0.50 + cell * 9.0) {
+					discard;
+				}
+			}
 			d.y -= clamp(d.y, -actors[i].w, -1.0);
 			float margin = i == 0 ? 32.0 : actors[i].w * 0.29;
 			if (rel.x + rel.z > -0.12 && length(d) < margin + cell * 13.0) {
