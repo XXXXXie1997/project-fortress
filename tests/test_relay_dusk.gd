@@ -100,10 +100,12 @@ func receiver():
 	assert(has_line("15 → 8") and has_line("发电前剩余"))
 	var view=shell.rows.get_child(1)
 	assert(view.plan.cost==5 and view.plan.remaining==11)
+	assert(has_line("明早 +30，共 41 电"))
 	await press(find_button(shell.rows,"收录"))
 	await frames(10)
 	view=shell.rows.get_child(1)
 	assert(view.plan.cost==4 and view.plan.remaining==0 and view.order.fee==12)
+	assert(has_line("明早 +30，共 30 电"))
 	assert(original==WorldState.encode(state) and not has_line("居民可能阵亡"))
 	await snapshot("after-fee")
 	await press(find_button(shell.rows,"取消收录"))
@@ -114,6 +116,7 @@ func receiver():
 	await hotkey(KEY_F1)
 	await inspect_dusk("manual-fee")
 	assert(not has_line("发电前剩余") and has_line("实战"))
+	assert(has_line("明早可发 30 电") and not has_line("明早 +"))
 	await hotkey(KEY_ESCAPE)
 	for off in [false,true]:
 		copy.base.energy_store.energy=16 if off else 11
@@ -126,6 +129,38 @@ func receiver():
 		assert(find_button(shell.rows,"停电" if off else "供电不足").disabled)
 		assert(has_line("修好仓库能源站" if off else "还差 1 电"))
 		await hotkey(KEY_ESCAPE)
+
+func capacity():
+	var copy:=baseline.duplicate(true)
+	var limit:float=copy.base.energy_store.capacity
+	copy.base.energy_store.energy=limit
+	copy.world.get_or_add("story",{})["clinic"]={"day":1,"period":"day"}
+	await branch(copy)
+	await hotkey(KEY_F2)
+	await inspect_dusk("full")
+	assert(has_line("储电已满"))
+	await press(find_button(shell.rows,"收录"))
+	await frames(10)
+	assert(has_line("最多再存 12 电") and state.base.energy_store.energy==limit)
+	await snapshot("room")
+	await press(find_button(shell.rows,"确认行动"))
+	await mounted()
+	var record:Dictionary=state.cycle.last_report
+	assert(record.after==limit-12 and record.morning_energy==limit)
+	await branch(copy)
+	await hotkey(KEY_F2)
+	await press(find_button(shell.rows,"收录"))
+	await frames(8)
+	for b in state.base.buildings.values():
+		if b.type=="generator":b.durability=0
+	await press(find_button(shell.rows,"确认行动"))
+	await frames(8)
+	assert(state.phase=="dusk" and state.base.energy_store.energy==limit)
+	assert(shell.status.text.contains("重新核对") and has_line("明早不发电"))
+	assert(shell.rows.get_child(1).order.is_empty())
+	await snapshot("recheck")
+	await hotkey(KEY_ESCAPE)
+	print("DAWN_CAP_PASS ",record.after," -> ",record.morning_energy)
 
 func has_line(fragment:String)->bool:
 	for label in shell.rows.find_children("*","Label",true,false):
@@ -154,7 +189,7 @@ func crowded_preview():
 	var v=shell.rows.get_child(1)
 	assert(root.get_visible_rect().encloses(shell.panel.get_global_rect()))
 	assert(v.plan.warning and v.order.fee==12 and v.plan.surge and v.plan.broadcast)
-	assert(has_line("3.99") and has_line("查农棚水表"))
+	assert(has_line("3.99") and has_line("查农棚水表") and has_line("明早不发电"))
 	await snapshot("mixed")
 	await hotkey(KEY_ESCAPE)
 
@@ -248,6 +283,7 @@ func run():
 	await controls()
 	await ratings()
 	await receiver()
+	await capacity()
 	await crowded_preview()
 	await dates()
 	await compare_paths()

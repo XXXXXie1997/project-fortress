@@ -48,9 +48,11 @@ static func assess(s:Dictionary, cycle:DayCycle, fee:=0) -> Dictionary:
 	for pending in s.quests.get("pending_stages",[]):
 		if pending.effective_day == day+1: next = maxi(next,int(pending.stage))
 	var gate:Dictionary = snap.base.shield
+	var generation:=preload("res://scripts/relay/power_plan.gd").output(s,cycle.services.building.config)
 	return {"rating":score.rating,"label":Ratings[score.rating],"power":score.power,
 		"raw":score.raw_power,"enemy":snap.enemy_power,"usable":score.energy,
 		"cost":cost,"remaining":snap.base.energy_store.energy-cost,
+		"generation":generation,"capacity":snap.base.energy_store.capacity,
 		"store":snap.base.energy_store.energy,"shield":gate.energy,"maximum":gate.capacity,
 		"turrets":turrets,"residents":residents,"reason":reason,"station":station,
 		"day":day,"stage":stage,"tomorrow":next,"surge":signals.surge,"disturbance":signals.disturbance,
@@ -83,6 +85,16 @@ static func number(value:float) -> String:
 # Keep 3.99 distinct from the 4.00 rating threshold.
 static func precise(value:float) -> String:
 	return number(value) if is_equal_approx(value,snappedf(value,.1)) else String.num(value,2)
+
+# 先扣收录和自动防守，发电在战损结算后。这里只给出发电厂继续运转时的估算。
+static func dawn_hint(view:Dictionary,action:String) -> String:
+	if view.generation==0:return "发电厂已停机，明早不发电。"
+	if action=="manual":return "发电厂若正常运转，明早可发 %d 电。"%view.generation
+	var credit:=minf(view.generation,maxf(0.,view.capacity-view.remaining))
+	if credit<view.generation:
+		if credit<=0:return "储电已满，明早的电存不下。"
+		return "受储电上限限制，明早最多再存 %s 电。"%precise(credit)
+	return "发电厂若不停机，明早 +%s，共 %s 电。"%[precise(credit),precise(view.remaining+credit)]
 
 func receiver_hint(host:Control):
 	if not offer.enabled:
@@ -184,6 +196,7 @@ func setup(session, action:String, map_id:String, point:String, receive:=false):
 		var remaining := "发电前剩余" if plan.station else "停用中的存电"
 		reading(right,"防守用 %s 电"%precise(plan.cost),"%s %s 电"%[remaining,precise(plan.remaining)],
 			"power",Screen.ICE if plan.station and plan.remaining>0 else Danger)
+	caption(right,dawn_hint(plan,mode),Screen.ICE if plan.generation>0 else Screen.AMBER,16)
 	if not signs(plan).is_empty(): caption(right, signs(plan), Screen.AMBER)
 	if plan.warning: caption(right, "基地快守不住了，先修建筑再守夜。",Danger)
 	match plan.rating:

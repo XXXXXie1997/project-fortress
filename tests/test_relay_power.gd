@@ -29,6 +29,34 @@ func boundaries():
 	reject(sample,batch,"变了")
 	print("BATCH_ATOMIC_PASS")
 
+func paid_night():
+	state=c.state
+	# 只补一条已发现的记录，让加建存档可以选择收录。
+	state.world.get_or_add("story",{})["clinic"]={"day":1,"period":"day"}
+	var before:float=state.base.energy_store.energy
+	shell.confirm_night("rest")
+	await frames(10)
+	var preview=shell.rows.get_child(1)
+	assert(preview.plan.generation==60 and preview.plan.remaining==before)
+	await snapshot("free")
+	await press(find_button(shell.rows,"收录"))
+	await frames(10)
+	preview=shell.rows.get_child(1)
+	assert(preview.order.fee==12 and preview.plan.remaining==before-12 and state.base.energy_store.energy==before)
+	await snapshot("paid")
+	await press(find_button(shell.rows,"确认行动"))
+	await mounted()
+	state=c.state
+	assert(state.phase=="morning" and state.day==2)
+	var report:Dictionary=state.cycle.last_report
+	assert(report.before==before-12 and report.after==report.before and report.bulletin.fee==12)
+	assert(report.morning_energy==report.after+60 and state.base.energy_store.energy==report.morning_energy)
+	await press(find_button(shell.phase_row,"昨夜战报"))
+	await frames(10)
+	assert(shell.rows.find_children("*","Label",true,false).any(func(l):return l.text=="+60"))
+	await snapshot("dawn")
+	print("POWER_PAID_PASS ",before," -> ",report.after," -> ",report.morning_energy)
+
 func run():
 	shell=load("res://scenes/relay/main.tscn").instantiate()
 	root.add_child(shell)
@@ -85,5 +113,6 @@ func run():
 	await mounted()
 	assert(Power.output(c.state,config)==60 and inv.count(c.state,"scrap","warehouse")==4)
 	assert(c.state.base.energy_store.energy==energy+60.)
+	await paid_night()
 	print("POWER_BUILD_RELOAD_PASS ",root.size)
 	shell.request_exit()
