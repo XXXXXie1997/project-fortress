@@ -699,20 +699,9 @@ func show_departures(night: bool) -> void:
 	overlay_mode = "stage"
 	clear("夜间探索" if night else "白天出发",804)
 	var state:Dictionary = coordinator.state
-	var weapon:Dictionary = arena.player.item()
-	var energy := 0.0
-	for item in coordinator.services.inventory.items_in(state,"bag"):
-		if item.get("is_battery",false):energy += item.energy
-	var gear := preload("res://scripts/content/catalog.gd").item_name(weapon.definition_id) if not weapon.is_empty() else "空槽位"
-	if weapon.get("capacity",0)>0:
-		gear += "  %s / %s" % [LoadView.amount(weapon.energy),LoadView.amount(weapon.capacity)]
-	LoadView.equipment(rows,arena,weapon,gear,energy)
-	var advice:=LoadView.preparation(arena,energy)
-	if advice.has("location"):
-		var open:=button(advice.tip,prepare_gear.bind(advice.location))
-		preload("res://scripts/relay/works.gd").decorate(open,"relics" if advice.location.begins_with("relics_") else "loot")
-	elif advice.has("tip"):
-		Screen.line(rows,advice.tip,Screen.AMBER)
+	var gear:=preload("res://scripts/relay/departure_charge.gd").new()
+	rows.add_child(gear)
+	gear.setup(self)
 	var power := power_tip(state)
 	if not power.is_empty(): Screen.line(rows,power,Screen.ICE,17)
 	var jobs := Guide.collect(state,coordinator.services.quests.config.definitions)

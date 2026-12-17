@@ -67,9 +67,7 @@ func _unhandled_input(event):
  if event.is_action_pressed('sprint') and arena.hud.sprint_toggle:sprint_latched=not sprint_latched
  if event.is_action_pressed('tactical'):tactical.toggle()
  if event.is_action_pressed('interact') and tactical.fixture_shortcuts_allowed() and global_position.distance_to(arena.station)<80:tactical.install_next_fixture()
- if event.is_action_pressed('charge') and (s.charging or not item().is_empty()):
-  clear_charge_selection()
-  s.charging=not s.charging
+ if event.is_action_pressed('charge'):toggle_weapon_charge()
  if event.is_action_pressed('dodge'):
   if ActionRules.dodge(s,movement_input(),get_global_mouse_position()-global_position,effective_config(),action_stamina_factor()):arena.emit_sfx('dodge',global_position)
  use_quick_slot(event)
@@ -272,6 +270,12 @@ func receive_attack(attack:Dictionary,direction:Vector2=Vector2.ZERO,self_hit:bo
 
 
 
+
+func toggle_weapon_charge():
+ var combat:Dictionary=arena.state.player.combat
+ if not combat.charging and item().is_empty():return
+ clear_charge_selection()
+ combat.charging=not combat.charging
 
 func clear_charge_selection():
  selected_charge_target="";selected_charge_battery="";selected_charge_parent=""

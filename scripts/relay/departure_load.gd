@@ -107,7 +107,7 @@ static func preparation(arena:Node, energy:float) -> Dictionary:
 			var missing:=deficit(arena,current)
 			if missing<=0: return {}
 			reason="电量不够开一枪"
-			if energy>=missing: return {"tip":reason+"，取消出发后按 R 充电。"}
+			if energy>=missing: return {"tip":reason+"，按 R 充电。"}
 	for offset in [1,-1]:
 		var slot:=posmod(arena.player.slot-1+offset,3)+1
 		var other:Dictionary=state.items.get(state.player.equipment["weapon_%d"%slot],{})
@@ -146,17 +146,3 @@ static func stored_weapon(arena:Node, reason:String, require_ready:bool) -> Dict
 			best={"tip":"%s　·　打开%s，装备%s%s"%[reason,locations[id],title,"" if available[id].ready else "（需充电）"],"location":id}
 			if available[id].ready: break
 	return best
-
-static func equipment(parent:Control,arena:Node2D,weapon:Dictionary,gear:String,energy:float):
-	var bar:=HBoxContainer.new()
-	bar.add_theme_constant_override("separation",10)
-	parent.add_child(bar)
-	if not weapon.is_empty(): Works.badge(bar,Art.icon(weapon.definition_id),40)
-	Screen.line(bar,gear,Screen.PAPER,18).vertical_alignment=VERTICAL_ALIGNMENT_CENTER
-	Works.badge(bar,Art.icon("battery_basic"),32)
-	var cells:=Screen.line(bar,amount(energy),Screen.ICE,18)
-	cells.vertical_alignment=VERTICAL_ALIGNMENT_CENTER
-	cells.size_flags_horizontal=Control.SIZE_EXPAND_FILL
-	cells.mouse_filter=Control.MOUSE_FILTER_STOP
-	cells.tooltip_text="背包里所有电池的剩余电量"
-	bag_row(bar,arena)

@@ -1,0 +1,105 @@
+extends HBoxContainer
+## 出发页只切换角色原有的充电状态。手动转移和仓库无线补电仍由角色物理帧结算。
+const LoadView=preload("res://scripts/relay/departure_load.gd")
+const Screen=preload("res://scripts/relay/screen.gd")
+const Works=preload("res://scripts/relay/works.gd")
+const Art=preload("res://scripts/relay/supplies.gd")
+var shell
+var weapon_id:String
+var battery_ids:Array[String]=[]
+var title:String
+var gauge:Label
+var cells:Label
+var action:Button
+var warning:Label
+
+func setup(host):
+	shell=host
+	var actor=shell.arena.player
+	var weapon:Dictionary=actor.item()
+	weapon_id=weapon.get("id","")
+	# 打开背包会离开此页。仅缓存实例 ID，读取时以事务提交后的物品为准。
+	for cell in shell.arena.inventory.items_in(shell.coordinator.state,"bag"):
+		if cell.get("is_battery",false):battery_ids.append(cell.id)
+	title=preload("res://scripts/content/catalog.gd").item_name(weapon.definition_id) if not weapon.is_empty() else "空槽位"
+	add_theme_constant_override("separation",10)
+	if not weapon.is_empty():Works.badge(self,Art.icon(weapon.definition_id),40)
+	gauge=Screen.line(self,title,Screen.PAPER,18)
+	gauge.vertical_alignment=VERTICAL_ALIGNMENT_CENTER
+	Works.badge(self,Art.icon("battery_basic"),32)
+	cells=Screen.line(self,"",Screen.ICE,18)
+	cells.vertical_alignment=VERTICAL_ALIGNMENT_CENTER
+	cells.mouse_filter=Control.MOUSE_FILTER_STOP
+	cells.tooltip_text="背包里所有电池的剩余电量"
+	var spacer:=Control.new()
+	spacer.size_flags_horizontal=Control.SIZE_EXPAND_FILL
+	add_child(spacer)
+	if weapon.get("capacity",0)>0 and weapon.durability>0:
+		action=shell.button("R  充电",toggle)
+		action.name="ChargeWeapon"
+		action.reparent(self,false)
+		Screen.style_button(action,false,true)
+		action.custom_minimum_size.x=104
+		action.size_flags_vertical=Control.SIZE_SHRINK_CENTER
+	LoadView.bag_row(self,shell.arena)
+	var advice:=LoadView.preparation(shell.arena,battery_energy())
+	if advice.has("location"):
+		var open:Button=shell.button(advice.tip,shell.prepare_gear.bind(advice.location))
+		Works.decorate(open,"relics" if advice.location.begins_with("relics_") else "loot")
+	elif advice.has("tip"):
+		warning=Screen.line(shell.rows,advice.tip,Screen.AMBER)
+	refresh()
+
+func battery_energy()->float:
+	var energy:=0.
+	for id in battery_ids:
+		var item:Dictionary=shell.coordinator.state.items.get(id,{})
+		if item.get("container_id")=="bag":energy+=item.energy
+	return energy
+
+func active()->bool:
+	return is_visible_in_tree() and not shell.exiting and not shell.mounting and not shell.mount_queued and not get_tree().paused and shell.coordinator.state.session.location=="base" and shell.arena.player.item().get("id","")==weapon_id
+
+func _process(_delta:float):
+	if active():refresh()
+
+func refresh():
+	var actor=shell.arena.player
+	var weapon:Dictionary=actor.item()
+	var energy:=battery_energy()
+	cells.text=LoadView.amount(energy)
+	if weapon.get("capacity",0)>0:
+		gauge.text="%s  %s / %s"%[title,LoadView.amount(weapon.energy),LoadView.amount(weapon.capacity)]
+	if action==null:return
+	var busy:bool=shell.coordinator.state.player.combat.charging
+	var manual:bool=not actor.selected_charge_target.is_empty()
+	var full:bool=weapon.energy>=weapon.capacity
+	action.disabled=manual or (not busy and (full or energy<=0 or weapon.durability<=0))
+	if manual:action.text="背包充电中"
+	elif busy:action.text="R  停止"
+	elif full:action.text="已充满"
+	elif energy<=0:action.text="电池没电"
+	else:action.text="R  充电"
+	action.tooltip_text="正在按背包设置充电" if manual else ("停止充电" if busy else "用背包电池给当前武器充电")
+	if warning!=null:
+		var ready:=LoadView.deficit(shell.arena,weapon)<=0
+		if ready:
+			var cost:float=shell.arena.weapons[weapon.definition_id].energy_cost
+			warning.text=("充电中　·　" if busy and not manual else "")+"当前电量够开 %d 枪"%floori(weapon.energy/cost)
+		elif manual:warning.text="正在按背包设置充电"
+		elif busy:warning.text="正在充电…"
+		else:warning.text=LoadView.preparation(shell.arena,energy).get("tip","")
+		var tint:=Screen.ICE if ready else Screen.AMBER
+		if warning.get_theme_color("font_color")!=tint:warning.add_theme_color_override("font_color",tint)
+
+func toggle():
+	if not active() or shell.writing:return
+	refresh()
+	if action.disabled:return
+	shell.arena.player.toggle_weapon_charge()
+	refresh()
+
+func _input(event:InputEvent):
+	if action!=null and event.is_action_pressed("charge") and active():
+		get_viewport().set_input_as_handled()
+		toggle()
