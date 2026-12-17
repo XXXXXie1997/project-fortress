@@ -133,6 +133,37 @@ func distinguish():
 			await snapshot("yard")
 	print("FACILITY_ID_PASS #06 removed #07 moved #08 replacement")
 
+func repair_hints():
+	var sample:Dictionary=state.duplicate(true)
+	var plant:Dictionary=sample.base.buildings.building_6
+	assert(plant.type=="generator")
+	plant.durability=plant.maximum*.51
+	assert(Power.departure(sample,c.services).contains("加建"))
+	plant.durability=plant.maximum*.5
+	assert(Power.departure(sample,c.services).contains("修电厂要 5"))
+	assert(Power.pickup(sample,c.services).contains("还差 5"))
+	sample.cycle.pending_loot["night:1"]={"scrap":5}
+	var original:=WorldState.encode(sample)
+	assert(Power.departure(sample,c.services).contains("还缺 5，战利品待领 5"))
+	assert(WorldState.encode(sample)==original)
+	sample.phase="dusk"
+	assert(Power.departure(sample,c.services).contains("明早才能用"))
+	sample.expedition.period="night"
+	assert(Power.pickup(sample,c.services).contains("明早才能用"))
+	sample.expedition.period="day"
+	plant.durability=0
+	assert(Power.departure(sample,c.services).contains("修电厂要 10"))
+	plant.durability=plant.maximum
+	sample.base.buildings.building_1.durability=0
+	assert(Power.departure(sample,c.services).contains("修仓库要 10"))
+	assert(not inv.spawn(sample,"scrap","warehouse",20).is_empty())
+	assert(not c.services.building.build(sample,"generator",[6,6],Rect2i(0,0,24,18)).is_empty())
+	assert(Power.departure(sample,c.services).contains("仓库够用"))
+	assert(Power.pickup(sample,c.services).is_empty())
+	assert(c.services.building.repair(sample,"building_1"))
+	assert(Power.departure(sample,c.services).is_empty())
+	print("REPAIR_HINTS_PASS")
+
 func run():
 	shell=load("res://scenes/relay/main.tscn").instantiate()
 	root.add_child(shell)
@@ -145,6 +176,7 @@ func run():
 	state=c.state
 	inv=c.services.inventory
 	boundaries()
+	repair_hints()
 	var config:Dictionary=c.services.building.config
 	var rate:=Power.output(state,config)
 	assert(rate==30 and scrap()==0 and Power.departure(state,c.services).contains("10"))

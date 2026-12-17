@@ -16,8 +16,13 @@ static func quote(state: Dictionary, power_only:=false) -> Dictionary:
 
 # 仅当分开修有意义时展示第二份报价。发电厂按实例逐座计费。
 static func power_option(state:Dictionary, full:Dictionary)->Dictionary:
+	var option:=power_quote(state)
+	if option.is_empty() or option.bill.damaged.size()==full.damaged.size():return {}
+	return option
+
+static func power_quote(state:Dictionary)->Dictionary:
 	var subset:=quote(state,true)
-	if subset.damaged.is_empty() or subset.damaged.size()==full.damaged.size():return {}
+	if subset.damaged.is_empty():return {}
 	if subset.price.size()!=1 or not subset.price.has("scrap"):return {}
 	var warehouse:=false
 	var generators:=0
