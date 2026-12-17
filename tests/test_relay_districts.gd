@@ -40,7 +40,13 @@ func explore(city:bool):
 	assert(stage.structures.size()==(5 if city else 3))
 	assert(stage.solids.size()==(9 if city else 7))
 	assert(stage.roads.size()==(4 if city else 2))
-	assert(view.landmarks.size()==(6 if city else 5))
+	var extra:=["city_contact","survey_clinic"] if city else ["survey_freight","survey_repair","freight_sample"]
+	assert(view.landmarks.size()==5+extra.size())
+	for entry in arena.catalog[data.id].objectives+arena.catalog[data.id].events:
+		assert(entry.id in extra and view.landmarks.has(entry.id))
+		assert(view.landmarks[entry.id].position==Vector2(entry.position[0],entry.position[1]))
+		extra.erase(entry.id)
+	assert(extra.is_empty())
 	assert(arena.targets.size()==(11 if city else 7))
 	assert(arena.geometry.box_visuals.size()==(7 if city else 5))
 	assert(view.anchors.is_empty() and stage.hero.is_visible_in_tree())

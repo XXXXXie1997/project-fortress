@@ -171,27 +171,38 @@ func _input(event: InputEvent):
 func show_candidate(id: String) -> void:
 	super.show_candidate(id)
 	if arena is BaseArena or not coordinator.state.expedition.get("active",false): return
-	_add_field_choices(arena.nearby(), arena.nearby_point("extraction"))
+	_add_field_choices(arena.nearby_boxes(), arena.nearby_point("extraction"))
 
 func offer_extraction() -> bool:
 	var gate: Dictionary = arena.nearby_point("extraction")
-	if gate.is_empty(): return false
-	var target: Dictionary = arena.nearby()
-	if target.get("kind") != "box" or not near_candidate().is_empty(): return false
+	var boxes:Array = arena.nearby_boxes()
+	if boxes.is_empty() or (gate.is_empty() and boxes.size()==1) or not near_candidate().is_empty(): return false
 	overlay_mode = "stage"
-	clear("撤离点", 440)
+	clear("选择搜刮目标" if gate.is_empty() else "撤离点", 440)
 	message_line()
-	_add_field_choices(target, gate)
+	_add_field_choices(boxes, gate)
 	button("取消  Esc", cancel_overlay)
-	status.text = "撤离只带走身上的物品。"
+	status.text = "选一个打开，其他物品留在原地。" if gate.is_empty() else "撤离只带走身上的物品。"
 	return true
 
-func _add_field_choices(target: Dictionary, gate: Dictionary) -> void:
-	if target.get("kind") == "box":
-		var label: String = arena.geometry.scenery.indicators.box_prompt(target.id)
-		var search := button(label, _search_nearby.bind(arena, target.id))
+func _add_field_choices(boxes: Array, gate: Dictionary) -> void:
+	var list:VBoxContainer
+	if boxes.size()>3:
+		var scroll:=ScrollContainer.new()
+		scroll.custom_minimum_size.y=174
+		scroll.horizontal_scroll_mode=ScrollContainer.SCROLL_MODE_DISABLED
+		rows.add_child(scroll)
+		rows.move_child(scroll,status.get_index())
+		list=VBoxContainer.new()
+		list.size_flags_horizontal=Control.SIZE_EXPAND_FILL
+		scroll.add_child(list)
+	for i in boxes.size():
+		var label: String = arena.geometry.scenery.indicators.box_prompt(boxes[i])
+		if boxes.size()>1:label+="   #%d"%(i+1)
+		var search := button(label, _search_nearby.bind(arena, arena.loaded_map, boxes[i]))
 		search.icon = preload("res://scripts/relay/insignia.gd").icon("storage")
-		rows.move_child(search, status.get_index())
+		if list:search.reparent(list,false)
+		else:rows.move_child(search, status.get_index())
 	if not gate.is_empty():
 		var leave := button("撤离回基地", _leave_nearby.bind(arena, arena.loaded_map, gate.id), true)
 		leave.icon = preload("res://scripts/relay/insignia.gd").icon("map")
@@ -206,15 +217,14 @@ func _leave_nearby(field: Node2D, region: String, gate_id: String) -> void:
 	cancel_overlay()
 	arena.finish(false, gate_id)
 
-func _search_nearby(field: Node2D, box_id: String) -> void:
+func _search_nearby(field: Node2D, region:String, box_id: String) -> void:
 	if not panel.visible or overlay_mode != "stage" or mounting or mount_queued: return
 	if not is_instance_valid(field) or field != arena: return
-	var target: Dictionary = arena.nearby()
-	if target.get("kind") != "box" or target.id != box_id:
+	if arena.loaded_map!=region or box_id not in arena.nearby_boxes():
 		status.text = "离得太远了，靠近再试。"
 		return
 	cancel_overlay()
-	arena.interact()
+	arena.interact(box_id)
 
 func show_profile():
 	overlay_mode = "player"

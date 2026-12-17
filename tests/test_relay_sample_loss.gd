@@ -26,7 +26,7 @@ func run():
 	shell.tutorial_enabled=false
 	c=shell.coordinator
 	inv=c.services.inventory
-	for recover in [true,false]:
+	for route in ["recover","expire","overlap"]:
 		c.saver=SaveService.new("user://lost-clock-%d"%Time.get_ticks_usec())
 		assert(c.create_world(67).ok)
 		await mounted()
@@ -66,7 +66,7 @@ func run():
 		state=c.state
 		assert(Sample.specimen(state).id==id and Meters.return_notice(shell.arena)==notice)
 		await journal("lost")
-		if recover:
+		if route!="expire":
 			assert(c.begin_night("explore",true,"armory","entrance").ok)
 			shell.queue_mount()
 			await mounted()
@@ -91,6 +91,9 @@ func run():
 			await key(KEY_M)
 			assert(bag_label(bag)=="遗物袋" and "报站钟" not in a.geometry.scenery.indicators.box_prompt(bag))
 			await key(KEY_M)
+			if route=="overlap":
+				await second_drop(id,bag,drop)
+				continue
 			await walk_home()
 			assert(c.shutdown().ok and c.restore().ok)
 			await mounted()
@@ -111,3 +114,55 @@ func run():
 			assert(c.depart("armory","entrance").ok and not Sample.decision(state,inv,"take").ok)
 	print("SAMPLE_LOSS_PASS")
 	shell.request_exit()
+
+func second_drop(id:String,bag:String,drop:Dictionary):
+	a.finish(true)
+	await mounted()
+	state=c.state
+	var second:String=Sample.specimen(state).container_id
+	print("MOVED ",bag," -> ",second," ",Sample.location(state))
+	assert(second!=bag and not Sample.in_drop(state,bag) and Sample.in_drop(state,second))
+	assert(state.world.exploration.death_bags.size()==2)
+	assert(c.depart("armory","entrance").ok)
+	shell.queue_mount()
+	await mounted()
+	a=shell.arena
+	await key(KEY_M)
+	print("MAP2 ",bag_label(bag)," | ",bag_label(second))
+	assert(bag_label(bag)=="遗物袋" and "报站钟" in bag_label(second))
+	await snapshot("pair")
+	a.player.position=Vector2(drop.position[0],drop.position[1])
+	await key(KEY_M)
+	await frames()
+	var origin:Vector2=a.player.position
+	assert(a.nearby_boxes().size()==2)
+	assert("2 处" in a.geometry.scenery.indicators.prompt())
+	await key(KEY_F)
+	await snapshot("choices")
+	assert(shell.panel.visible and not paused)
+	a.player.position=origin+Vector2(100,0)
+	await frames()
+	await choose("搜刮遗物袋 · 报站钟")
+	assert("靠近" in shell.status.text and state.expedition.search.is_empty())
+	await key(KEY_ESCAPE)
+	a.player.position=origin
+	await frames()
+	await key(KEY_F)
+	await choose("搜刮遗物袋")
+	p=a.hud.inventory_panel
+	assert(p.visible and p.box_id==bag and Sample.in_drop(state,second))
+	assert(not a.exploration.take_all(state,bag).is_empty())
+	await key(KEY_ESCAPE)
+	await key(KEY_F)
+	assert(find_button(shell.rows,"遗物袋已空"))
+	await snapshot("empty")
+	await choose("搜刮遗物袋 · 报站钟")
+	assert(p.visible and p.box_id==second and state.expedition.search.box_id==second)
+	await click_at(item(id),true)
+	await frames(10)
+	assert(Sample.specimen(state).id==id and Sample.specimen(state).container_id=="bag")
+	await key(KEY_ESCAPE)
+	assert(c.shutdown().ok and c.restore().ok)
+	await mounted()
+	assert(inv.count(c.state,Sample.ITEM,"bag")==1 and Sample.specimen(c.state).id==id)
+	print("BAG_CHOICE_PASS")

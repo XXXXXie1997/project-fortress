@@ -89,12 +89,18 @@ func _physics_process(dt):
  for id in catalog[state.expedition.map_id].points:
   var p:Dictionary=catalog[state.expedition.map_id].points[id]
   if p.kind=='spawn' and player.position.distance_to(Vector2(p.position[0],p.position[1]))<90:exploration.discover(state,id)
+func nearby_boxes()->Array[String]:
+ var result:Array[String]=[]
+ if not state.expedition.get('active',false):return result
+ for box_id in state.expedition.maps[state.expedition.map_id].containers.keys()+state.world.exploration.death_bags.keys():
+  var box:Dictionary=exploration.box(state,box_id)
+  if not box.is_empty() and player.position.distance_to(Vector2(box.position[0],box.position[1]))<64:result.append(box_id)
+ return result
 func nearby()->Dictionary:
  if not state.expedition.get('active',false):return {}
  var content:Dictionary=catalog[state.expedition.map_id]
- for box_id in state.expedition.maps[content.id].containers.keys()+state.world.exploration.death_bags.keys():
-  var box:Dictionary=exploration.box(state,box_id)
-  if not box.is_empty() and player.position.distance_to(Vector2(box.position[0],box.position[1]))<64:return {'kind':'box','id':box_id,'label':'搜刮 '+box_id}
+ var boxes:=nearby_boxes()
+ if not boxes.is_empty():return {'kind':'box','id':boxes[0],'label':'搜刮 '+boxes[0]}
  for room in content.rooms:
   if geometry.doors.has(room.id) and player.position.distance_to(projection.logical_to_world(Rect2(room.door[0],room.door[1],room.door[2],room.door[3]).get_center()))<85:return {'kind':'door','id':room.id,'label':'消耗钥匙打开封锁门'}
  for o in content.objectives+content.events:
@@ -108,8 +114,11 @@ func nearby_point(kind:='')->Dictionary:
   if not kind.is_empty() and p.kind!=kind:continue
   if player.position.distance_to(Vector2(p.position[0],p.position[1]))<70:return {'kind':p.kind,'id':id,'label':p.label}
  return {}
-func interact():
+func interact(selected_box:String=""):
  var entry:=nearby()
+ if not selected_box.is_empty():
+  if selected_box not in nearby_boxes():return
+  entry={'kind':'box','id':selected_box}
  if entry.is_empty():return
  var before_session:String=WorldState.encode(state) if not session_context.is_empty() else ''
  var id:String=entry.id

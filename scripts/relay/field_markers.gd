@@ -42,7 +42,15 @@ func prompt()->String:
 	var candidate:String=arena.session_context.shell.near_candidate()
 	var which:Dictionary=arena.nearby()
 	if which.get("kind")=="box":
+		var boxes:Array=arena.nearby_boxes()
 		var label:=box_prompt(which.id)
+		if boxes.size()>1:
+			label="选择搜刮目标 · %d 处"%boxes.size()
+			var deadlines:Array[int]=[]
+			for id in boxes:
+				var bag:Dictionary=arena.state.world.exploration.death_bags.get(id,{})
+				if not bag.is_empty():deadlines.append(int(bag.expires_day))
+			if not deadlines.is_empty():label+=" · 最少剩 %d 天"%maxi(0,deadlines.min()-int(arena.state.day))
 		if not arena.nearby_point("extraction").is_empty():label+="    /    撤离"
 		return label if candidate.is_empty() else "交谈    /    "+label
 	if not candidate.is_empty():
