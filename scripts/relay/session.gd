@@ -751,15 +751,23 @@ func show_departures(night: bool) -> void:
 	var destinations:={}
 	for area:String in regions:destinations[area]=Guide.destination(state,jobs,area)
 	regions.sort_custom(func(a,b): return not destinations[a].is_empty() and destinations[b].is_empty())
+	var grouped:=regions.any(func(area):return state.world.exploration.spawns[area].size()>1)
 	for id: String in regions:
 		var map: Dictionary = coordinator.services.exploration.maps[id]
 		var goals:String = destinations[id]
 		var lead:=Guide.letter_lead(state,jobs,id)
+		var row:=LoadView.region_row(places,map.title,goals,lead) if grouped else null
 		for point: String in state.world.exploration.spawns[id]:
-			var pick := button("%s   /   %s" % [map.title, map.points[point].get("label", point)], func():
+			var start:String=map.points[point].get("label",point)
+			var pick := button(start if grouped else "%s   /   %s" % [map.title,start], func():
 				if night: confirm_night("explore", id, point)
 				elif coordinator.depart(id, point).ok: queue_mount()
 				else: report({"reason":"此地点暂时不可用"}))
+			if grouped:
+				pick.reparent(row,false)
+				pick.custom_minimum_size.x=130
+				pick.accessibility_name=" ".join([map.title,start,goals,lead]).strip_edges()
+				continue
 			if not lead.is_empty():
 				preload("res://scripts/relay/works.gd").decorate(pick,"receipt")
 				pick.text+="　　来信 · "+lead

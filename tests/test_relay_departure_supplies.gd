@@ -10,6 +10,11 @@ func inspect_page(n:int,tag:String):
 	assert(shell.panel.visible and not panel.visible and not p.visible and not paused)
 	assert(shell.rows.get_child(0).text==("夜间探索" if state.phase=="dusk" else "白天出发"))
 	assert(root.get_visible_rect().grow(1).encloses(shell.panel.get_global_rect()))
+	var list:ScrollContainer=shell.rows.find_children("*","ScrollContainer",true,false)[0]
+	assert(not list.get_v_scroll_bar().visible and not list.get_h_scroll_bar().visible)
+	var starts:=list.find_children("*","Button",true,false)
+	assert(starts.size()==6)
+	for b in starts:assert(list.get_global_rect().grow(1).encloses(b.get_global_rect()))
 	var bar=shell.rows.get_node_or_null("PendingSupplies")
 	if n==0:assert(bar==null)
 	else:
@@ -44,13 +49,16 @@ func deposit_one(target:String,left:int):
 	await inspect_page(left,"after-"+target)
 	assert(supply(target)==null and state.quests.active.size()==5 and not state.expedition.get("active",false))
 
-func run():
-	await setup_orders()
+func unlock_starts():
 	for area in state.world.exploration.unlocked:
 		var map:Dictionary=c.services.exploration.maps[area]
 		var starts:Array=state.world.exploration.spawns[area]
 		for point in map.points:
 			if map.points[point].kind=="spawn" and point not in starts:starts.append(point)
+
+func run():
+	await setup_orders()
+	unlock_starts()
 	var original:=state.duplicate(true)
 	for slot in ["weapon_1","weapon_2","weapon_3"]:
 		var id:String=state.player.equipment[slot]
@@ -58,6 +66,13 @@ func run():
 	await hotkey(KEY_F1)
 	await inspect_page(5,"crowded")
 	assert(root.get_visible_rect().grow(-5).encloses(shell.panel.get_global_rect()))
+	await hotkey(KEY_ESCAPE)
+	state.quests.ending="contact_restored"
+	state.session.ending_seen=true
+	preload("res://scripts/game/session/letters.gd").receive(state)
+	await hotkey(KEY_F1)
+	await inspect_page(5,"mail")
+	assert(shell.rows.find_children("*","Label",true,false).any(func(l):return l.text.contains("查诊所值班表")))
 	await hotkey(KEY_ESCAPE)
 	InventoryService.commit(state,original)
 	await hotkey(KEY_F1)
