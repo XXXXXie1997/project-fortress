@@ -174,6 +174,7 @@ func setup(session, action:String, map_id:String, point:String, receive:=false):
 			right.add_child(route)
 			for goal in goals.split("  ·  "):
 				Screen.line(route,goal,Screen.AMBER,17)
+		preload("res://scripts/relay/departure_load.gd").bag_row(right,shell.arena)
 		caption(right,"基地自动防守。带回的物资明早能用。",Screen.PAPER)
 	elif mode=="manual":
 		caption(right,"耗电看实战。要是你倒下，基地会接手防守。",Screen.PAPER)

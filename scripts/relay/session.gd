@@ -634,7 +634,7 @@ func show_departures(night: bool) -> void:
 	var gear := preload("res://scripts/content/catalog.gd").item_name(weapon.definition_id) if not weapon.is_empty() else "空槽位"
 	if weapon.get("capacity",0)>0:
 		gear += "  %.0f / %.0f" % [weapon.energy,weapon.capacity]
-	Screen.line(rows,"%s      随身电池  %.0f" % [gear,energy],Screen.ICE)
+	preload("res://scripts/relay/departure_load.gd").equipment(rows,arena,weapon,gear,energy)
 	if weapon.is_empty():
 		Screen.line(rows,"当前槽位为空，可用 Q / E 切换。",Screen.AMBER)
 	elif weapon.get("capacity",0)>0 and weapon.energy<=0:

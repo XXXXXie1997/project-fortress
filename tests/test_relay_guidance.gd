@@ -27,8 +27,40 @@ func choices(night:bool):
 		await press(find_button(shell.rows,"取消"))
 		await frames(12)
 
+func check_capacity():
+	var load_view=preload("res://scripts/relay/departure_load.gd")
+	var config:Dictionary=shell.arena.config
+	var original:=state.duplicate(true)
+	var baseline:=WorldState.encode(state)
+	var normal:Dictionary=load_view.measure(state,inv,config)
+	assert(normal.space=="空 17 格   ·   余 28 kg" and normal.speed==0 and not normal.full)
+	assert(WorldState.encode(state)==baseline)
+	# 负重用尽与没有空格是两种不同情况。堆叠物只按占地计格。
+	assert(not inv.spawn(state,"scrap","bag",140).is_empty())
+	var heavy:Dictionary=load_view.measure(state,inv,config)
+	assert(heavy.full and heavy.space.contains("空 10 格") and heavy.space.contains("已满载"))
+	assert(heavy.speed==roundi((1.-shell.arena.player.encumbrance().speed_factor)*100))
+	await hotkey(KEY_F1)
+	assert(contains_line("已满载") and contains_line("移速 -"))
+	await snapshot("limit")
+	await hotkey(KEY_ESCAPE)
+	InventoryService.commit(state,original.duplicate(true))
+	assert(inv.unequip(state,"backpack",true).ok)
+	assert(state.player.equipment.backpack.is_empty())
+	assert(load_view.measure(state,inv,config).space=="没有空格   ·   余 8.5 kg")
+	shell.arena.player.slot=2
+	await hotkey(KEY_F1)
+	assert(contains_line("没带背包") and contains_line("没有空格"))
+	assert(root.get_visible_rect().grow(1).encloses(shell.panel.get_global_rect()))
+	await snapshot("without")
+	await hotkey(KEY_ESCAPE)
+	shell.arena.player.slot=1
+	InventoryService.commit(state,original)
+	await frames(5)
+
 func run():
 	await start()
+	await check_capacity()
 	jobs=c.services.quests
 	assert(jobs.accept(state,"main_1",true).ok)
 	var defs:=["daily_meter","daily_freight","daily_water","daily_kill","daily_scrap"]
