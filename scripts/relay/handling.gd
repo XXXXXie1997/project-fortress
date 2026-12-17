@@ -46,7 +46,19 @@ var last_mode := -1
 var last_enabled := false
 var stamina_ratio := 1.0
 
+# 俯视场景的四面都能碰撞。默认地面模式会把贴身的另一名角色当成移动平台。
+func configure_body(node:Node) -> void:
+	if not node is CharacterBody2D:return
+	node.motion_mode=CharacterBody2D.MOTION_MODE_FLOATING
+	# 两个角色每帧都解算接触，过大的恢复边距会让站定的目标持续后移。
+	node.safe_margin=.01
+	if node==actor:
+		# 正面顶住，稍偏向一侧就能沿轮廓移动。
+		node.wall_min_slide_angle=deg_to_rad(10.)
+
 func _ready() -> void:
+	for child in actor.arena.get_children():configure_body(child)
+	actor.arena.child_entered_tree.connect(configure_body)
 	mouse_filter = Control.MOUSE_FILTER_IGNORE
 	set_anchors_and_offsets_preset(Control.PRESET_FULL_RECT)
 	process_physics_priority = 80
