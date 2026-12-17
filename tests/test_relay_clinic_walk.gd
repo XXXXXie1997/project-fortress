@@ -51,8 +51,19 @@ func steer(direction:Vector2):
 
 func follow(id:String,period:String):
 	await tap("map")
+	if period=="day" and id=="escape":
+		var hp:float = state.player.vitals.hp
+		for i in 240:
+			if state.player.vitals.hp<hp: break
+			await physics_frame
+		await frames(4)
+		assert(hud.full_map and chart.hit_left>0. and chart.last_hp<hp)
+		print("MAP_HIT ",hp," -> ",chart.last_hp)
+		await snapshot("map-hit")
+	else: assert(chart.hit_left==0.)
 	await select_marker(id,true)
 	await tap("map")
+	assert(not hud.full_map and chart.hit_left==0.)
 	var player = a.player
 	var door:Vector2 = a.geometry.scenery.indicators.clinic_door
 	var investigating := id=="survey_clinic"
@@ -80,4 +91,5 @@ func follow(id:String,period:String):
 		assert(a.geometry.scenery.indicators.prompt().contains("值班表"))
 	print("ARRIVED ",period," ",id," hp=",state.player.vitals.hp," dodges=",dodges)
 	await snapshot(period+"-"+id)
+	if period=="day" and investigating: await frames(180)
 	await tap("interact")

@@ -25,6 +25,8 @@ var hud
 var regular:Font
 var heavy:Font
 var expanded:=false
+var hit_left:=0.
+var last_hp:=-1.
 var offset:=Vector2.ZERO
 var player_at:=Vector2.ZERO
 var contacts:=PackedVector2Array()
@@ -51,10 +53,20 @@ func _ready():
 	terrain.draw.connect(draw_terrain)
 
 func _physics_process(dt:float):
-	if is_instance_valid(arena):home_path.update(arena,dt)
+	if not is_instance_valid(arena):return
+	home_path.update(arena,dt)
+	if not expanded:return
+	var hp:float=arena.state.player.vitals.hp
+	var handling=arena.player.handling
+	var hit:bool=hp<last_hp or (is_instance_valid(handling) and handling.damage_flash>0.)
+	hit_left=1.8 if hit else maxf(0.,hit_left-dt)
+	last_hp=hp
 
 func arrange():
 	expanded=hud.full_map
+	if not expanded:
+		hit_left=0.
+		last_hp=-1.
 	mouse_filter=Control.MOUSE_FILTER_STOP if expanded else Control.MOUSE_FILTER_IGNORE
 	size=Vector2(1248,688) if expanded else Vector2(256,163)
 	position=Vector2(16,16) if expanded else Vector2(1000,24)
@@ -280,7 +292,13 @@ func draw_header():
 	text_at(Vector2(62,41),territory.title.replace("：","  /  "),Paper,25,true)
 	var period:="昼间探索" if arena.state.expedition.period=="day" else "夜间探索"
 	if not arena.session_context.shell.save_notice.visible:text_at(Vector2(487,39),"第 %d 天    ·    %s"%[arena.state.day,period],Dim,17)
-	text_at(Vector2(863,39),"地图打开时世界仍在运行",Gold,16,true)
+	if hit_left>0.:
+		var vitals:Dictionary=arena.state.player.vitals
+		draw_rect(Rect2(857,12,244,40),Color("522529"))
+		draw_texture_rect(preload("res://scripts/relay/supplies.gd").icon("hud_heart"),Rect2(866,18,28,28),false)
+		text_at(Vector2(901,39),"受击  %d / %d"%[ceili(vitals.hp),vitals.max_hp],Paper,17,true,194,HORIZONTAL_ALIGNMENT_CENTER)
+	else:
+		text_at(Vector2(863,39),"地图打开时世界仍在运行",Gold,16,true)
 	draw_rect(Close,Color("3a5059") if Close.has_point(pointer) else Color("263943"))
 	text_at(Vector2(Close.position.x,39),"关闭  M",Paper,17,true,Close.size.x,HORIZONTAL_ALIGNMENT_CENTER)
 	draw_rect(Rect2(0,638,1248,50),Color("14252e"))
