@@ -4,6 +4,7 @@ extends Control
 const Screen=preload("res://scripts/relay/screen.gd")
 const Art=preload("res://scripts/relay/supplies.gd")
 const Layout=preload("res://scripts/ui/pixel_layout.gd")
+const Sample=preload("res://scripts/game/session/freight_sample.gd")
 const LoadRules=preload("res://scripts/game/encumbrance_rules.gd")
 const Icon=preload("res://scripts/ui/inventory/item_visual.gd")
 const Paper=Screen.PAPER
@@ -271,7 +272,11 @@ func details(item:Dictionary,tooltip:=false)->String:
 		text+="    品质 %s\n%.2f kg × %d    共 %.2f kg"%[item.quality,d.weight,item.quantity,d.weight*item.quantity]
 	else:
 		text+="   %.1f kg"%d.weight
-		if item.definition_id=="freight_clock":text+="\n存入仓库自动陈列"
+		if item.definition_id==Sample.ITEM:
+			if item.container_id=="warehouse":
+				text+="\n仓库门前展出中" if Sample.displayed(p.state) else "\n修好仓库后展出"
+			else:
+				text+="\n双击入库展出" if item.container_id=="bag" and p.remote_location()=="warehouse" and not selecting else "\n存入仓库自动陈列"
 		text+=("\n品质 %s" if tooltip else "    品质 %s")%item.quality
 	if item.capacity>0. or d.get("durability",0)>0:
 		text+="\n"

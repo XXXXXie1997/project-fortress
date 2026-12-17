@@ -250,7 +250,14 @@ func build_model(unit,record:Dictionary) -> MeshInstance3D:
 	model.mesh=parts[id]
 	model.position=flat(unit.position)
 	add_child(model)
-	if id=="Depot" and Sample.displayed(arena.state): Props.clock_model(model,Vector3(.9,.09,1.5))
+	if id=="Depot" and Sample.displayed(arena.state):
+		# Keep the stand under the clock so occlusion hides both together.
+		var clock:=Props.clock_model(model,Vector3(1.03,.39,1.37))
+		clock.scale=Vector3.ONE*.46
+		Props.block(clock,Vector3(0,-.1,0),Vector3(1.18,.19,.93),Color("72503b"))
+		Props.block(clock,Vector3(0,-.46,0),Vector3(1.02,.54,.8),Color("364445"))
+		Props.block(clock,Vector3(0,-.79,0),Vector3(1.14,.12,.89),Color("27292a"))
+		Props.block(clock,Vector3(0,-.4,.41),Vector3(.52,.17,.04),Color("bb945e"))
 	if id=="Radio": Props.keepsakes(model,Memories.display_mask(arena.state))
 	if id=="Plant":exhaust(model)
 	if id=="Defense":
