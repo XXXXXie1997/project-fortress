@@ -178,7 +178,12 @@ func setup(session, action:String, map_id:String, point:String, receive:=false):
 		var map:Dictionary = shell.coordinator.services.exploration.maps[region]
 		layout.line(right, "%s    /    %s" % [map.title,map.points[spawn].get("label","已知起点")], Screen.ICE,19,true)
 		var guide = preload("res://scripts/relay/objective_guide.gd")
-		var goals:String = guide.destination(shell.coordinator.state,guide.collect(shell.coordinator.state,shell.coordinator.services.quests.config.definitions),region)
+		var jobs:Array=guide.collect(shell.coordinator.state,shell.coordinator.services.quests.config.definitions)
+		var goals:String=guide.destination(shell.coordinator.state,jobs,region)
+		var lead:String=guide.letter_lead(shell.coordinator.state,jobs,region)
+		if not lead.is_empty():
+			Works.badge(top,Works.icon("receipt"),28)
+			layout.line(top,lead,Screen.ICE,17).vertical_alignment=VERTICAL_ALIGNMENT_CENTER
 		if not goals.is_empty():
 			var route := HFlowContainer.new()
 			route.add_theme_constant_override("h_separation",16)

@@ -709,16 +709,22 @@ func show_departures(night: bool) -> void:
 	for id: String in regions:
 		var map: Dictionary = coordinator.services.exploration.maps[id]
 		var goals:String = destinations[id]
+		var lead:=Guide.letter_lead(state,jobs,id)
 		for point: String in state.world.exploration.spawns[id]:
 			var pick := button("%s   /   %s" % [map.title, map.points[point].get("label", point)], func():
 				if night: confirm_night("explore", id, point)
 				elif coordinator.depart(id, point).ok: queue_mount()
 				else: report({"reason":"此地点暂时不可用"}))
+			if not lead.is_empty():
+				preload("res://scripts/relay/works.gd").decorate(pick,"receipt")
+				pick.text+="　　来信 · "+lead
+				pick.alignment=HORIZONTAL_ALIGNMENT_LEFT
+			if not lead.is_empty() or not goals.is_empty():
+				pick.autowrap_mode=TextServer.AUTOWRAP_WORD_SMART
+				pick.add_theme_font_size_override("font_size",17)
 			if not goals.is_empty():
 				pick.custom_minimum_size.y = 62
 				pick.text += "\n"+goals
-				pick.autowrap_mode = TextServer.AUTOWRAP_WORD_SMART
-				pick.add_theme_font_size_override("font_size",17)
 				pick.add_theme_color_override("font_color",Screen.AMBER)
 				pick.add_theme_stylebox_override("normal",Screen.flat(Color("26373c"),Screen.AMBER,14))
 			pick.reparent(places,false)

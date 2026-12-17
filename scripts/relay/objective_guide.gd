@@ -2,7 +2,13 @@ extends RefCounted
 ## 只读行程。调查点可以精确定位，物资和感染者只给区域提示。
 const Catalog = preload("res://scripts/content/catalog.gd")
 const Road=preload("res://scripts/game/session/road_story.gd")
+const Letters=preload("res://scripts/game/session/letters.gd")
 const Areas = Catalog.AREAS
+const Leads={
+	"suburbs":["bus","听十七路电台"],
+	"city":["clinic","查诊所值班表"],
+	"armory":["freight","看装卸区的报站钟"]
+}
 const Actions = {
 	"map_1_relay":"调查中继记录", "map_2_transmitter":"恢复通信",
 	"survey_meter":"抄电表", "survey_water":"查农棚水表", "survey_camp":"翻值守簿",
@@ -46,6 +52,17 @@ static func supplies(state:Dictionary, target:String) -> int:
 		if item.definition_id==target and item.container_id in ["bag","warehouse"]:
 			count+=int(item.quantity)
 	return count
+
+# 只提示尚可调查的来信。已有证据就能回信，不能再引导玩家去重复调查。
+static func letter_lead(state:Dictionary,jobs:Array,region:String)->String:
+	if not Leads.has(region):return ""
+	var topic:String=Leads[region][0]
+	var letter:Dictionary=Letters.inbox(state).get(topic,{})
+	if letter.is_empty() or letter.has("answer") or not Letters.answer(state,topic).is_empty():return ""
+	if topic=="bus" and (Road.locked(state) or not Road.waiting(state).is_empty()):return ""
+	if topic=="clinic" and jobs.any(func(j):return not j.done and j.target=="survey_clinic"):
+		return "值班表也能用来回信"
+	return Leads[region][1]
 
 # 约见只补充出发提示，不占委托位，也不参与交付。
 static func destination(state:Dictionary, jobs:Array, region:String) -> String:
