@@ -117,7 +117,7 @@ func _ready() -> void:
 		if line_rect.position.y==480:footer_line=line
 	var close_button:=button(root,"关闭",close_panel)
 	close_button.position=Vector2(524,20);close_button.size=Vector2(80,48)
-	sort_bag_button=button(root,"整理背包",func():inventory.sort_container(state,"bag");refresh())
+	sort_bag_button=button(root,"整理背包",sort_bag)
 	sort_warehouse_button=button(loot_panel,"整理仓库",func():if at_base:inventory.sort_container(state,"warehouse");refresh())
 	for compact in [sort_bag_button,sort_warehouse_button,loot_take]:preload("res://scripts/ui/keeper_theme.gd").compact_button(compact)
 	sort_bag_button.position=Vector2(476,76);sort_bag_button.size=Vector2(128,44)
@@ -161,6 +161,16 @@ func _ready() -> void:
 	drag_preview=preload("res://scripts/ui/inventory/drag_preview.gd").new();drag_preview.panel=self
 	var drag_layer:=CanvasLayer.new();drag_layer.layer=61;add_child(drag_layer);drag_layer.add_child(drag_preview)
 	hide()
+func sort_bag() -> void:
+	var reserve:=Vector2i.ZERO
+	if presentation!=null and not presentation.packing.is_empty():
+		var size:Array=presentation.packing.size
+		reserve=Vector2i(size[0],size[1])
+	last_feedback=""
+	if not inventory.sort_container(state,"bag",reserve) and reserve!=Vector2i.ZERO:
+		fail_transfer("没能自动腾出空位，物品没动。")
+	refresh()
+
 func button(parent: Node, text: String, callback: Callable) -> Button:
 	var b := Button.new()
 	b.text = text

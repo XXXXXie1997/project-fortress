@@ -366,6 +366,7 @@ func draw_packing():
 	label(Vector2(882,523),"负重足够" if light else packing.shortage,Ice if light else Gold,17,true)
 	var hint:="关背包后，靠近报站钟按 F" if fits else "试试拖动物品或点整理"
 	if not light:hint="穿上装备或消耗物资能减重"
+	if packing.missing>0:hint="还差 %d 格，先装备或用掉物品"%packing.missing
 	label(Vector2(882,568),hint,Dim,16)
 
 func grid_footer(right:bool,c:Dictionary):

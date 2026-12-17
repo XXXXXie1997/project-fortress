@@ -37,13 +37,14 @@ func fits(state: Dictionary, item: Dictionary, location: String, cell: Vector2i)
 		if other.id != item.id and rect.intersects(Rect2i(Vector2i(other.cell[0], other.cell[1]), dimensions(other))): return false
 	return true
 
-func place(state: Dictionary, item: Dictionary, location: String) -> bool:
+func place(state: Dictionary, item: Dictionary, location: String, reserved:=Rect2i()) -> bool:
 	var c: Dictionary = state.containers[location]
 	if c.maximum_weight >= 0 and weight(state, location) + (0.0 if item.container_id == location else definitions[item.definition_id].get("weight", 0.0) * item.quantity) > c.maximum_weight: return false
 	for rotated in [false, true]:
 		item.rotated = rotated
 		for y in range(maxi(1, c.height)):
 			for x in range(maxi(1, c.width)):
+				if reserved.has_area() and reserved.intersects(Rect2i(Vector2i(x,y),dimensions(item))): continue
 				if fits(state, item, location, Vector2i(x, y)):
 					item.container_id = location
 					item.cell = [x, y]
@@ -276,14 +277,29 @@ func relocate(state: Dictionary, id: String, cell: Vector2i, rotated: bool) -> b
 	commit(state, trial)
 	return true
 
-func sort_container(state: Dictionary, location: String) -> bool:
+func sort_container(state: Dictionary, location: String, reserve:=Vector2i.ZERO) -> bool:
 	if not state.containers.has(location): return false
+	if reserve==Vector2i.ZERO:return _sort_around(state,location,Rect2i())
+	var box:Dictionary=state.containers[location]
+	var last:=Vector2i(box.width,box.height)-reserve
+	if reserve.x<=0 or reserve.y<=0 or last.x<0 or last.y<0:return false
+	var free:int=box.width*box.height
+	for item in items_in(state,location):
+		var size:=dimensions(item)
+		free-=size.x*size.y
+	if free<reserve.x*reserve.y:return false
+	# Bound the search to the corners. Failed layouts never touch live items.
+	for corner in [last,Vector2i.ZERO,Vector2i(last.x,0),Vector2i(0,last.y)]:
+		if _sort_around(state,location,Rect2i(corner,reserve)):return true
+	return false
+
+func _sort_around(state:Dictionary,location:String,reserved:Rect2i)->bool:
 	var trial := state.duplicate(true)
 	var entries := items_in(trial, location)
 	entries.sort_custom(func(a: Dictionary, b: Dictionary) -> bool: return dimensions(a).x * dimensions(a).y > dimensions(b).x * dimensions(b).y)
 	for item: Dictionary in entries: item.container_id = "sorting"
 	for item: Dictionary in entries:
-		if not place(trial, item, location): return false
+		if not place(trial, item, location, reserved): return false
 	commit(state, trial)
 	return true
 
