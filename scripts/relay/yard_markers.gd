@@ -55,6 +55,23 @@ func order_ready(record:Dictionary) -> bool:
 		order_free=arena.inventory.exchange(arena.state,{},recipe.output,false).ok
 	return order_free
 
+# 只标出实际露在台前的物件，投影与终端模型一起移动。
+func keepsake_hint(unit)->String:
+	if arena.running or arena.player.position.distance_to(unit.position)>=100.:return ""
+	var model=stage.models.get(unit.get_instance_id(),{}).get("mesh")
+	if not is_instance_valid(model):return ""
+	var rail:Node3D=model.get_node_or_null("Keepsakes")
+	if not rail or not rail.is_visible_in_tree() or rail.get_child_count()<2:return ""
+	var caption:=preload("res://scripts/game/session/resident_memories.gd").display_name(arena.state)
+	if caption.is_empty():return ""
+	var point:Vector3=rail.get_child(1).global_position.lerp(rail.get_child(-1).global_position,.5)
+	var pixel:Vector2=stage.camera.unproject_position(point)*size/Vector2(stage.get_viewport().size)
+	var tip:=pixel.round()+Vector2.UP*12.
+	var arrow:=PackedVector2Array([tip+Vector2(-6,-5),tip,tip+Vector2(6,-5)])
+	draw_polyline(arrow,shade,6.)
+	draw_polyline(arrow,Screen.ICE,3.)
+	return caption
+
 func mark(unit):
 	var kind:String=unit.kind
 	var pos:Vector2=(arena.get_canvas_transform()*unit.position)/factor
@@ -128,6 +145,9 @@ func mark(unit):
 	if is_quest and ready_count>0 and d.durability>0:
 		caption+=("  ·  " if not caption.is_empty() else "")+"可交 %d 项"%ready_count
 		hue=Screen.ICE
+	if is_quest and d.durability>0:
+		var item:=keepsake_hint(unit)
+		if not item.is_empty():caption+="  ·  "+item
 	var extra:=32 if graphic!=null else 0
 	var extent:=Vector2(ceilf(face.get_string_size(caption,HORIZONTAL_ALIGNMENT_LEFT,-1,text_size).x)+31.+extra,32.)
 	if caption.is_empty():extent.x=40.

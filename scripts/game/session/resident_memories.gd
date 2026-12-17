@@ -5,17 +5,17 @@ const Stories = {
 	"ticket":{
 		"name":"林秋", "object":"回程车票",
 		"met":"林秋把车票夹在两指间。她说，最后一张总得有人收。",
-		"join":"一张没剪角的回程票压在电台下。",
+		"join":"林秋把那张没剪角的回程票夹在任务终端旁。",
 		"watch":"「我以前开末班车，最怕终点站一盏灯都没有。」"},
 	"plate":{
 		"name":"迷路的幸存者", "object":"旧门牌",
 		"met":"他在路边捡起一块门牌，先擦掉了上面的泥。",
-		"join":"他把旧门牌钉在了任务台边，号码朝外。",
+		"join":"他把路边捡来的旧门牌钉在任务终端旁，17 号朝外。",
 		"watch":"「站了一夜才看清。这边的门牌也少了一个角。」"},
 	"tag":{
 		"name":"来访的幸存者", "object":"手写仓签",
 		"met":"来人提着一捆空麻袋。每一只都缝好了破口。",
-		"join":"来人给第一只空袋写了仓签，品名一栏留着空。",
+		"join":"来人把缝好的麻袋放下，给任务终端挂了张手写仓签。",
 		"watch":"「昨晚轮到我守门，才想好第一袋装什么。装明天要带走的东西。」"}
 }
 
@@ -65,7 +65,16 @@ static func text(s:Dictionary,kind:String) -> String:
 	var entry:Dictionary = records(s).get(kind,{})
 	if entry.is_empty(): return ""
 	var facts:Dictionary = Stories[kind]
-	var note := "第 %d 天　%s" % [entry.day,facts.join]
+	var origin:=""
+	match kind:
+		"plate":origin="城郊公路"
+		"tag":origin="基地门口"
+		"ticket":
+			match Road.bus(s).get("route",""):
+				"road":origin="武器库维修坪"
+				"broadcast":origin="基地门口"
+	var place:=" · "+origin if not origin.is_empty() else ""
+	var note := "第 %d 天%s　%s" % [entry.day,place,facts.met if entry.day==s.day else facts.join]
 	var status := state_of(s,entry)
 	if entry.has("watch"):
 		note += "\n第 %d 夜首次守夜。" % entry.watch
@@ -74,6 +83,14 @@ static func text(s:Dictionary,kind:String) -> String:
 		note += "　" if entry.has("watch") else "\n"
 		note += "后来离开了基地。" if status=="left" else "已阵亡。值班簿上留下了一道黑线。"
 	return note
+
+static func display_name(s:Dictionary) -> String:
+	var mask:=display_mask(s)
+	if mask==0:return ""
+	var items:=PackedStringArray()
+	for i in Stories.size():
+		if mask & (1<<i):items.append(Stories[Stories.keys()[i]].object)
+	return items[0] if items.size()==1 else "纪念物 ×%d"%items.size()
 
 static func display_mask(s:Dictionary) -> int:
 	var bits := 0

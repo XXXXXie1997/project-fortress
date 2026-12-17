@@ -66,6 +66,8 @@ func draw():
 	var active:int = report.daily_count()
 	var caption := "任务终端" if terminal else "任务记录"
 	var hint := "第 %d 天    /    每日委托 %d / 5" % [report.s.day,active]
+	var item:=Book.People.display_name(report.s) if terminal and not reading else ""
+	if not item.is_empty():hint="第 %d 天　委托 %d/5"%[report.s.day,active]
 	var pending := preload("res://scripts/relay/inbox.gd").pending(report.s)
 	if reading: hint = "第 %d 天" % report.s.day
 	if pending>0: hint += "　待回信 %d" % pending
@@ -74,6 +76,9 @@ func draw():
 		var top:HBoxContainer = ui.rows.get_child(-1)
 		var toggle:Button = p.button(top, "返回任务" if reading else "站务簿",toggle_book.bind(p.serial),"return" if reading else "receipt")
 		top.move_child(toggle,top.get_child_count()-2)
+		if not item.is_empty():
+			var keepsake:Button=p.button(top,"查看"+item,open_keepsakes.bind(p.serial),"resident")
+			top.move_child(keepsake,toggle.get_index())
 		if reading:
 			cards.clear()
 			selected = {}
@@ -119,6 +124,12 @@ func draw():
 	details(detail,selected,home)
 	invoice(bill,selected,home,terminal)
 	restore_scroll.call_deferred(p.serial)
+
+func open_keepsakes(token:int):
+	if not ui.presentation.live(token) or reading or not ui.presentation.terminal("quest"):return
+	if Book.People.display_name(report.s).is_empty():return
+	section="people"
+	toggle_book(token)
 
 func toggle_book(token:int):
 	if not ui.presentation.live(token): return
