@@ -120,6 +120,36 @@ func move(state: Dictionary, id: String, location: String) -> Dictionary:
 	commit(state, trial)
 	return {"ok": true}
 
+# Store only the requested units. Leave a partial stack in the same bag cell
+# with its original ID. A failed placement rolls back the entire batch.
+func store_amount(state:Dictionary, key:String, amount:int) -> bool:
+	if amount<=0 or state.get("session",{}).get("location")!="base": return false
+	if state.phase not in ["morning","dusk"] or state.base.get("combat",false) or state.expedition.get("active",false): return false
+	var d:Dictionary=definitions.get(key,{})
+	if d.get("category") not in ["material","consumable"] or d.get("unique",false): return false
+	var sources:=items_in(state,"bag").filter(func(item):return item.definition_id==key)
+	sources.sort_custom(func(a,b):return a.quality<b.quality if a.quality!=b.quality else a.quantity<b.quantity)
+	var trial:=state.duplicate(true)
+	for source in sources:
+		var item:Dictionary=trial.items[source.id]
+		if item.capacity!=0 or item.durability!=0 or not item.plugins.is_empty(): return false
+		var take:=mini(amount,item.quantity)
+		var id:String=item.id
+		if take<item.quantity:
+			var part:=WorldState.create_item(trial,key,"pending")
+			if part.is_empty(): return false
+			item.quantity-=take
+			part.quantity=take
+			part.quality=item.quality
+			part.is_battery=false
+			id=part.id
+		if not move(trial,id,"warehouse").ok: return false
+		amount-=take
+		if amount==0:
+			commit(state,trial)
+			return true
+	return false
+
 # Safe on migration trials only; reject invalid energy rather than truncate it.
 func repair_battery_metadata(state: Dictionary) -> bool:
 	for item:Dictionary in state.get("items",{}).values():

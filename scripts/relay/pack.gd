@@ -35,6 +35,8 @@ var carried:=0
 var burden:Dictionary={}
 var packing_goal:Callable
 var delivery:Dictionary={}
+var deposit:=Button.new()
+var pending_store:Dictionary={}
 var packing:Dictionary={}
 var world:Node
 var last_point:=Vector2.ZERO
@@ -83,6 +85,13 @@ func setup(panel):
 	close.custom_minimum_size=Vector2(112,36)
 	close.position=Vector2(1122,7)
 	close.size=close.custom_minimum_size
+	root.add_child(deposit)
+	deposit.position=Vector2(740,7)
+	deposit.size=Vector2(166,36)
+	button(deposit,true)
+	deposit.hide()
+	deposit.button_down.connect(prepare_store)
+	deposit.pressed.connect(store_requested)
 	for b in [p.sort_bag_button,p.sort_warehouse_button]:
 		b.icon=null
 		b.text="整理"
@@ -182,8 +191,8 @@ static func load_info(weight:float,limit:float,config:Dictionary)->Dictionary:
 
 # The marker belongs to one opening of the shared bag. A new opening
 # cancels the previous fade and its return to the quest list.
-func show_delivery(target:String,required:int,resume:Callable):
-	delivery={"target":target,"required":required,"stored":-1,"carried":p.inventory.count(p.state,target,"bag")}
+func show_delivery(target:String,required:int,resume:Callable,store:Callable):
+	delivery={"store":store,"target":target,"required":required,"stored":-1,"carried":p.inventory.count(p.state,target,"bag")}
 	close.text="返回   Esc"
 	p.movement_lock_changed.connect(end_delivery.bind(resume),CONNECT_ONE_SHOT)
 	for item in p.visible_items("bag"):
@@ -198,10 +207,47 @@ func refresh_delivery():
 	var stored:int=p.inventory.count(p.state,delivery.target,"warehouse")
 	if stored==delivery.stored: return
 	delivery.stored=stored
+	update_deposit()
 	queue_redraw()
+
+func update_deposit():
+	var missing:int=delivery.required-delivery.stored
+	deposit.visible=missing>0 and delivery.carried>=missing
+	var unit:String={"medical_needle":"支","seed_catalyst":"颗","seed_material":"颗"}.get(delivery.target,"份")
+	var action:="只存" if delivery.carried>missing else "存入"
+	deposit.text="%s %d %s"%[action,maxi(0,missing),unit]
+	deposit.tooltip_text="按任务缺口入库，优先存品质较低的物资，剩余物资留在背包里。"
+
+func delivery_sources() -> Array:
+	return p.visible_items("bag").filter(func(item):return item.definition_id==delivery.target)
+
+func prepare_store():
+	if delivery.is_empty(): return
+	pending_store={"amount":delivery.required-delivery.stored,"items":delivery_sources().duplicate(true)}
+
+func store_requested():
+	var request:=pending_store
+	pending_store={}
+	if request.is_empty() or delivery.is_empty() or not deposit.is_visible_in_tree() or p.closing: return
+	if selecting or not p.at_base or not p.external_container.is_empty() or p.remote_location()!="warehouse": return
+	if not p.gesture.is_empty() or p.dialog.visible: return
+	if request.items!=delivery_sources():
+		p.fail_transfer("背包物资已变化，请重新核对。")
+		return
+	var error:String=delivery.store.call(request.amount)
+	if not error.is_empty():
+		p.fail_transfer(error)
+		return
+	p.last_feedback=""
+	p.feedback.text=""
+	if not p.accessible_item(p.selected):p.selected=""
+	refresh_delivery()
+	p.refresh()
 
 func end_delivery(_locked:bool,resume:Callable):
 	delivery.clear()
+	pending_store.clear()
+	deposit.hide()
 	close.text="关闭   Esc"
 	if p.closing: p.transition.finished.connect(resume,CONNECT_ONE_SHOT)
 	queue_redraw()
@@ -259,7 +305,7 @@ func arrange():
 		b.icon=null
 		b.custom_minimum_size=Vector2(60,56)
 	p.feedback.position=Vector2(262,1)
-	p.feedback.size=Vector2(848,47)
+	p.feedback.size=Vector2(464 if deposit.visible else 848,47)
 	p.detail_scroll.position=Vector2(12,350 if selecting else 430)
 	p.detail_scroll.size=Vector2(384,304 if selecting else 130)
 	for child in p.listing.get_children():
@@ -331,6 +377,7 @@ func _process(_dt):
 	for key in p.state.player.quick:counts.append(amounts.get(key,0))
 	if not delivery.is_empty() and delivery.carried!=amounts.get(delivery.target,0):
 		delivery.carried=amounts.get(delivery.target,0)
+		update_deposit()
 		queue_redraw()
 	var signature:=hash([ids,amounts])
 	# Items can be consumed and replenished without a grid action.
@@ -370,9 +417,9 @@ func _draw():
 			var missing:int=delivery.required-delivery.stored
 			var hint:="%s已存够，返回查看任务"%title
 			if missing>0:
-				hint="还差 %d 份%s，双击可整组入库"%[missing,title] if delivery.carried>0 else "背包里没有%s，仓库还差 %d 份"%[title,missing]
+				hint="%s　·　双击物品整组入库"%title if delivery.carried>=missing else "%s还缺 %d 份"%[title,missing-delivery.carried]
 			draw_texture_rect(Art.icon(delivery.target),Rect2(356,7,34,34),false)
-			label(Vector2(400,31),hint,Gold if missing>0 else Ice,18,true,530)
+			label(Vector2(400,31),hint,Gold if missing>0 else Ice,17,true,332)
 		elif not selecting and burden.get("active",false):
 			label(Vector2(360,31),burden.effects,Gold,17,true,554,HORIZONTAL_ALIGNMENT_CENTER)
 		if last_hp>=0.:label(Vector2(755,31),"生命  %d / %d"%[ceili(last_hp),p.state.player.vitals.max_hp],Red if last_hp<30 else Paper,17,true,338.,HORIZONTAL_ALIGNMENT_RIGHT)

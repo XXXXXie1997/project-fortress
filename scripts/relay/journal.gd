@@ -390,17 +390,28 @@ func open_supplies(token:int):
 	ui.close()
 	inventory.at_base=true
 	inventory.open_panel()
-	inventory.presentation.show_delivery(selected.target,selected.total,resume_supplies.bind(token,bookmark))
+	inventory.presentation.show_delivery(selected.target,selected.total,resume_supplies.bind(token,bookmark),
+		store_supplies.bind(token,bookmark))
+
+func valid_delivery(token:int,bookmark:Dictionary) -> bool:
+	if not is_instance_valid(ui) or not ui.is_inside_tree() or ui.get_tree().paused: return false
+	var shell=ui.actor.arena.session_context.shell
+	if shell.exiting or shell.mounting or shell.mount_queued or shell.arena!=ui.actor.arena: return false
+	if ui.presentation.serial!=token or not ui.presentation.permitted(): return false
+	var s:Dictionary=report.s
+	if s.session.location!="base" or s.day!=bookmark.day or s.phase!=bookmark.phase: return false
+	var task:Dictionary=s.quests.active.get(bookmark.id,{})
+	return task.get("instance")==bookmark.instance and task.definition==selected.key and (task.deadline<=0 or task.deadline>s.day)
+
+func store_supplies(amount:int,token:int,bookmark:Dictionary) -> String:
+	if not valid_delivery(token,bookmark): return "任务已变化，请返回重新查看。"
+	var stock:=Summary.Guide.supplies(report.s,selected.target,selected.total)
+	if amount<=0 or stock.deposit!=amount: return "物资数量已变化，请重新核对。"
+	if not report.inv.store_amount(report.s,selected.target,amount): return "仓库放不下，物资仍在背包里。"
+	return ""
 
 func resume_supplies(token:int,bookmark:Dictionary):
-	if not is_instance_valid(ui) or not ui.is_inside_tree() or ui.get_tree().paused: return
-	var shell=ui.actor.arena.session_context.shell
-	if shell.exiting or shell.mounting or shell.mount_queued or shell.arena!=ui.actor.arena or shell.interface_open(): return
-	if ui.presentation.serial!=token or not ui.presentation.permitted(): return
-	var s:Dictionary=report.s
-	if s.session.location!="base" or s.day!=bookmark.day or s.phase!=bookmark.phase: return
-	var task:Dictionary=s.quests.active.get(bookmark.id,{})
-	if task.get("instance")!=bookmark.instance or (task.deadline>0 and task.deadline<=s.day): return
+	if not valid_delivery(token,bookmark) or ui.actor.arena.session_context.shell.interface_open(): return
 	# A journal shortcut never grants remote access to the terminal.
 	resume_card=bookmark
 	ui.open_view("quests",bookmark.terminal and ui.terminal_in_range()=="quest")
