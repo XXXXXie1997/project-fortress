@@ -4,6 +4,7 @@ extends Control
 const Screen=preload("res://scripts/relay/screen.gd")
 const Art=preload("res://scripts/relay/supplies.gd")
 const Layout=preload("res://scripts/ui/pixel_layout.gd")
+const LoadRules=preload("res://scripts/game/encumbrance_rules.gd")
 const Icon=preload("res://scripts/ui/inventory/item_visual.gd")
 const Paper=Screen.PAPER
 const Gold=Screen.AMBER
@@ -30,6 +31,8 @@ var empty_slot:=StyleBoxEmpty.new()
 var running:=false
 var quick_counts:=PackedInt32Array()
 var carried:=0
+var burden:Dictionary={}
+var world:Node
 var last_point:=Vector2.ZERO
 var loose_cells:={}
 var loose_size:={}
@@ -136,8 +139,7 @@ func slot_style(b:Button):
 
 func prepare_portrait():
 	if portrait.get_child_count()>0:return
-	var node:Node=p.get_parent()
-	while node!=null and not ("session_context" in node):node=node.get_parent()
+	var node:=world
 	if node==null:return
 	var model
 	if node.has_node("Compound"):model=node.get_node("Compound").stage
@@ -149,14 +151,44 @@ func prepare_portrait():
 	layout.art(portrait,"hero",false,154)
 	portrait.get_child(-1).size=Vector2(154,154)
 
+static func load_info(weight:float,limit:float,config:Dictionary)->Dictionary:
+	var ratio:=LoadRules.comfort_ratio(config)
+	var threshold:=limit*ratio
+	var factors:=LoadRules.factors(weight,limit,config)
+	var extra:=maxf(0.,weight-threshold) if limit>=0. else 0.
+	var active:bool=extra>.000001 and (factors.speed_factor<1. or factors.stamina_factor>1.)
+	var cue:=""
+	if active:
+		# 向上取整到 0.01 kg，避免减完屏幕给出的量仍然减速。
+		var amount:=ceilf(extra*100.-.000001)/100.
+		cue="减 %s kg 恢复"%String.num(amount,2).trim_suffix(".0")
+	elif limit>0:
+		cue="%s kg 内不减速"%String.num(floorf(threshold*100.+.000001)/100.,2).trim_suffix(".0")
+	var speed:=roundi((1.-factors.speed_factor)*100.)
+	var stamina:=roundi((factors.stamina_factor-1.)*100.)
+	var effects:=""
+	if active and factors.speed_factor<1.:
+		effects="移速 -%d%%"%speed if speed>0 else "移速略降"
+	if active and factors.stamina_factor>1.:
+		if not effects.is_empty():effects+="    ·    "
+		effects+="冲刺、闪避和近战"+("多耗 %d%% 体力"%stamina if stamina>0 else "略多耗体力")
+	var amount_text:=String.num(weight,2).trim_suffix(".0")
+	if limit>=0.:amount_text+=" / "+String.num(limit,2).trim_suffix(".0")
+	return {"ratio":ratio,"active":active,"cue":cue,"effects":effects,"weight":"负重  "+amount_text+" kg"}
+
 func arrange():
+	if not is_instance_valid(world):
+		world=p.get_parent()
+		while world!=null and not ("session_context" in world):world=world.get_parent()
+	var config:Dictionary=world.config if is_instance_valid(world) else {}
+	burden=load_info(p.inventory.weight(p.state,"bag"),p.state.containers.bag.maximum_weight,config)
 	selecting=p.selector_callback.is_valid()
 	for key in ["scrim","header","left_title","right_title","equipment_caption","detail_frame","bind_title","empty"]:
 		p.reference_ui[key].hide()
 	p.info.hide()
 	p.weight_bar.position=Vector2(12,109)
 	p.weight_bar.size=Vector2(384,4)
-	p.weight_bar.add_theme_stylebox_override("fill",Screen.flat(Red if p.weight_bar.ratio>.8 else Ice))
+	p.weight_bar.add_theme_stylebox_override("fill",Screen.flat(Red if burden.active else Ice))
 	p.equipment_layout.position=Vector2(12,127)
 	p.loot_panel.position=Vector2(836,64)
 	p.loot_take.position=Vector2(266,12)
@@ -272,6 +304,8 @@ func _draw():
 	label(Vector2(66,33),heading,Paper,24,true)
 	if not p.feedback.visible:
 		label(Vector2(243,31),"第 %d 天"%p.state.day,Dim)
+		if not selecting and burden.get("active",false):
+			label(Vector2(360,31),burden.effects,Gold,17,true,554,HORIZONTAL_ALIGNMENT_CENTER)
 		if last_hp>=0.:label(Vector2(755,31),"生命  %d / %d"%[ceili(last_hp),p.state.player.vitals.max_hp],Red if last_hp<30 else Paper,17,true,338.,HORIZONTAL_ALIGNMENT_RIGHT)
 	sheet(0,406,617,Gold)
 	sheet(418,411,617,Ice)
@@ -344,7 +378,12 @@ func draw_remote():
 
 func draw_kit():
 	label(Vector2(13,99),"装备",Paper,20,true)
-	label(Vector2(80,98),p.info.text,Red if p.weight_bar.ratio>.8 else Dim,16,false,314.,HORIZONTAL_ALIGNMENT_RIGHT)
+	if not burden.is_empty():
+		label(Vector2(76,98),burden.cue,Gold if burden.active else Dim,16,false,157.)
+		if p.state.containers.bag.maximum_weight>0:
+			var tick:=roundf(12.+384.*burden.ratio)
+			draw_rect(Rect2(tick-1,105,3,12),Gold)
+	label(Vector2(218,98),burden.get("weight",p.info.text),Red if burden.get("active",false) else Dim,16,false,176.,HORIZONTAL_ALIGNMENT_RIGHT)
 	for i in 6:
 		label(Vector2(12+64*i,349),Slots[i] if i<2 else "扩展",Dim,14,false,60.,HORIZONTAL_ALIGNMENT_CENTER)
 	draw_rect(Rect2(12,419,382,1),Line)

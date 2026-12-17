@@ -1,8 +1,11 @@
 extends RefCounted
 ## Stateless: callers query the current bag after inventory transactions.
+static func comfort_ratio(config:Dictionary)->float:
+ var rules:Dictionary=config.get('encumbrance',{})
+ return clampf(finite_value(rules.get('comfort_ratio',0.8),0.8),0.0,0.999)
 static func factors(weight:float,maximum:float,config:Dictionary)->Dictionary:
  var rules:Dictionary=config.get('encumbrance',{})
- var ratio:float=clampf(finite_value(rules.get('comfort_ratio',0.8),0.8),0.0,0.999)
+ var ratio:=comfort_ratio(config)
  var minimum:float=clampf(finite_value(rules.get('minimum_speed_factor',0.7),0.7),0.01,1.0)
  var maximum_cost:float=maxf(1.0,finite_value(rules.get('maximum_stamina_factor',1.5),1.5))
  var load:=maxf(0.0,finite_value(weight,0.0))
