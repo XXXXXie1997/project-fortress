@@ -165,6 +165,26 @@ func _input(event: InputEvent):
 			return
 	super._input(event)
 
+func show_candidate(id: String) -> void:
+	super.show_candidate(id)
+	if arena is BaseArena or not coordinator.state.expedition.get("active",false): return
+	var target: Dictionary = arena.nearby()
+	if target.get("kind") != "box": return
+	var label: String = arena.geometry.scenery.indicators.box_prompt(target.id)
+	var search := button(label, _search_nearby.bind(arena, target.id))
+	search.icon = preload("res://scripts/relay/insignia.gd").icon("storage")
+	rows.move_child(search, status.get_index())
+
+func _search_nearby(field: Node2D, box_id: String) -> void:
+	if not panel.visible or overlay_mode != "stage" or mounting or mount_queued: return
+	if not is_instance_valid(field) or field != arena: return
+	var target: Dictionary = arena.nearby()
+	if target.get("kind") != "box" or target.id != box_id:
+		status.text = "离得太远了，靠近再试。"
+		return
+	cancel_overlay()
+	arena.interact()
+
 func show_profile():
 	overlay_mode = "player"
 	clear("玩家信息", 940)

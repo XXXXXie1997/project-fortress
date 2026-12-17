@@ -17,6 +17,10 @@ func current_task(target:String)->Dictionary:
 	return {}
 
 func box_prompt(id:String)->String:
+	var bags:Dictionary=arena.state.world.exploration.death_bags
+	if bags.has(id):
+		var left:=maxi(0,int(bags[id].expires_day)-int(arena.state.day))
+		return "搜刮遗物袋    ·    剩 %d 天"%left
 	var label:String=Names.get(id,"遗留物" if id.begins_with("loot_") else "物资箱")
 	var box:Dictionary=arena.exploration.box(arena.state,id)
 	# 第一次打开时才排列箱内物品。没开过的箱子不提前显示内容。
@@ -34,9 +38,10 @@ var prompt_key:="F"
 func prompt()->String:
 	prompt_key="F"
 	var candidate:String=arena.session_context.shell.near_candidate()
-	if not candidate.is_empty():
-		return "交谈  "+arena.state.world.recruitment.candidates[candidate].name
 	var which:Dictionary=arena.nearby()
+	if not candidate.is_empty():
+		if which.get("kind")=="box":return "交谈    /    "+box_prompt(which.id)
+		return "交谈  "+arena.state.world.recruitment.candidates[candidate].name
 	if which.is_empty():return ""
 	var id:String=which.id
 	var map_id:String=arena.state.expedition.map_id
@@ -63,11 +68,7 @@ func prompt()->String:
 				if not Sample.entry(arena.state).is_empty():return "重读报站钟铭文"
 				if arena.state.world.get("clock_taken",false):return "查看留下的铭牌"
 				return "查看报站钟"
-		"box":
-			if world.death_bags.has(id):
-				var left:=maxi(0,int(world.death_bags[id].expires_day)-int(arena.state.day))
-				return "搜刮遗物袋    ·    剩 %d 天"%left
-			return box_prompt(id)
+		"box":return box_prompt(id)
 		"travel":
 			if world.travel.has(map_id+":"+id):return "快速旅行    ·    每次 15 电"
 			var scrap:int=arena.inventory.count(arena.state,"scrap","bag")
