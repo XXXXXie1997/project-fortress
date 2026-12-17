@@ -77,19 +77,25 @@ func commit_story(operation:Callable) -> Dictionary:
 	var result:Dictionary = operation.call(trial)
 	if result.ok:
 		trial.session.revision = int(trial.session.get("revision",0))+1
+		var rolled_back := false
 		var saved := saver.flush()
 		if saved.ok:
 			var request := saver.request(slot,trial)
 			saved = request
 			if request.ok:
 				saved = saver.flush()
-				if not saved.ok: saver.cancel_pending_version(slot,"latest",int(request.version))
+				if not saved.ok:
+					var cancelled := saver.cancel_pending_version(slot,"latest",int(request.version))
+					# A cancelled candidate must be chosen again. Only acknowledge
+					# its poll error when no independent save remains to retry.
+					if cancelled.get("cancelled",false) and saver.pending.is_empty() and saver.worker==null:
+						rolled_back = saver.flush().ok
 		if saved.ok:
 			InventoryService.commit(state,trial)
 			committed.emit(int(state.session.revision))
 		else:
 			result = {"ok":false,"reason":"save"}
-			save_error.emit(saved)
+			if not rolled_back: save_error.emit(saved)
 	busy = false
 	return result
 

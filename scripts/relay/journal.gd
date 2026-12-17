@@ -16,6 +16,7 @@ var current := ""
 var abandoning := false
 var reading := false
 var section := ""
+var topic := ""
 var list:ScrollContainer
 var cards := {}
 var selected := {}
@@ -28,6 +29,7 @@ func _init(owner_ui):
 func begin():
 	reading = false
 	section = ""
+	topic = ""
 	current = ""
 	offset = 0
 	abandoning = false
@@ -62,7 +64,9 @@ func draw():
 	var active:int = report.daily_count()
 	var caption := "任务终端" if terminal else "任务记录"
 	var hint := "第 %d 天    /    每日委托 %d / 5" % [report.s.day,active]
+	var pending := preload("res://scripts/relay/inbox.gd").pending(report.s)
 	if reading: hint = "第 %d 天" % report.s.day
+	if pending>0: hint += "　待回信 %d" % pending
 	p.header("站务簿" if reading else caption, "main_1", hint)
 	if Book.available(report.s):
 		var top:HBoxContainer = ui.rows.get_child(-1)

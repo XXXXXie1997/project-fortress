@@ -263,6 +263,7 @@ func report(result: Dictionary) -> void:
 		return
 	var reason := str(result.get("reason",result.get("error","")))
 	var messages := {
+		"save":"没能保存，选择还没生效。请重新确认。",
 		"busy":"进度正在写入，请稍后重试。",
 		"busy_or_no_world":"当前进度尚未准备好。",
 		"wave_plan":"守夜队列加载失败，请重试。",

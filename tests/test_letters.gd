@@ -69,6 +69,12 @@ func run(scope:String) -> bool:
 	assert(Letters.answer(s,"bus").is_empty()==(scope!="all"))
 	assert(not send("bus","forged").ok)
 	if scope=="zero":
+		# A prior save genuinely needs retry. Never cancel it as a failed reply.
+		assert(c.saver.flush().ok and c.saver.request(c.slot,s).ok)
+		c.saver.fail_next="write"
+		assert(not send("clinic",Letters.UNKNOWN).ok)
+		assert(not c.saver.poll().ok and c.saver.pending.has(c.slot+"/latest"))
+		assert(not Letters.inbox(s).clinic.has("answer") and c.saver.flush().ok)
 		assert(c.begin_night("explore",true,"city","west").ok)
 		assert(examine(s,"survey_clinic") and not send("clinic",Letters.UNKNOWN).ok)
 		assert(c.finish_exploration(false,[0,0],"escape").ok)

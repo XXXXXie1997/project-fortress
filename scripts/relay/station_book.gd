@@ -81,6 +81,9 @@ static func draw(ui) -> void:
 		if key==current:
 			tab.add_theme_stylebox_override("normal",Screen.flat(Color("215057"),Screen.ICE,12,SIDE_BOTTOM))
 			tab.add_theme_color_override("font_color",Screen.ICE)
+	if current=="mail":
+		preload("res://scripts/relay/inbox.gd").draw(ui)
+		return
 	var board := ScrollContainer.new()
 	board.custom_minimum_size = Vector2(1112,454)
 	board.horizontal_scroll_mode = ScrollContainer.SCROLL_MODE_DISABLED
@@ -91,9 +94,6 @@ static func draw(ui) -> void:
 	stack.add_theme_constant_override("separation",10)
 	board.add_child(stack)
 	for row in groups[current]:
-		if current=="mail":
-			letter_card(ui,stack,row)
-			continue
 		if current=="people":
 			resident_card(ui,stack,row)
 			continue
@@ -154,48 +154,3 @@ static func keepsake_view(host:Control,key:String) -> void:
 	tx.stretch_mode=TextureRect.STRETCH_KEEP_CENTERED
 	tx.mouse_filter=Control.MOUSE_FILTER_IGNORE
 	host.add_child(tx)
-
-static func letter_card(ui,stack:VBoxContainer,topic:String) -> void:
-	var p = ui.presentation
-	var letter:Dictionary = Letters.inbox(p.state)[topic]
-	var page:VBoxContainer = p.layout.plate(stack,Vector2(1080,112))
-	p.line(page,letter.from+"　/　"+("已回复" if letter.has("answer") else "来信"),Screen.AMBER,19,true)
-	p.copy(page,letter.question,Screen.PAPER,18)
-	if letter.has("answer"):
-		p.copy(page,"第 %d 天寄出　%s" % [letter.sent_day,letter.answer],Screen.ICE,17)
-		return
-	if not p.permitted():
-		p.copy(page,"返回基地后可以回信。")
-		return
-	var answer := Letters.answer(p.state,topic)
-	var hint := "先去调查，或如实答复。"
-	if not answer.is_empty(): hint = "可答　"+answer
-	var summary:Label = p.copy(page,hint,Screen.ICE)
-	var options:HBoxContainer = p.row(page)
-	var confirm:HBoxContainer = p.row(page)
-	confirm.hide()
-	for response in [answer,Letters.UNKNOWN]:
-		if response.is_empty(): continue
-		var title := "尚不清楚" if response==Letters.UNKNOWN else "按记录回信"
-		var choose := func():
-			if not p.live(p.serial) or not options.is_visible_in_tree(): return
-			summary.text = "将寄出　"+response
-			options.hide()
-			confirm.show()
-			for old in confirm.get_children():
-				confirm.remove_child(old)
-				old.queue_free()
-			p.button(confirm,"确认寄出",send_reply.bind(ui,topic,response,p.serial,confirm),"approve",true,true)
-			p.button(confirm,"暂缓",func():
-				summary.text=hint
-				confirm.hide()
-				options.show(),"return")
-		p.button(options,title,choose,"receipt")
-
-static func send_reply(ui, topic:String, text:String, token:int, confirm:Control) -> void:
-	if not is_instance_valid(confirm) or not confirm.is_visible_in_tree(): return
-	if not ui.presentation.live(token) or not ui.presentation.permitted(): return
-	var coordinator = ui.actor.arena.session_context.coordinator
-	var result:Dictionary = coordinator.commit_story(func(s): return Letters.send(s,topic,text))
-	ui.refresh()
-	ui.feedback.text = "回信已寄出" if result.ok else "未能寄出，请核对记录和存档。"
