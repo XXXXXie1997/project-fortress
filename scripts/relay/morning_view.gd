@@ -52,7 +52,7 @@ static func power_strip(host:Control, report:Dictionary) -> void:
 		card.add_child(stack)
 		Screen.line(stack,rows[i][0],Color("adc3bf"),16).horizontal_alignment = HORIZONTAL_ALIGNMENT_CENTER
 		var prefix := "+" if not balance and value>0 else ""
-		var number := "0" if is_zero_approx(value) else prefix+Dusk.number(value)
+		var number := "0" if is_zero_approx(value) else prefix+Dusk.precise(value)
 		Screen.line(stack,number,color,21).horizontal_alignment = HORIZONTAL_ALIGNMENT_CENTER
 
 # 准备区报价取自当前基地。战报中的耐久和电量保留结算时的数值。
@@ -65,7 +65,7 @@ static func repair_note(state:Dictionary, inv:InventoryService, quote:Dictionary
 	var text:="修好 %d 处要 %d 废料　仓库 %d"%[count,need,stock]
 	if stock>=need:return text+"　修完剩 %d"%(stock-need)
 	var bag:=inv.count(state,"scrap","bag")
-	if stock+bag>=need:return text+"　先存入背包废料"
+	if stock+bag>=need:return text+"　背包有 %d，先存入仓库"%bag
 	if bag>0:text+="　背包 %d"%bag
 	return text+"　还缺 %d"%(need-stock-bag)
 

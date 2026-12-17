@@ -16,6 +16,8 @@ const Alert=Color("ff866e")
 const Dim=Color("a5b6b4")
 const Edge=Color("405a60")
 const Ink=Color("101f27")
+const Report=preload("res://scripts/base/morning_report.gd")
+const Inspect=Rect2(914,12,176,40)
 const Close=Rect2(1113,12,118,40)
 const Plot=Rect2(0,76,849,548)
 var arena
@@ -25,6 +27,8 @@ var offset:=Vector2.ZERO
 var groups:Dictionary={}
 var selected:=""
 var pinned:=""
+var report_id:=""
+var pressed_pin:=""
 var contacts:=PackedVector2Array()
 var player_at:=Vector2.ZERO
 var visitor_at:=Vector2.INF
@@ -45,10 +49,31 @@ func _ready():
 func locate(id:String):
 	open(true)
 	pinned=id
+	report_id=Report.current(arena.state).get("id","")
 	queue_redraw()
+
+func pinned_facility()->Dictionary:
+	if pinned.is_empty() or report_id.is_empty() or not visible:return {}
+	if arena.state.phase!="morning" or arena.state.session.location!="base" or arena.running:return {}
+	var report:=Report.current(arena.state)
+	if report.get("id")!=report_id:return {}
+	for entry in report.damage:
+		if entry.id==pinned:return Report.locate(arena.state,entry)
+	return {}
+
+func inspect_pin():
+	var shell=arena.session_context.shell
+	if shell.exiting or shell.writing or shell.mount_queued or shell.mounting or shell.panel.visible:return
+	if pinned_facility().is_empty() or not is_instance_valid(arena.management):return
+	var id:=pinned
+	arena.player.progression_pointer_guard=true
+	open(false)
+	arena.management.inspect(id)
 
 func open(value:bool):
 	pinned=""
+	report_id=""
+	pressed_pin=""
 	hud.full_map=value
 	visible=value
 	set_process(value)
@@ -73,10 +98,16 @@ func route_input(event:InputEvent)->bool:
 	elif event.is_action_pressed("inventory") or event.is_action_pressed("quests") or event.is_action_pressed("talents") or (event is InputEventKey and event.pressed and event.keycode==KEY_B):
 		open(false)
 		return false
-	elif event is InputEventMouseButton and event.pressed and event.button_index==MOUSE_BUTTON_LEFT:
-		if Close.has_point(get_global_transform_with_canvas().affine_inverse()*event.position):
-			arena.player.progression_pointer_guard=true
-			open(false)
+	elif event is InputEventMouseButton and event.button_index==MOUSE_BUTTON_LEFT:
+		if event.pressed:
+			pressed_pin=pinned if Inspect.has_point(pointer) and not pinned_facility().is_empty() else ""
+			if Close.has_point(pointer):
+				arena.player.progression_pointer_guard=true
+				open(false)
+		else:
+			var activate:=not pressed_pin.is_empty() and pressed_pin==pinned and Inspect.has_point(pointer)
+			pressed_pin=""
+			if activate:inspect_pin()
 	return true
 
 static func seen(world,enemy)->bool:
@@ -224,7 +255,7 @@ func facilities():
 			if not pinned.is_empty() and unit.id==pinned:
 				draw_circle(center,25,Gold,false,3.)
 				draw_line(center+Vector2(0,-27),center+Vector2(0,-43),Gold,3.)
-				line(Vector2(435,114),"昨夜受损　/　"+Names[key],Gold)
+				draw_circle(center+Vector2(0,-43),4,Gold)
 			line(center+Vector2(-13,7),str(index),color,17,26,HORIZONTAL_ALIGNMENT_CENTER)
 		var tone:=Gold if key==selected else Paper
 		draw_rect(area,Color("35444a") if key==selected else Color("1c3039"))
@@ -237,6 +268,23 @@ func facilities():
 		if key=="shield":detail="%d 电"%arena.state.base.shield.energy
 		line(base+Vector2(215,0),detail,Alert if offline else Ice,17,111,HORIZONTAL_ALIGNMENT_RIGHT)
 	line(Vector2(888,605),"红框标出停用设施",Alert)
+
+func draw_pin():
+	var b:=pinned_facility()
+	if b.is_empty():return
+	var cost:=BuildingService.repair_cost(b)
+	var repaired:bool=b.durability>=b.maximum
+	var info:String=Names[b.type]+"　/　"
+	if repaired:info+="已修复"
+	elif cost.size()==1 and cost.has("scrap"):
+		info+=("重建" if b.durability<=0 else "修复")+"要 %d 废料"%cost.scrap
+	else:info+="昨夜受损"
+	line(Vector2(447,42),info,Gold,18)
+	var hovered:=Inspect.has_point(pointer)
+	draw_rect(Inspect,Gold if hovered else Color("35444a"))
+	draw_rect(Inspect,Gold,false,1.5)
+	draw_texture(Works.icon("repair"),Inspect.position+Vector2(8,4))
+	line(Inspect.position+Vector2(38,27),"查看设施" if repaired else "查看维修",Ink if hovered else Gold,18,130,HORIZONTAL_ALIGNMENT_CENTER)
 
 func draw_visitor():
 	if not visitor_at.is_finite():return
@@ -264,6 +312,7 @@ func _draw():
 	line(Vector2(1051,111),"可用 / 总数",Dim,17,164,HORIZONTAL_ALIGNMENT_RIGHT)
 	terrain()
 	facilities()
+	draw_pin()
 	draw_residents()
 	draw_visitor()
 	for p in contacts:

@@ -37,7 +37,9 @@ func inspect_report(code:String):
 		assert(Morning.current(state)==original)
 		state.base.energy_store.energy+=41.
 		await frames()
+		await repair_one(original)
 		var before:=Repairs.quote(state)
+		var available:=stock()
 		# 旧日战报的按钮不能在错误的时段执行，保存中也不切换页面。
 		var view=preload("res://scripts/relay/morning_view.gd")
 		view.open_repairs(shell,"night:old")
@@ -53,7 +55,7 @@ func inspect_report(code:String):
 		await press(find_button(shell.rows,"去维修"))
 		await frames(10)
 		assert(not shell.panel.visible and ui.root_panel.visible)
-		assert(Repairs.quote(state)==before and stock()==60)
+		assert(Repairs.quote(state)==before and stock()==available)
 		await snapshot("repair")
 		await press(find_button(ui.content,"一键修复"))
 		await frames(10)
@@ -90,9 +92,89 @@ func inspect_report(code:String):
 		assert(state.base.energy_store.energy==after and stock()==count+int(receipts[original.id].get("scrap",0)))
 		assert(state.cycle.pending_loot.is_empty() and Morning.current(state)==original)
 		await reread("restore")
+		await check_rebuild(original)
 	else:
 		await shortage()
 	print("PREP_CASE_PASS ",code," after=",after," recorded=",original.morning_energy)
+
+func check_rebuild(original:Dictionary):
+	# 在测试存档读回后模拟再次损毁和材料耗尽。
+	var id:String=original.damage[0].id
+	var map=shell.arena.hud.navigator
+	var ui=shell.arena.management
+	await hotkey(KEY_ESCAPE)
+	assert(inv.consume(state,"scrap",stock(),"warehouse"))
+	state.base.buildings[id].durability=0
+	await reread("empty")
+	await press(find_button(shell.rows,"工作站"))
+	await frames(8)
+	assert(map.pinned_facility().durability==0)
+	await snapshot("rebuild")
+	await click_at(map.get_global_transform_with_canvas()*map.Inspect.get_center())
+	await frames(9)
+	assert(ui.selected_building==id and find_button(ui.content,"维修 / 原位重建").disabled)
+	assert(stock()==0 and state.base.buildings[id].durability==0 and Morning.current(state)==original)
+	await snapshot("blocked")
+	print("REBUILD_BLOCKED_PASS")
+
+func repair_one(original:Dictionary):
+	var map=shell.arena.hud.navigator
+	var ui=shell.arena.management
+	var hit:Dictionary=original.damage[0]
+	assert(hit.type=="workstation")
+	var id:String=hit.id
+	var bill:int=BuildingService.repair_cost(state.base.buildings[id]).scrap
+	var initial:=stock()
+	var others:Dictionary=state.base.buildings.duplicate(true)
+	others.erase(id)
+	assert(c.services.building.move(state,id,[8,10],Rect2i(0,0,24,18)))
+	await frames(6)
+	await press(find_button(shell.rows,"工作站"))
+	await frames(10)
+	assert(map.visible and map.pinned==id and map.pinned_facility().cell==[8,10])
+	assert(map.groups.workstation.any(func(unit):return unit.id==id and unit.logical_rect.position==Vector2(384,480)))
+	await snapshot("pin")
+	var target:Vector2=map.get_global_transform_with_canvas()*map.Inspect.get_center()
+	await drag_between(target,target+Vector2(0,100))
+	assert(map.visible and not ui.root_panel.visible)
+	var report_id:String=map.report_id
+	map.report_id="obsolete"
+	await click_at(target)
+	assert(map.visible and not ui.root_panel.visible)
+	map.report_id=report_id
+	var removed:Dictionary=state.base.buildings[id]
+	state.base.buildings.erase(id)
+	assert(map.pinned_facility().is_empty())
+	state.base.buildings[id]=removed
+	await click_at(target)
+	await frames(12)
+	assert(not map.visible and ui.root_panel.visible and ui.selected_building==id)
+	assert(stock()==initial and Morning.current(state)==original)
+	var number:=String.num(hit.after,1).trim_suffix(".0")
+	assert(ui.content.find_children("*","Label",true,false).any(func(l):return l.text.contains("耐久  "+number+" /")))
+	await snapshot("single")
+	await press(find_button(ui.content,"维修 / 原位重建"))
+	await frames(12)
+	var fixed:Dictionary=state.base.buildings[id]
+	assert(fixed.durability==fixed.maximum and stock()==initial-bill)
+	for other in others:assert(state.base.buildings[other]==others[other])
+	assert(Morning.current(state)==original)
+	await hotkey(KEY_ESCAPE)
+	await reread("one-fixed")
+	assert(find_button(shell.rows,"工作站").text.contains("已修复"))
+	await press(find_button(shell.rows,"工作站"))
+	await frames(8)
+	await click_at(target)
+	await frames(9)
+	assert(ui.selected_building==id and find_button(ui.content,"维修 / 原位重建").disabled)
+	await hotkey(KEY_ESCAPE)
+	await hotkey(KEY_M)
+	assert(map.visible and map.pinned.is_empty())
+	await click_at(target)
+	assert(map.visible and not ui.root_panel.visible)
+	await hotkey(KEY_ESCAPE)
+	await reread("after-pin")
+	print("PIN_PASS ",number," bill=",bill," left=",stock())
 
 func stock()->int:
 	return inv.count(state,"scrap","warehouse")

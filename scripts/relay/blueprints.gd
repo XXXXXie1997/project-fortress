@@ -375,7 +375,7 @@ func facility(ui,strip:Control,b:Dictionary,original:Array):
 	hp.add_theme_stylebox_override("background",Screen.flat(Color("0d1921")))
 	hp.add_theme_stylebox_override("fill",Screen.flat(Screen.ICE if b.durability>=b.maximum else Screen.AMBER))
 	preview.add_child(hp)
-	line(preview,"耐久  %d / %d    ·    占地  %d × %d 格"%[b.durability,b.maximum,d.size[0],d.size[1]],LabelInk,18,true)
+	line(preview,"耐久  %s / %d    ·    占地  %d × %d 格"%[String.num(b.durability,1).trim_suffix(".0"),b.maximum,d.size[0],d.size[1]],LabelInk,18,true)
 	describe(ui,preview,b,down)
 	line(actions,"设施操作" if ready else "清晨或黄昏才能施工",Screen.AMBER,19,true)
 	var keys:Array={"workstation":["plans","bench"],"farm":["plant"],"trade":["trade"],"warehouse":["warehouse"]}.get(b.type,[])
