@@ -55,16 +55,24 @@ static func settled(s:Dictionary, snapshot:Dictionary) -> void:
 				entry.watch = int(s.day)
 				break
 
+static func watch_count(s:Dictionary,night:int) -> int:
+	var count := 0
+	for entry in records(s).values():
+		if entry.get("watch",-1)==night: count+=1
+	return count
+
 static func text(s:Dictionary,kind:String) -> String:
 	var entry:Dictionary = records(s).get(kind,{})
 	if entry.is_empty(): return ""
 	var facts:Dictionary = Stories[kind]
 	var note := "第 %d 天　%s" % [entry.day,facts.join]
-	match state_of(s,entry):
-		"left": return note+"\n后来离开了基地。"
-		"dead": return note+"\n已阵亡。值班簿上留下了一道黑线。"
+	var status := state_of(s,entry)
 	if entry.has("watch"):
-		note += "\n第 %d 夜后　%s" % [entry.watch,facts.watch]
+		note += "\n第 %d 夜首次守夜。" % entry.watch
+		if status=="alive": note += "　"+facts.watch
+	if status!="alive":
+		note += "　" if entry.has("watch") else "\n"
+		note += "后来离开了基地。" if status=="left" else "已阵亡。值班簿上留下了一道黑线。"
 	return note
 
 static func display_mask(s:Dictionary) -> int:

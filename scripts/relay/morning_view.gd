@@ -65,11 +65,18 @@ static func show_report(shell, report:Dictionary) -> void:
 		metric(shell.rows,"shield","护盾　%s → %s" % [Dusk.number(report.shield.before),Dusk.number(report.shield.after)])
 	metric(shell.rows,"resident","守夜居民 %d 人　　阵亡 %d 人　　设施受损 %d 处" % [report.guards.size(),report.fallen,report.damage.size()],
 		Screen.AMBER if report.fallen>0 else Screen.PAPER)
-	if report.has("bulletin"):
-		metric(shell.rows,"station","已收录《%s》　关闭后按 J 回看" % report.bulletin.title,Screen.ICE)
+	var first := preload("res://scripts/game/session/resident_memories.gd").watch_count(shell.coordinator.state,report.day)
+	if first>0 or report.has("bulletin"):
+		var links := HBoxContainer.new()
+		links.add_theme_constant_override("separation",10)
+		shell.rows.add_child(links)
+		if first>0: book_link(shell,links,report.id,"people","resident","首次守夜记录　%d 条"%first)
+		if report.has("bulletin"):
+			book_link(shell,links,report.id,"radio","station","收录《%s》"%report.bulletin.title)
 	if not report.damage.is_empty():
 		var scroll := ScrollContainer.new()
-		scroll.custom_minimum_size.y = mini(156 if report.has("bulletin") else 206,report.damage.size()*55)
+		var space := 156 if first>0 or report.has("bulletin") else 206
+		scroll.custom_minimum_size.y = mini(space,report.damage.size()*55)
 		scroll.horizontal_scroll_mode = ScrollContainer.SCROLL_MODE_DISABLED
 		scroll.follow_focus = true
 		shell.rows.add_child(scroll)
@@ -88,6 +95,25 @@ static func show_report(shell, report:Dictionary) -> void:
 			target.reparent(list,false)
 		Screen.line(shell.rows,"点选受损设施，在地图上查看它现在的位置。",Color("adc3bf"),16)
 	shell.button("关闭　Esc",shell.cancel_overlay)
+
+static func book_link(shell,links:Control,id:String,key:String,icon:String,title:String) -> void:
+	var pick:Button = shell.button(title,open_book.bind(shell,id,key))
+	pick.reparent(links,false)
+	pick.size_flags_horizontal = Control.SIZE_EXPAND_FILL
+	pick.tooltip_text = "打开站务簿"
+	Works.decorate(pick,icon)
+	pick.add_theme_color_override("font_color",Screen.ICE)
+
+static func open_book(shell,id:String,key:String) -> void:
+	var s:Dictionary = shell.coordinator.state
+	if s.phase!="morning" or s.session.location!="base" or Report.current(s).get("id")!=id:return
+	if shell.writing or shell.exiting or shell.mounting or shell.mount_queued or not shell.panel.visible:return
+	shell.cancel_overlay()
+	var panel = shell.arena.player.progression_panel
+	panel.open_view("quests")
+	var journal = panel.presentation.journal
+	journal.section = key
+	journal.toggle_book(panel.presentation.serial)
 
 static func locate(shell,id:String,entry:Dictionary) -> void:
 	var s:Dictionary = shell.coordinator.state

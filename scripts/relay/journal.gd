@@ -15,6 +15,7 @@ var report
 var current := ""
 var abandoning := false
 var reading := false
+var section := ""
 var list:ScrollContainer
 var cards := {}
 var selected := {}
@@ -26,6 +27,7 @@ func _init(owner_ui):
 
 func begin():
 	reading = false
+	section = ""
 	current = ""
 	offset = 0
 	abandoning = false
@@ -34,6 +36,10 @@ func signature() -> Array:
 	var p = ui.presentation
 	var s:Dictionary = report.s
 	var sig := [s.day,hash(s.quests),p.terminal("quest"),p.permitted(),hash(s.world.get("story",{}))]
+	if reading:
+		for resident in s.base.get("residents",[]):
+			sig.append([resident.id,resident.get("source_id",""),resident.hp>0])
+		return sig
 	if p.permitted():
 		sig.append_array([s.base.energy_store.energy,s.base.energy_store.capacity,
 			hash(ui.actor.arena.warehouse_signature),s.world.get("exploration",{}).get("unlocked",[]).size()])
@@ -56,6 +62,7 @@ func draw():
 	var active:int = report.daily_count()
 	var caption := "任务终端" if terminal else "任务记录"
 	var hint := "第 %d 天    /    每日委托 %d / 5" % [report.s.day,active]
+	if reading: hint = "第 %d 天" % report.s.day
 	p.header("站务簿" if reading else caption, "main_1", hint)
 	if Book.available(report.s):
 		var top:HBoxContainer = ui.rows.get_child(-1)

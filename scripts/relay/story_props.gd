@@ -71,23 +71,35 @@ static func keepsakes(model:Node3D, mask:int) -> void:
 	model.add_child(rail)
 	rail.position = Vector3(0,1.22,1.03)
 	block(rail,Vector3.ZERO,Vector3(1.53,.048,.065),Color("3d3026"))
-	if mask & 1:
-		var ticket := block(rail,Vector3(-.51,-.17,.06),Vector3(.3,.38,.044),Color("b89e71"))
+	for i in 3:
+		if mask & (1<<i):
+			var item := keepsake(rail,["ticket","plate","tag"][i])
+			item.position = Vector3((i-1)*.51,-.15 if i==1 else -.18,.07)
+
+# Same object in the station book and on the terminal rail.
+static func keepsake(parent:Node3D,kind:String) -> Node3D:
+	if kind=="ticket":
+		var ticket := block(parent,Vector3.ZERO,Vector3(.3,.38,.044),Color("b89e71"))
 		ticket.rotation.z = .13
 		block(ticket,Vector3(0,.09,.028),Vector3(.3,.054,.025),Color("8f4631"))
+		block(ticket,Vector3(-.03,.016,.028),Vector3(.19,.016,.014),Color("645240"))
 		for n in 3:
-			block(ticket,Vector3(-.09+.09*n,-.07,.028),Vector3(.048,.028,.025),Color("514b39"))
-	if mask & 2:
-		var sign := plate(rail)
-		sign.position = Vector3(0,-.15,.07)
+			block(ticket,Vector3(-.09+.09*n,-.05,.028),Vector3(.048,.028,.025),Color("514b39"))
+		for n in 6:
+			block(ticket,Vector3(-.123+.049*n,-.122,.028),Vector3(.024,.012,.012),Color("735e45"))
+		return ticket
+	if kind=="plate":
+		var sign := plate(parent)
 		sign.rotation = Vector3(0,0,-.08)
 		sign.scale = Vector3.ONE*.61
-	if mask & 4:
-		var tag := block(rail,Vector3(.52,-.19,.07),Vector3(.24,.34,.05),Color("a8b09b"))
-		tag.rotation.z = -.14
-		block(tag,Vector3(0,.12,.032),Vector3(.046,.046,.024),Color("44382a"))
-		for n in 3:
-			block(tag,Vector3(-.016,.04-.063*n,.031),Vector3(.146-n*.022,.022,.022),Color("495345"))
+		return sign
+	var tag := block(parent,Vector3.ZERO,Vector3(.24,.34,.05),Color("a8b09b"))
+	tag.rotation.z = -.14
+	block(tag,Vector3(0,.12,.032),Vector3(.046,.046,.024),Color("44382a"))
+	block(tag,Vector3(0,.17,.049),Vector3(.022,.117,.019),Color("9a724e"))
+	for n in 3:
+		block(tag,Vector3(-.016,.04-.063*n,.031),Vector3(.146-n*.022,.022,.022),Color("495345"))
+	return tag
 
 static func emergency_strip(parent:Node3D,at:Vector3) -> void:
 	var housing := block(parent,at,Vector3(.33,.09,.19),Color("293735"))
