@@ -70,13 +70,21 @@ func second_day():
 		print("REPORT ",lines().left(300))
 		assert(lines().contains("广播回声")==(day==3))
 		assert(lines().contains("昨夜受损"))
+		var depleted:bool=day==3 and shell.arena.player.item().energy<2 and inv.items_in(state,"bag").all(func(i):return not i.get("is_battery",false) or i.energy==0)
+		if depleted:assert(lines().contains("仓库旁"))
 		await snapshot("report%d"%state.day)
 		await key(KEY_ESCAPE)
 		await key(KEY_F1)
 		print("LEAVE ",state.day," ",lines())
 		assert(lines().contains("广播")==(day==2))
 		await snapshot("leave%d"%state.day)
-		await key(KEY_ESCAPE)
+		if depleted:
+			await pick(shell.rows,"定位仓库")
+			var map=shell.arena.hud.navigator
+			assert(map.visible and state.base.buildings[map.pinned].type=="warehouse")
+			await snapshot("station")
+			await key(KEY_M)
+		else:await key(KEY_ESCAPE)
 		if day==2:
 			await key(KEY_F4)
 			var a=shell.arena

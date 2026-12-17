@@ -55,6 +55,13 @@ func locate(id:String):
 	report_id=Report.current(arena.state).get("id","")
 	queue_redraw()
 
+func locate_station():
+	open(true)
+	for unit in groups.get("warehouse",[]):
+		if unit.data().durability>0:
+			pinned=unit.id
+			break
+
 func pinned_facility()->Dictionary:
 	if pinned.is_empty() or report_id.is_empty() or not visible:return {}
 	if arena.state.phase!="morning" or arena.state.session.location!="base" or arena.running:return {}
@@ -285,6 +292,14 @@ func facilities():
 	line(Vector2(888,605),"红框标出停用设施",Alert)
 
 func draw_pin():
+	if not pinned.is_empty() and report_id.is_empty():
+		var station:Dictionary=arena.state.base.buildings.get(pinned,{})
+		if station.get("type")=="warehouse":
+			var tip:="走到仓库旁，武器和背包电池会自动充电"
+			if station.durability<=0:tip="仓库已损坏，按 B 修复"
+			elif arena.state.base.energy_store.energy<=0:tip="基地储电已用完"
+			line(Vector2(447,42),tip,Gold,18)
+		return
 	var b:=pinned_facility()
 	if b.is_empty():return
 	var cost:=BuildingService.repair_cost(b)

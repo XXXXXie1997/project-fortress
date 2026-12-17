@@ -64,13 +64,54 @@ func exercise(night:bool):
 	assert(not shell.panel.visible)
 	print("CHARGE ",state.phase," total=",total()," gun=",gun.energy)
 
+func station_route(night:bool):
+	var arena=shell.arena
+	var gun:Dictionary=arena.player.item()
+	var backup:Dictionary={}
+	for cell in batteries():
+		backup[cell.id]=cell.energy
+		cell.energy=0.
+	gun.energy=0.
+	state.base.energy_store.energy=60.
+	var initial:=stored()
+	await hotkey(KEY_F3 if night else KEY_F1)
+	var bar=shell.rows.find_child("ChargeWeapon",true,false).get_parent()
+	assert(bar.locate.is_visible_in_tree() and not bar.action.visible)
+	assert(bar.warning.text.contains("仓库旁") and bar.alternatives.has(1))
+	await hotkey(KEY_R)
+	assert(shell.panel.visible and not arena.hud.navigator.visible and stored()==initial)
+	await snapshot("empty-night" if night else "empty-day")
+	state.base.energy_store.energy=0.
+	await frames()
+	assert(not bar.locate.visible and bar.action.disabled and bar.warning.text.contains("换成"))
+	state.base.energy_store.energy=60.
+	var station:Dictionary=state.base.buildings.values().filter(func(b):return b.type=="warehouse")[0]
+	var hp:float=station.durability
+	station.durability=0.
+	await frames()
+	assert(not bar.locate.visible and not bar.warning.text.contains("仓库旁"))
+	station.durability=hp
+	await frames()
+	assert(bar.locate.visible)
+	await press(bar.locate)
+	await frames(14)
+	var map=arena.hud.navigator
+	assert(not shell.panel.visible and map.visible and map.pinned==station.id)
+	assert(map.pinned_facility().is_empty() and stored()==initial)
+	await snapshot("pin-night" if night else "pin-day")
+	await hotkey(KEY_M)
+	assert(not map.visible and map.pinned.is_empty())
+	for cell in batteries():cell.energy=backup[cell.id]
+
 func run():
 	await start()
+	await station_route(false)
 	await exercise(false)
 	await hotkey(KEY_F2)
 	await mounted()
 	bind()
 	assert(state.phase=="dusk")
+	await station_route(true)
 	await exercise(true)
 	var actor=shell.arena.player
 	var gun:Dictionary=actor.item()

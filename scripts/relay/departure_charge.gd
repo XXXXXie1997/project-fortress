@@ -11,6 +11,7 @@ var title:String
 var gauge:Label
 var cells:Label
 var action:Button
+var locate:Button
 var warning:Label
 var alternatives:Dictionary={}
 
@@ -50,6 +51,12 @@ func setup(host):
 		Screen.style_button(action,false,true)
 		action.custom_minimum_size.x=104
 		action.size_flags_vertical=Control.SIZE_SHRINK_CENTER
+		locate=shell.button("定位仓库",show_station)
+		locate.reparent(self,false)
+		Screen.style_button(locate,false,true)
+		locate.custom_minimum_size=action.custom_minimum_size
+		locate.size_flags_vertical=Control.SIZE_SHRINK_CENTER
+		locate.tooltip_text="在基地地图上标出仓库能源站"
 	LoadView.bag_row(self,shell.arena)
 	var advice:=LoadView.preparation(shell.arena,battery_energy())
 	if advice.has("location"):
@@ -140,6 +147,8 @@ func refresh():
 	if action==null:return
 	var busy:bool=shell.coordinator.state.player.combat.charging
 	var full:bool=weapon.energy>=weapon.capacity
+	locate.visible=not busy and not manual and energy<=0 and LoadView.needs_station(shell.arena,energy)
+	action.visible=not locate.visible
 	action.disabled=manual or (not busy and (full or energy<=0 or weapon.durability<=0))
 	if manual:action.text="背包充电中"
 	elif busy:action.text="R  停止"
@@ -157,6 +166,13 @@ func refresh():
 		else:warning.text=LoadView.preparation(shell.arena,energy).get("tip","")
 		var tint:=Screen.ICE if ready else Screen.AMBER
 		if warning.get_theme_color("font_color")!=tint:warning.add_theme_color_override("font_color",tint)
+
+func show_station():
+	if not active() or shell.writing:return
+	refresh()
+	if not locate.visible or not is_instance_valid(shell.arena.hud.navigator):return
+	shell.cancel_overlay()
+	shell.arena.hud.navigator.locate_station()
 
 func toggle():
 	if not active() or shell.writing:return

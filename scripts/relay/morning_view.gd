@@ -75,11 +75,19 @@ static func repair_note(state:Dictionary, services:Dictionary, quote:Dictionary)
 class ShieldPreview extends Label:
 	var session
 	var balances:=[]
+	var battery_ids:Array[String]=[]
 	func _process(_dt:float):
 		if not is_visible_in_tree() or session.mounting or session.mount_queued:return
 		var base:Dictionary=session.coordinator.state.get("base",{})
 		if not base.has("shield"):return
-		var values:=[base.energy_store.energy,base.shield.energy,base.shield.capacity]
+		var state:Dictionary=session.coordinator.state
+		var cells:=0.
+		for id in battery_ids:
+			var item:Dictionary=state.items.get(id,{})
+			if item.get("container_id")=="bag":cells+=item.energy
+		var loadout=preload("res://scripts/relay/departure_load.gd")
+		var needs_charge:bool=loadout.needs_station(session.arena,cells)
+		var values:=[base.energy_store.energy,base.shield.energy,base.shield.capacity,needs_charge]
 		if balances==values:return
 		balances=values
 		var store:Dictionary=base.energy_store.duplicate()
@@ -89,6 +97,9 @@ class ShieldPreview extends Label:
 		add_theme_color_override("font_color",Screen.ICE if full else Screen.AMBER)
 		if transfer<=0:
 			text="护盾已满　基地还剩 %s 电"%Dusk.precise(store.energy) if full else "基地没电，暂时不能补盾"
+			return
+		if needs_charge and store.energy<=0:
+			text="储电 %s　补盾后剩 0　枪没电，先到仓库旁充电"%Dusk.precise(values[0])
 			return
 		var key:=""
 		for button in session.phase_row.get_children():
@@ -158,6 +169,8 @@ static func preparation(shell,estimate:Dictionary,report:Dictionary) -> void:
 		var preview:=ShieldPreview.new()
 		preview.name="ShieldNote"
 		preview.session=shell
+		for cell in shell.arena.inventory.items_in(state,"bag"):
+			if cell.get("is_battery",false):preview.battery_ids.append(cell.id)
 		preview.vertical_alignment=VERTICAL_ALIGNMENT_CENTER
 		preview.add_theme_font_size_override("font_size",17)
 		charge.add_child(preview)

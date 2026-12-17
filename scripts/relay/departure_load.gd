@@ -97,6 +97,11 @@ static func deficit(arena:Node, item:Dictionary) -> float:
 	if spec.get("kind")!="ranged": return 0.
 	return maxf(0.,spec.energy_cost-item.energy)
 
+# 背包不足一枪时才指向仓库。无线充电还会分给其他装备，不预报能充几枪。
+static func needs_station(arena:Node, energy:float)->bool:
+	var weapon:Dictionary=arena.player.item()
+	return weapon.get("durability",0)>0 and deficit(arena,weapon)>energy and arena.state.base.energy_store.energy>0 and arena.station_active()
+
 static func preparation(arena:Node, energy:float) -> Dictionary:
 	var state:Dictionary=arena.state
 	var current:Dictionary=arena.player.item()
@@ -108,6 +113,7 @@ static func preparation(arena:Node, energy:float) -> Dictionary:
 			if missing<=0: return {}
 			reason="电量不够开一枪"
 			if energy>=missing: return {"tip":reason+"，按 R 充电。"}
+			if needs_station(arena,energy):return {"tip":"不够开一枪，到仓库旁自动充电。"}
 	var rechargeable:=""
 	for offset in [1,-1]:
 		var slot:=posmod(arena.player.slot-1+offset,3)+1
@@ -121,8 +127,6 @@ static func preparation(arena:Node, energy:float) -> Dictionary:
 			rechargeable="%s，按 %s 换上%s再充电。"%[reason,key,name]
 	if not rechargeable.is_empty():return {"tip":rechargeable}
 	var low:bool=current.get("durability",0)>0
-	if low and arena.station_active() and state.base.energy_store.energy>0:
-		return {"tip":reason+"，取消出发后到仓库旁自动充电。"}
 	var spare:=stored_weapon(arena,reason,low)
 	if not spare.is_empty(): return spare
 	if low:
