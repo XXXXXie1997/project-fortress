@@ -235,7 +235,7 @@ func details(host:Control, q:Dictionary, home:bool):
 	var title:Label = p.line(heading,ui.quest_name(q.key),Screen.PAPER,20,true)
 	title.vertical_alignment = VERTICAL_ALIGNMENT_CENTER
 	p.line(host, "主线任务" if q.main else label(q), Screen.AMBER if q.main else Screen.ICE, 17,true)
-	var supplied:bool = q.objective=="deliver" and report.Guide.supplies(report.s,q.target)>=q.total
+	var supplied:bool = q.stock.get("found",0)>=q.total
 	if q.expired or q.done:
 		p.line(host,"原任务区域    "+q.area,Dim,18)
 	elif q.active and (supplied or q.progress>=q.total):
@@ -264,11 +264,13 @@ func details(host:Control, q:Dictionary, home:bool):
 		meter.custom_minimum_size.y = 7
 		meter.show_percentage = false
 		meter.max_value = q.total
-		meter.value = mini(report.Guide.supplies(report.s,q.target),q.total) if q.objective=="deliver" and not home else q.progress
+		meter.value = q.progress
 		meter.add_theme_stylebox_override("background",Screen.flat(Screen.INK))
 		meter.add_theme_stylebox_override("fill",Screen.flat(Screen.ICE))
 		host.add_child(meter)
-		if q.objective=="deliver" and not home: p.line(host,"已找到 %d / %d（含仓库）"%[meter.value,q.total],Dim)
+		if q.objective=="deliver":
+			var caption:="仓库已存    %d / %d" if home else "已找到 %d / %d（含仓库）"
+			p.line(host,caption%[q.progress,q.total],Screen.ICE,18,true)
 		else: p.line(host,"目标进度    %d / %d" % [q.progress,q.total],Screen.ICE,18,true)
 	p.spacer(host)
 	if q.expired:
@@ -278,9 +280,9 @@ func details(host:Control, q:Dictionary, home:bool):
 	elif not q.cost.is_empty():
 		for key in q.cost:
 			p.price(host,Art.icon(key),"要交    %s × %d" % [Catalog.item_name(key),q.cost[key]],40)
-			if home:
-				p.line(host,"仓库 %d    /    背包 %d" % [p.inv.count(report.s,key,"warehouse"),p.inv.count(report.s,key,"bag")],Dim)
-			else: p.line(host,"背包里有 %d，回基地后先存进仓库" % p.inv.count(report.s,key,"bag"),Dim,16)
+			p.line(host,"仓库 %d    /    背包 %d" % [p.inv.count(report.s,key,"warehouse"),p.inv.count(report.s,key,"bag")],Dim)
+			if not home and q.stock.get("deposit",0)>0:
+				p.line(host,"回基地后先存入 %d 份，再交任务。"%q.stock.deposit,Screen.AMBER,16)
 	else:
 		p.line(host,"不用交物资",Dim)
 
@@ -364,16 +366,26 @@ func invoice(host:Control, q:Dictionary, home:bool, terminal:bool):
 	stage_note(host)
 	p.spacer(host)
 	# The center column already names the terminal. Keep actual blockers and material instructions.
-	var repeats_destination:bool = q.active and not q.expired and not terminal and (q.ready or (not home and q.progress>=q.total and q.cost.is_empty()))
+	var repeats_destination:bool = q.active and not q.expired and not terminal and (q.ready or (not home and (q.objective=="deliver" or q.progress>=q.total)))
 	if q.reason and not q.done and not q.get("power_blocked",false) and not repeats_destination:
 		p.copy(host,q.reason,Danger if q.expired or q.near or terminal else Dim,17)
 	if q.expired or q.done: return
+	if home and q.stock.get("deposit",0)>0:
+		p.button(host,"打开背包",open_supplies.bind(p.serial),"warehouse",true,true)
 	if terminal:
 		var label_text := "确认交付" if q.active else "接取任务"
 		var command:String = "deliver" if q.active else "accept"
 		p.button(host,label_text,perform.bind(command,p.serial),"approve",q.action==command,true)
 	if q.active:
 		p.button(host,"放弃任务",ask.bind(true,p.serial),"cancel")
+
+func open_supplies(token:int):
+	var p=ui.presentation
+	if not p.live(token) or not p.permitted() or selected.stock.get("deposit",0)<=0: return
+	var inventory:InventoryPanel=ui.actor.arena.management.inventory_panel
+	ui.close()
+	inventory.at_base=true
+	inventory.open_panel()
 
 func select(id:String, token:int):
 	if not ui.presentation.live(token,true): return

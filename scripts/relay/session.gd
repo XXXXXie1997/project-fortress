@@ -700,11 +700,23 @@ func show_departures(night: bool) -> void:
 	var anywhere := Guide.summary(jobs,"")
 	var notes := PackedStringArray()
 	var first:bool=state.quests.get("ending","")=="" and not state.quests.active.has("main_1") and not state.quests.completed.has("main_1")
-	var done:=jobs.any(func(j): return j.done)
+	var completed:=jobs.filter(func(j):return j.done and j.deposit==0)
+	var pending:=jobs.filter(func(j):return j.deposit>0)
+	if not pending.is_empty():
+		var job:Dictionary=pending.front()
+		var title:=preload("res://scripts/content/catalog.gd").item_name(job.target)
+		var more:="（另有 %d 项）"%(pending.size()-1) if pending.size()>1 else ""
+		var pack:=button("打开背包　·　交任务前先存入%s × %d%s"%[title,job.deposit,more],prepare_gear.bind("bag"))
+		preload("res://scripts/relay/works.gd").decorate(pack,"warehouse")
 	var terminal:bool=state.base.buildings.values().any(func(b):return b.type=="quest" and b.durability>0)
-	if (first or done) and not terminal:
+	if (first or not completed.is_empty() or not pending.is_empty()) and not terminal:
 		notes.append("任务终端坏了，按 B 修好才能接任务、交任务。")
-	elif done: notes.append("有任务已做完，可先去终端交任务")
+	elif not completed.is_empty():
+		var report:=preload("res://scripts/relay/quest_quote.gd").new(state,coordinator.services.inventory)
+		if completed.any(func(j):return report.describe(j.id,true,true).ready):
+			notes.append("有任务已做完，可先去终端交任务")
+		else:
+			notes.append("奖励放不下，按 J 查看任务详情。")
 	elif first: notes.append("到任务终端按 F 接主线")
 	if not anywhere.is_empty(): notes.append("任意地图都能"+anywhere)
 	for job in jobs:

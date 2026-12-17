@@ -216,7 +216,7 @@ func read_markers():
 			var meet:bool=kind=="exit" and not lock and at_depot and p.target_map=="armory"
 			if meet:tag="任务·林秋" if next_job else "找林秋"
 			elif next_job:tag="有任务"
-			elif home:tag="回去交任务"
+			elif home:tag="回去存物资" if jobs.any(func(j):return j.get("deposit",0)>0) else "回去交任务"
 			mark(key,kind,p.position,p.label,tag,lock)
 			labels.back().active=next_job or home or meet
 	for enemy in arena.targets:

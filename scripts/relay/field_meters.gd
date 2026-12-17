@@ -58,7 +58,7 @@ func refresh_tasks():
 		var hue:=Gold if job.main else (Red if job.days==1 else Ice)
 		var progress:String="%d/%d"%[job.amount,job.count]
 		if job.done:
-			progress="回基地"
+			progress="带回去" if job.deposit>0 else "回基地"
 			hue=Ice
 		elif not job.current:
 			progress=Guide.Areas[job.area]

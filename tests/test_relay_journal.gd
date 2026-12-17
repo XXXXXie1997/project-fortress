@@ -115,7 +115,17 @@ func capacity():
 	jobs = c.services.quests
 	assert(scrap()==1 and state.player.growth.xp==50 and not state.quests.active.has(Hunt))
 	var goods:Dictionary = inv.items_in(state,"bag").filter(func(i):return i.definition_id=="scrap")[0]
-	assert(inv.move(state, goods.id,"warehouse").ok and scrap()==3)
+	await kiosk()
+	await select_task(Fetch)
+	assert(shows_detail("仓库已存    1 / 2") and ledger.selected.stock.deposit==1)
+	await audit("split")
+	await use("打开背包")
+	await frames(10)
+	assert(not panel.visible and p.visible and p.remote_location()=="warehouse" and scrap()==1)
+	await click_at(item(goods.id),true)
+	await frames(6)
+	assert(scrap()==3 and inv.count(state,"scrap","bag")==0)
+	await dismiss()
 	await kiosk()
 	await select_task(Fetch)
 	assert(ledger.selected.ready and not command("确认交付").disabled)

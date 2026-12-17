@@ -43,9 +43,11 @@ func describe(id:String, terminal:bool, home:bool) -> Dictionary:
 	var amount:int = d.count
 	var progress:int = status.get("progress",0)
 	if done: progress = amount
+	var stock:={}
 	if active and d.objective == "deliver":
-		progress = mini(inv.count(s,d.target,"warehouse"),amount) if home else 0
-	var q := {"id":id, "key":key, "main":main, "done":done, "active":active,
+		stock=Guide.supplies(s,d.target,amount)
+		progress=mini(stock.stored,amount) if home else stock.found
+	var q := {"stock":stock,"id":id, "key":key, "main":main, "done":done, "active":active,
 		"instance":status.get("instance",0), "days":int(status.get("days_remaining",d.get("duration",-1))),
 		"expired":status.get("expired",false), "near":status.get("near_deadline",false),
 		"progress":progress, "total":amount,
@@ -86,10 +88,13 @@ func describe(id:String, terminal:bool, home:bool) -> Dictionary:
 			if terminal: q.action = "deliver"
 			else: q.reason = "请到任务终端交付"
 		elif not home and (progress >= amount or d.objective == "deliver"):
-			q.tag = "回基地交" if d.objective!="deliver" or Guide.supplies(s,d.target)>=amount else "还缺物资"
+			q.tag="回基地交"
+			if d.objective=="deliver":
+				if stock.deposit>0: q.tag="回去入库"
+				elif stock.found<amount: q.tag="还缺物资"
 		elif progress >= amount or d.objective == "deliver":
 			q.tag = "电量过高" if q.power_blocked else "暂时交不了"
-			if progress<amount: q.tag = "存进仓库" if Guide.supplies(s,d.target)>=amount else "还缺物资"
+			if progress<amount: q.tag = "存进仓库" if stock.deposit>0 else "还缺物资"
 	return q
 
 # Use the same targets as automatic charging, including installed weapon modules.
@@ -134,7 +139,7 @@ func purchase(q:Dictionary,trade:TradeService,target:String) -> Dictionary:
 
 func delivery_limit(d:Dictionary, progress:int, home:bool) -> String:
 	if d.objective != "deliver" and progress < d.count: return "目标尚未完成"
-	if not home: return "回基地后，把要交的物资存进仓库，再去任务终端。" if not d.materials.is_empty() else "回基地，到任务终端交任务。"
+	if not home: return "回基地，到任务终端交任务。"
 	for key in d.materials:
 		var need:int = d.materials[key]-inv.count(s,key,"warehouse")
 		if need <= 0: continue

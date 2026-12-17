@@ -24,18 +24,22 @@ static func action(d:Dictionary) -> String:
 static func collect(state:Dictionary, defs:Dictionary) -> Array:
 	var jobs := []
 	var here:String = state.expedition.get("map_id","") if state.expedition.get("active",false) else ""
-	for q in state.quests.active.values():
+	for id in state.quests.active:
+		var q:Dictionary=state.quests.active[id]
 		if q.deadline>0 and state.day>=q.deadline: continue
 		var d:Dictionary = defs[q.definition]
 		var amount:int = q.progress
+		var deposit:=0
 		if d.objective=="deliver":
-			amount = supplies(state,d.target)
+			var stock:=supplies(state,d.target,d.count)
+			amount=stock.found
+			deposit=stock.deposit
 		var done:bool = amount>=d.count
 		var main:bool = d.kind=="main"
 		var area:String = "" if d.objective=="kill" else d.region
 		var local := area==here or area.is_empty()
-		jobs.append({"name":action(d),"target":d.target,"objective":d.objective,"area":area,
-			"current":local,"done":done,"main":main,"days":int(q.deadline-state.day),
+		jobs.append({"id":id,"name":action(d),"target":d.target,"objective":d.objective,"area":area,
+			"current":local,"done":done,"deposit":deposit,"main":main,"days":int(q.deadline-state.day),
 			"amount":mini(amount,d.count),"count":int(d.count),"order":int(q.instance)})
 	jobs.sort_custom(func(a,b):
 		if a.done!=b.done: return not a.done
@@ -45,13 +49,16 @@ static func collect(state:Dictionary, defs:Dictionary) -> Array:
 		return a.order<b.order)
 	return jobs
 
-# 只汇总任务所需数量，不暴露物品实例或操作入口。随身和已存入的都能用于交付。
-static func supplies(state:Dictionary, target:String) -> int:
-	var count := 0
+# 找齐就不必再搜，但任务终端只从仓库扣除物资。
+static func supplies(state:Dictionary, target:String, required:int) -> Dictionary:
+	var stored:=0
+	var carried:=0
 	for item in state.items.values():
-		if item.definition_id==target and item.container_id in ["bag","warehouse"]:
-			count+=int(item.quantity)
-	return count
+		if item.definition_id!=target: continue
+		if item.container_id=="warehouse": stored+=int(item.quantity)
+		elif item.container_id=="bag": carried+=int(item.quantity)
+	var found:=mini(stored+carried,required)
+	return {"found":found,"stored":stored,"carried":carried,"deposit":maxi(0,required-stored) if found==required else 0}
 
 # 只提示尚可调查的来信。已有证据就能回信，不能再引导玩家去重复调查。
 static func letter_lead(state:Dictionary,jobs:Array,region:String)->String:
