@@ -68,7 +68,13 @@ func update(arena:Node2D,dt:float):
 		if not radio and not driver:
 			clear()
 			return
-		target=Vector2(objective.position[0],objective.position[1])
+		if not origin.is_finite():
+			target=Vector2(objective.position[0],objective.position[1])
+			# 固定维修坪从入口侧靠近，在林秋身旁停下。留出抵达误差，仍须满足交谈视线。
+			if driver:
+				var beside:=target+Vector2.LEFT*40.
+				if arena.clear_line(beside,target,41) and straight(arena.get_world_2d().direct_space_state,beside,target):
+					target=beside
 	elif not objective.is_empty():
 		var layer=arena.geometry.scenery.indicators
 		var job:Dictionary=layer.current_task(objective.quest_target)

@@ -28,6 +28,10 @@ func second_day():
 	await snapshot("depot")
 	await key(KEY_M)
 	await walk_line()
+	var person:Array=shell.arena.projection.project_array(Road.waiting(state).logical_position)
+	var gap:Vector2=Vector2(person[0],person[1])-shell.arena.player.position
+	print("TALK offset=",gap," distance=",gap.length())
+	assert(absf(gap.x)>=36. and gap.length()<70.)
 	await snapshot("meet")
 	assert(shell.near_candidate()==Road.DRIVER)
 	await key(KEY_F)
