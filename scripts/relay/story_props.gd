@@ -31,6 +31,69 @@ static func plate(parent:Node3D) -> Node3D:
 	block(sign,Vector3(.154,-.16,.078),Vector3(.045,.1,.018),ink)
 	return sign
 
+# Bake the two states into static vertex-coloured meshes for the field cutaway shader.
+static func board_mesh(stage:Node3D,parts:Node3D,origin:Vector3) -> MeshInstance3D:
+	var surface:=SurfaceTool.new()
+	surface.begin(Mesh.PRIMITIVE_TRIANGLES)
+	for part:MeshInstance3D in parts.find_children("*","MeshInstance3D",true,false):
+		var pose:=part.transform
+		var node:=part.get_parent()
+		while node!=parts:
+			pose=node.transform*pose
+			node=node.get_parent()
+		var arrays:=part.mesh.surface_get_arrays(0)
+		var color:Color=part.mesh.material.albedo_color.srgb_to_linear()
+		for index in arrays[Mesh.ARRAY_INDEX]:
+			surface.set_color(color)
+			surface.set_normal((pose.basis*arrays[Mesh.ARRAY_NORMAL][index]).normalized())
+			surface.add_vertex(pose*arrays[Mesh.ARRAY_VERTEX][index])
+	parts.free()
+	var model:=MeshInstance3D.new()
+	model.mesh=surface.commit()
+	model.position=origin
+	model.rotation.y=.46
+	model.scale=Vector3.ONE*.89
+	stage.add_child(model)
+	stage.hide_when_near(model)
+	return model
+
+static func roadside_board(stage:Node3D,origin:Vector3) -> Dictionary:
+	var frame:=Node3D.new()
+	for side in [-1,1]:
+		block(frame,Vector3(.48*side,.51,-.11),Vector3(.11,1.02,.12),Color("45352b"))
+		block(frame,Vector3(.48*side,.09,0),Vector3(.18,.16,.54),Color("47413a"))
+	for i in 4:
+		block(frame,Vector3(.012*(i%2),.32+i*.195,0),Vector3(1.24-.035*(i%3),.186,.093),
+			Color("644a39") if i%2 else Color("594234"))
+	for side in [-1,1]:
+		for y in [.32,.905]:
+			block(frame,Vector3(side*.48,y,.052),Vector3(.041,.041,.023),Color("929078"))
+	var wood:=board_mesh(stage,frame,origin)
+	wood.name="RoadsideBoard"
+	var luggage:=Node3D.new()
+	var sign:=keepsake(luggage,"plate")
+	sign.position=Vector3(.06,.595,.103)
+	sign.scale=Vector3.ONE*.99
+	var roll:=block(luggage,Vector3(-.2,.14,.25),Vector3(.73,.25,.31),Color("727055"))
+	block(roll,Vector3(0,.11,0),Vector3(.71,.07,.22),Color("83805f"))
+	for side in [-1,1]:
+		block(roll,Vector3(side*.22,.013,0),Vector3(.063,.285,.33),Color("413329"))
+	var enamel:=board_mesh(stage,luggage,origin)
+	enamel.name="RoadsidePlate"
+	var drawing:=Node3D.new()
+	var chalk:=Color("fff0c2")
+	for side in [-1,1]:
+		var slope:=block(drawing,Vector3(.196*side,.775,.064),Vector3(.515,.047,.016),chalk)
+		slope.rotation.z=-side*.59
+		block(drawing,Vector3(.287*side,.507,.064),Vector3(.044,.385,.016),chalk)
+		block(drawing,Vector3(.074*side,.438,.064),Vector3(.04,.212,.016),chalk)
+	block(drawing,Vector3(0,.334,.064),Vector3(.61,.044,.016),chalk)
+	block(drawing,Vector3(0,.544,.064),Vector3(.188,.04,.016),chalk)
+	block(drawing,Vector3(.233,.824,.064),Vector3(.058,.209,.016),chalk)
+	var house:=board_mesh(stage,drawing,origin)
+	house.name="ChalkHouse"
+	return {"plate":enamel,"chalk":house,"wood":wood}
+
 static func stop(parent:Node3D) -> Dictionary:
 	var pole := Node3D.new()
 	parent.add_child(pole)

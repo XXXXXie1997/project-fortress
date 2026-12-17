@@ -21,13 +21,21 @@ func run():
 	await reload_scene()
 	var person:Dictionary=state.world.recruitment.candidates[Lost]
 	var location:Vector2=a.projection.logical_to_world(Vector2(person.logical_position[0],person.logical_position[1]))
-	a.player.position=location
-	await frames(9)
+	a.player.position=location+Vector2(46,20)
+	await frames(18)
+	var site:Dictionary=a.geometry.scenery.roadside
+	assert(site.plate.visible and not site.chalk.visible)
+	await snapshot("waiting")
 	await hotkey(KEY_F)
-	assert(contains_line("门牌"))
+	assert(contains_line("17 号门牌") and contains_line("小屋"))
 	await snapshot("met")
+	await click_option("暂不邀请")
+	assert(site.plate.visible and not site.chalk.visible and People.records(state).is_empty())
+	await hotkey(KEY_F)
 	await click_option("邀请加入基地")
 	assert(state.world.recruitment.candidates[Lost].accepted)
+	assert(not site.plate.visible and site.chalk.visible)
+	await snapshot("chalk")
 	await exit_field()
 	await hotkey(KEY_M)
 	var map=a.hud.navigator
@@ -51,10 +59,21 @@ func run():
 	await hotkey(KEY_F1)
 	await click_option("城郊")
 	await reload_scene()
-	a.player.position=location
-	await frames(10)
+	a.player.position=location+Vector2(46,20)
+	await frames(18)
 	assert(shell.near_candidate().is_empty() and state.world.recruitment.candidates[Lost].accepted)
+	site=a.geometry.scenery.roadside
+	assert(not site.plate.visible and site.chalk.visible and "粉笔" in People.text(state,"plate"))
 	await snapshot("revisit")
+	assert(c.shutdown().ok and c.restore().ok)
+	await reload_scene()
+	site=a.geometry.scenery.roadside
+	assert(not site.plate.visible and site.chalk.visible)
+	assert(site.wood.get_parent().find_children("RoadsideBoard","MeshInstance3D",true,false).size()==1)
+	await snapshot("restored")
+	await hotkey(KEY_F)
+	assert(a.hud.inventory_panel.visible and a.hud.inventory_panel.box_id=="starter_cache")
+	await hotkey(KEY_ESCAPE)
 	await exit_field()
 	assert(state.base.residents.size()==1)
 	# Two visitors share a name. Only the first owns the handwritten tag.

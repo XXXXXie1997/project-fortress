@@ -1,6 +1,7 @@
 extends RefCounted
 ## A prop represents one resident's recorded history, not an inventory item.
 const Road = preload("res://scripts/game/session/road_story.gd")
+const PLATE_OWNER := "field:suburbs:survivor_1"
 const Stories = {
 	"ticket":{
 		"name":"林秋", "object":"回程车票",
@@ -9,8 +10,8 @@ const Stories = {
 		"watch":"「我以前开末班车，最怕终点站一盏灯都没有。」"},
 	"plate":{
 		"name":"迷路的幸存者", "object":"旧门牌",
-		"met":"他在路边捡起一块门牌，先擦掉了上面的泥。",
-		"join":"他把路边捡来的旧门牌钉在任务终端旁，17 号朝外。",
+		"met":"他擦了擦捡来的 17 号门牌。「要是有地方住了，我就在这块板上画间小屋。」",
+		"join":"路边的木板上多了一间粉笔画的小屋。那块 17 号旧门牌，如今挂在任务终端旁。",
 		"watch":"「站了一夜才看清。这边的门牌也少了一个角。」"},
 	"tag":{
 		"name":"来访的幸存者", "object":"手写仓签",
@@ -21,7 +22,7 @@ const Stories = {
 
 static func category(source:String) -> String:
 	if source == Road.DRIVER: return "ticket"
-	if source == "field:suburbs:survivor_1": return "plate"
+	if source == PLATE_OWNER: return "plate"
 	if source.begins_with("visitor:"): return "tag"
 	return ""
 

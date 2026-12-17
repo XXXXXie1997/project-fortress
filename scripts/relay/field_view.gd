@@ -17,6 +17,8 @@ var indicators
 const Details = preload("res://scripts/relay/story_props.gd")
 var road_sign:Dictionary
 var freight_clock:Node3D
+const People=preload("res://scripts/game/session/resident_memories.gd")
+var roadside:Dictionary={}
 var signal_time := 0.
 
 func setup(map:Node2D):
@@ -64,6 +66,12 @@ func encounter(node:Node):
 
 func add_landmarks():
 	var data:Dictionary=arena.catalog[geometry.content.id]
+	if data.id=="suburbs":
+		var owner:Dictionary=arena.state.world.get("recruitment",{}).get("candidates",{}).get(People.PLATE_OWNER,{})
+		if not owner.is_empty():
+			var point:Vector2=arena.projection.logical_to_world(Vector2(owner.logical_position[0],owner.logical_position[1]))
+			roadside=Details.roadside_board(stage,stage.flat(point)+Vector3(-1.67,.055,.38))
+			update_board()
 	for id in data.points:
 		var entry:Dictionary=data.points[id]
 		landmarks[id]=add_prop(entry.kind,Vector2(entry.position[0],entry.position[1]))
@@ -83,6 +91,11 @@ func add_landmarks():
 					indicators.clinic_door=threshold
 					Details.clinic_entrance(stage,stage.flat(threshold),night)
 					break
+
+func update_board():
+	var joined:bool=People.PLATE_OWNER in arena.state.base.get("recruited_sources",[])
+	roadside.plate.visible=not joined
+	roadside.chalk.visible=joined
 
 func add_prop(id:String,point:Vector2)->Node2D:
 	var anchor:=Node2D.new()
@@ -142,6 +155,7 @@ func _process(dt:float):
 			if is_instance_valid(actor):sample(actor,actor.kind,dt)
 	surface.size=get_viewport_rect().size
 	stage.update_field(dt)
+	if not roadside.is_empty():update_board()
 	if freight_clock: freight_clock.visible=not arena.state.world.get("clock_taken",false)
 	if not road_sign.is_empty():
 		signal_time += dt
