@@ -188,6 +188,11 @@ func mark(id:String,kind:String,where:Array,title:String,tag:String="",locked:=f
 	labels.append({"id":id,"kind":kind,"icon":icon,"point":point_for(where),"text":Type[kind]+" · "+title,
 		"title":title,"color":Tones[icon],"tag":tag})
 
+func mark_story(id:String,where:Array,title:String,tag:String):
+	var tracking:bool=home_path.order==home_path.STORY and home_path.objective.get("id")==id
+	mark(id,"objective",where,title,"指路中" if tracking else tag)
+	labels.back().merge({"active":true,"objective":{"id":id,"position":where},"order":home_path.STORY})
+
 func read_markers():
 	labels.clear()
 	label_rects.clear()
@@ -214,15 +219,12 @@ func read_markers():
 	if id=="suburbs" and Guide.Road.signal_known(arena.state):
 		for event in territory.events:
 			if event.id!=Guide.Road.STOP:continue
-			var tracking:bool=home_path.order==home_path.RADIO
-			mark(event.id,"objective",event.position,"十七路电台","指路中" if tracking else "可选 · 收听")
-			labels.back().merge({"active":true,"objective":event,"order":home_path.RADIO})
+			mark_story(event.id,event.position,"十七路电台","可选 · 收听")
 			break
 	var driver:=Guide.Road.waiting(arena.state)
 	var at_depot:bool=driver.get("map_id")=="armory"
 	if id=="armory" and at_depot:
-		mark(driver.id,"objective",arena.projection.project_array(driver.logical_position),"东侧维修坪","林秋")
-		labels.back().active=true
+		mark_story(driver.id,arena.projection.project_array(driver.logical_position),"维修坪·林秋","交谈")
 	for key in world.death_bags:
 		var bag:Dictionary=world.death_bags[key]
 		if bag.map_id!=id:continue
@@ -313,6 +315,7 @@ func draw_mini():
 		var returning:bool=home_path.objective.is_empty()
 		glyph(Vector2(24,144),"extraction" if returning else "objective")
 		var destination:String="撤离回基地" if returning else home_path.title
+		if home_path.objective.get("id")==Guide.Road.DRIVER:destination="找林秋"
 		text_at(Vector2(44,151),destination if not home_path.points.is_empty() else "暂时无法指路",route_color(),17,true,136)
 	text_at(Vector2(184,151),"M",Gold,16,true)
 	draw_texture(preload("res://scripts/relay/signals.gd").icon("chart"),Vector2(213,133))

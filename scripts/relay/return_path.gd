@@ -2,7 +2,7 @@ extends RefCounted
 ## 玩家主动开启的撤离或调查指引。只查询静态地图，不把敌人当作路障。
 const Road=preload("res://scripts/game/session/road_story.gd")
 # 非任务路线不使用任务实例编号，-1 为撤离或未选。
-const RADIO:=-2
+const STORY:=-2
 var region:=""
 var target:=Vector2.ZERO
 var objective:Dictionary={}
@@ -62,8 +62,10 @@ func update(arena:Node2D,dt:float):
 		clear()
 		return
 	if not arena.ready_world or arena.loaded_map!=region or not is_instance_valid(arena.geometry):return
-	if order==RADIO:
-		if region!="suburbs" or objective.id!=Road.STOP or not Road.signal_known(arena.state):
+	if order==STORY:
+		var radio:bool=region=="suburbs" and objective.id==Road.STOP and Road.signal_known(arena.state)
+		var driver:bool=region=="armory" and objective.id==Road.DRIVER and Road.waiting(arena.state).get("map_id")==region
+		if not radio and not driver:
 			clear()
 			return
 		target=Vector2(objective.position[0],objective.position[1])
@@ -150,7 +152,7 @@ func draw_field(layer:Control,color:Color):
 	if points.is_empty():return
 	var canvas:Transform2D=layer.arena.get_canvas_transform()
 	var at:Vector2=canvas*layer.arena.player.position/layer.factor
-	if points.size()==1 and (objective.is_empty() or order==RADIO):
+	if points.size()==1 and (objective.is_empty() or order==STORY):
 		var goal:Vector2=canvas*target/layer.factor
 		if Rect2(32,82,1216,520).has_point(goal):
 			var ring:=PackedVector2Array()
