@@ -36,6 +36,7 @@ func boundaries(mode:String) -> bool:
 	var bid := Receiver.offer(s)
 	assert(bid.enabled and bid.code=="survey_meter")
 	var preview := Dusk.assess(s,sv.cycle,bid.fee)
+	assert(preview.cost==4 and preview.remaining==0)
 	assert(preview.store==4 and preview.power==8 and preview.rating=="critical")
 	assert(Dusk.assess(s,sv.cycle).rating=="advantage" and original==WorldState.encode(s))
 	var forged := bid.duplicate()
@@ -99,9 +100,11 @@ func compare(kind:String) -> bool:
 			var order := Receiver.offer(s) if is_same(s,paid) else {}
 			var before:float = s.base.energy_store.energy
 			var fee:int = order.get("fee",0)
+			var plan:=Dusk.assess(s,sv.cycle,fee)
 			assert(sv.cycle.begin_night(s,"rest",true,"","",order).ok)
 			assert(before-fee==s.cycle.night.snapshot.base.energy_store.energy)
 			assert(sv.cycle.finish_night(s).held)
+			assert(s.cycle.last_report.automatic==plan.cost and s.cycle.last_report.after==plan.remaining)
 			cost+=fee
 		assert(paid.rng_state==without.rng_state and paid.items==without.items)
 		assert(paid.base.energy_store.energy<=without.base.energy_store.energy)

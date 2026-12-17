@@ -72,12 +72,13 @@ func ratings():
 	sample.base.energy_store.energy=4
 	assert(Dusk.assess(sample,cycle).rating=="critical")
 	sample.base.energy_store.energy=3.99
-	assert(Dusk.assess(sample,cycle).rating=="weak")
+	assert(Dusk.assess(sample,cycle).rating=="weak" and Dusk.precise(3.99)=="3.99")
 	sample.base.energy_store.energy=6
 	assert(Dusk.assess(sample,cycle).rating=="advantage")
 	for b in sample.base.buildings.values():
 		if b.type=="warehouse": b.durability=0
 	var dead:=Dusk.assess(sample,cycle)
+	assert(dead.cost==0 and dead.remaining==6)
 	assert(dead.usable==0 and dead.store==6 and dead.power==0 and not dead.station)
 	await branch(copy)
 	await hotkey(KEY_F2)
@@ -86,6 +87,76 @@ func ratings():
 	await press(find_button(shell.rows,"确认行动"))
 	await mounted()
 	assert(state.day==2 and state.cycle.results["night:1"].held and state.cycle.results["night:1"].energy_spent==5)
+
+func receiver():
+	var copy:=baseline.duplicate(true)
+	assert(not c.services.building.build(copy,"turret",[13,7],Rect2i(0,0,24,18)).is_empty())
+	copy.world.get_or_add("story",{})["clinic"]={"day":1,"period":"day"}
+	copy.base.energy_store.energy=16
+	await branch(copy)
+	var original:=WorldState.encode(state)
+	await hotkey(KEY_F2)
+	await inspect_dusk("before-fee")
+	assert(has_line("15 → 8") and has_line("发电前剩余"))
+	var view=shell.rows.get_child(1)
+	assert(view.plan.cost==5 and view.plan.remaining==11)
+	await press(find_button(shell.rows,"收录"))
+	await frames(10)
+	view=shell.rows.get_child(1)
+	assert(view.plan.cost==4 and view.plan.remaining==0 and view.order.fee==12)
+	assert(original==WorldState.encode(state) and not has_line("居民可能阵亡"))
+	await snapshot("after-fee")
+	await press(find_button(shell.rows,"取消收录"))
+	await frames(10)
+	await inspect_dusk("reset-fee")
+	await hotkey(KEY_ESCAPE)
+	assert(original==WorldState.encode(state))
+	await hotkey(KEY_F1)
+	await inspect_dusk("manual-fee")
+	assert(not has_line("发电前剩余") and has_line("实战"))
+	await hotkey(KEY_ESCAPE)
+	for off in [false,true]:
+		copy.base.energy_store.energy=16 if off else 11
+		if off:
+			for b in copy.base.buildings.values():
+				if b.type=="warehouse":b.durability=0
+		await branch(copy)
+		await hotkey(KEY_F2)
+		await inspect_dusk("offline" if off else "short")
+		assert(find_button(shell.rows,"停电" if off else "供电不足").disabled)
+		assert(has_line("修好仓库能源站" if off else "还差 1 电"))
+		await hotkey(KEY_ESCAPE)
+
+func has_line(fragment:String)->bool:
+	for label in shell.rows.find_children("*","Label",true,false):
+		if label.text.contains(fragment):return true
+	return false
+
+# Deliberately combine the longest warning, quest and threat summaries.
+func crowded_preview():
+	var copy:=baseline.duplicate(true)
+	copy.day=5
+	copy.quests.refresh_day=5
+	copy.world.get_or_add("story",{})["clinic"]={"day":5,"period":"day"}
+	assert(c.services.quests.accept(copy,"main_1",true).ok)
+	for id in ["daily_meter","daily_water","daily_camp","daily_scrap","daily_kill"]:
+		var key="daily:5:"+id
+		copy.quests.offers[key]=id
+		assert(c.services.quests.accept(copy,key,true).ok)
+	for b in copy.base.buildings.values():
+		if b.type in ["generator","trade","quest","technology"]:b.durability=0
+	assert(cycle.threat.schedule(copy,"distress",false,false))
+	copy.quests.pending_stages.append({"effective_day":6,"stage":2,"id":"manual-test"})
+	copy.base.energy_store.energy=15.99
+	await branch(copy)
+	shell.confirm_night("explore","suburbs","south",true)
+	await frames(18)
+	var v=shell.rows.get_child(1)
+	assert(root.get_visible_rect().encloses(shell.panel.get_global_rect()))
+	assert(v.plan.warning and v.order.fee==12 and v.plan.surge and v.plan.broadcast)
+	assert(has_line("3.99") and has_line("查农棚水表"))
+	await snapshot("mixed")
+	await hotkey(KEY_ESCAPE)
 
 func dates():
 	var copy:=baseline.duplicate(true)
@@ -176,6 +247,8 @@ func run():
 	await snapshot("start")
 	await controls()
 	await ratings()
+	await receiver()
+	await crowded_preview()
 	await dates()
 	await compare_paths()
 	print("RELAY_DUSK_PASS paths=3 icons=40 ratings=3 periodic=36 stage=1->2 event=3 ",root.size)

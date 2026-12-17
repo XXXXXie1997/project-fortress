@@ -4,7 +4,7 @@ extends HBoxContainer
 const Screen = preload("res://scripts/relay/screen.gd")
 const Layout = preload("res://scripts/relay/blueprints.gd")
 const Works = preload("res://scripts/relay/works.gd")
-const Ratings := {"weak":"劣势","critical":"临界","advantage":"优势"}
+const Ratings := {"weak":"吃力","critical":"势均力敌","advantage":"占优"}
 const Dim := Color("aec1bb")
 const Danger := Color("ff9778")
 var plan:Dictionary
@@ -24,6 +24,7 @@ static func assess(s:Dictionary, cycle:DayCycle, fee:=0) -> Dictionary:
 	var snap := cycle.defense.capture(s,signals.enemy,"preview")
 	snap.base.energy_store.energy -= fee
 	var score := cycle.defense.evaluate(snap)
+	var cost := cycle.defense.automatic_cost(snap,score)
 	var station := false
 	var turrets := 0
 	var residents := 0
@@ -37,10 +38,10 @@ static func assess(s:Dictionary, cycle:DayCycle, fee:=0) -> Dictionary:
 	if not station: reason = "能源站停用，无法供电"
 	elif score.raw_power <= 0: reason = "暂无可用居民或炮塔"
 	elif score.energy <= 0: reason = "基地储能已耗尽"
-	elif score.raw_power > score.power: reason = "电不够，防守会变弱"
+	elif score.raw_power > score.power: reason = "电力只够发挥 %s 战力" % precise(score.power)
 	elif score.rating == "weak": reason = "防守力量不足"
-	elif score.rating == "critical": reason = "双方战力接近"
-	else: reason = "基地战力占优"
+	elif score.rating == "critical": reason = "双方都有机会取胜"
+	else: reason = "能发挥全部战力"
 	var day:int = s.day
 	var stage:int = s.get("threat",{}).get("stage",1)
 	var next:int = stage
@@ -49,6 +50,7 @@ static func assess(s:Dictionary, cycle:DayCycle, fee:=0) -> Dictionary:
 	var gate:Dictionary = snap.base.shield
 	return {"rating":score.rating,"label":Ratings[score.rating],"power":score.power,
 		"raw":score.raw_power,"enemy":snap.enemy_power,"usable":score.energy,
+		"cost":cost,"remaining":snap.base.energy_store.energy-cost,
 		"store":snap.base.energy_store.energy,"shield":gate.energy,"maximum":gate.capacity,
 		"turrets":turrets,"residents":residents,"reason":reason,"station":station,
 		"day":day,"stage":stage,"tomorrow":next,"surge":signals.surge,"disturbance":signals.disturbance,
@@ -77,6 +79,30 @@ static func tone(view:Dictionary) -> Color:
 
 static func number(value:float) -> String:
 	return String.num(value,1).trim_suffix(".0")
+
+# Keep 3.99 distinct from the 4.00 rating threshold.
+static func precise(value:float) -> String:
+	return number(value) if is_equal_approx(value,snappedf(value,.1)) else String.num(value,2)
+
+func receiver_hint(host:Control):
+	if not offer.enabled:
+		var reason := "先修好仓库能源站，才能收录。"
+		if plan.station: reason = "还差 %s 电才能收录。"%precise(offer.fee-plan.store)
+		caption(host,reason,Danger,16)
+		return
+	var selected := not order.is_empty()
+	var cycle:DayCycle = shell.coordinator.services.cycle
+	var state:Dictionary = shell.coordinator.state
+	var free := assess(state,cycle) if selected else plan
+	var paid := plan if selected else assess(state,cycle,offer.fee)
+	var note := "收录后剩 %s 电，自动防守战力不变。"%precise(paid.store)
+	var hue := Dim
+	if paid.power<free.power:
+		note = "收录后战力 %s → %s　%s → %s"%[precise(free.power),precise(paid.power),free.label,paid.label]
+		if free.rating==paid.rating: note = "收录后战力 %s → %s，仍然%s。"%[precise(free.power),precise(paid.power),paid.label]
+		hue = tone(paid) if paid.rating!=free.rating else Screen.AMBER
+	caption(host,note,hue,16)
+	caption(host,"确认行动才扣电，守住后按 J 查看记录。",Dim,16)
 
 func caption(host:Control,text:String,color:=Dim,px:=17):
 	var line := Screen.line(host,text,color,px)
@@ -110,30 +136,30 @@ func setup(session, action:String, map_id:String, point:String, receive:=false):
 	var right := layout.plate(self, Vector2(468,454))
 	var tint := tone(plan)
 	layout.line(left,"第 %d 天    /    怪潮等级 %d" % [plan.day,plan.stage],Screen.PAPER,21,true)
-	reading(left,"基地战力",number(plan.power),"manual",tint)
-	reading(left,"怪潮战力",number(plan.enemy),"wave",Screen.AMBER)
+	reading(left,"自动防守战力",precise(plan.power),"manual",tint)
+	reading(left,"怪潮战力",precise(plan.enemy),"wave",Screen.AMBER)
 	reading(left,"存活居民  /  可用炮塔","%d 人    /    %d 座" % [plan.residents,plan.turrets],"resident")
-	reading(left,"付费后可用  /  总储能" if not order.is_empty() else "可用储能  /  总储能","%s  /  %s" % [number(plan.usable),number(plan.store)],"station",Screen.ICE)
+	var power_label := "收录后可用" if not order.is_empty() else "可用电量"
+	var available := precise(plan.usable) if plan.station else "0  /  存有 %s"%precise(plan.store)
+	reading(left,power_label,available,"power",Screen.ICE if plan.usable>0 else Danger)
 	reading(left,"护盾门","%s  /  %s" % [number(plan.shield),number(plan.maximum)],"shield",Screen.ICE if plan.shield else Screen.AMBER)
 	if not offer.is_empty():
 		var prefix := "收录" if order.is_empty() else "取消收录"
-		if not offer.enabled: prefix = "供电不足"
+		if not offer.enabled: prefix = "供电不足" if plan.station else "停电"
 		var pick:Button = shell.button("%s  %s   ·   %d 电" % [prefix,offer.title,offer.fee],toggle_receiver)
 		pick.disabled = not offer.enabled
 		pick.reparent(left,false)
-		Works.decorate(pick,"station")
-		if order.is_empty():
-			caption(left,"确认行动才扣电。守住基地，明早就能看。",Screen.AMBER,16)
-		else:
-			var before := assess(shell.coordinator.state,shell.coordinator.services.cycle)
-			caption(left,"储能 %s → %s　　战力 %s → %s" % [number(before.store),number(plan.store),number(before.power),number(plan.power)],Screen.AMBER,16)
+		Works.decorate(pick,"station" if order.is_empty() else "approve")
+		if not order.is_empty():
+			pick.add_theme_stylebox_override("normal",Screen.flat(Color("18413f"),Screen.ICE,14))
+		receiver_hint(left)
 	spacer(left)
-	layout.line(left,"自动防守    %s    /    %s" % [plan.label,plan.reason],tint,18,true)
-	caption(left,"自动防守靠居民和炮塔，电不够就会变弱。\n你的装备不算在内，护盾用自己的电。")
+	layout.line(left,"自动防守  %s  /  %s" % [plan.label,plan.reason],tint,18,true)
+	caption(left,"只计算居民和炮塔。护盾单独供电。",Dim,16)
 	var top := HBoxContainer.new()
 	top.add_theme_constant_override("separation", 12)
 	right.add_child(top)
-	Works.badge(top,Works.icon(mode),64)
+	Works.badge(top,Works.icon(mode),48)
 	var explore := mode == "explore"
 	layout.line(top, {"explore":"夜间探索","manual":"亲自守夜","rest":"自动休息"}[mode],Screen.PAPER,24,true).vertical_alignment = VERTICAL_ALIGNMENT_CENTER
 	if explore:
@@ -141,18 +167,29 @@ func setup(session, action:String, map_id:String, point:String, receive:=false):
 		layout.line(right, "%s    /    %s" % [map.title,map.points[spawn].get("label","已知起点")], Screen.ICE,19,true)
 		var guide = preload("res://scripts/relay/objective_guide.gd")
 		var goals:String = guide.destination(shell.coordinator.state,guide.collect(shell.coordinator.state,shell.coordinator.services.quests.config.definitions),region)
-		if not goals.is_empty(): caption(right,goals,Screen.AMBER,17)
-		caption(right,"今晚基地会自己防守。你带回来的物资，明早才能用。",Screen.PAPER)
+		if not goals.is_empty():
+			var route := HFlowContainer.new()
+			route.add_theme_constant_override("h_separation",16)
+			route.add_theme_constant_override("v_separation",2)
+			right.add_child(route)
+			for goal in goals.split("  ·  "):
+				Screen.line(route,goal,Screen.AMBER,17)
+		caption(right,"基地自动防守。带回的物资明早能用。",Screen.PAPER)
 	elif mode=="manual":
-		caption(right,"你亲自守夜。要是倒下，基地就会自动防守。",Screen.PAPER)
+		caption(right,"耗电看实战。要是你倒下，基地会接手防守。",Screen.PAPER)
 	else:
-		caption(right,"你休息一晚，基地自动防守。守住就能过到明早。",Screen.PAPER)
+		caption(right,"你休息一晚，基地自动防守。",Screen.PAPER)
+	if mode!="manual":
+		var remaining := "发电前剩余" if plan.station else "停用中的存电"
+		reading(right,"防守用 %s 电"%precise(plan.cost),"%s %s 电"%[remaining,precise(plan.remaining)],
+			"power",Screen.ICE if plan.station and plan.remaining>0 else Danger)
 	if not signs(plan).is_empty(): caption(right, signs(plan), Screen.AMBER)
-	if plan.warning: caption(right, "基地快守不住了，先修好受损的建筑。",Danger)
+	if plan.warning: caption(right, "基地快守不住了，先修建筑再守夜。",Danger)
 	match plan.rating:
-		"weak": caption(right, "自动防守很吃力，注意保护建筑。" if mode=="manual" else "基地可能守不住。取消后可以加固基地，或按 F1 亲自守夜。",Danger,18)
-		"critical": caption(right, "双方实力接近。居民可能阵亡，建筑也可能受损。",Screen.AMBER)
-		"advantage": caption(right, "我们占上风。守夜还会用电，建筑也可能受损。",Screen.ICE)
+		"weak":
+			if not plan.warning: caption(right, "自动防守很吃力，注意保护建筑。" if mode=="manual" else "可能守不住。可取消后按 F1 亲自守夜。",Danger,18)
+		"critical": caption(right, "居民可能阵亡，建筑也可能受损。" if plan.residents>0 else "双方实力接近，建筑可能严重受损。",Screen.AMBER)
+		"advantage": caption(right, "左侧战力只算自动防守，没算上你。" if mode=="manual" else "我们占上风，建筑仍可能受损。",Screen.ICE)
 	spacer(right)
 	var commit:Button = shell.button("确认行动    /    接受风险" if plan.rating=="weak" else "确认行动", submit, true)
 	commit.reparent(right, false)

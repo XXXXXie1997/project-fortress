@@ -21,13 +21,17 @@ func evaluate(snapshot: Dictionary) -> Dictionary:
 	var power := minf(raw, usable / float(config.energy_per_power))
 	var ratio := power / maxf(0.01, float(snapshot.enemy_power))
 	return {"power":power,"raw_power":raw,"energy":usable,"rating":"advantage" if ratio >= 1.2 else ("critical" if ratio >= 0.8 else "weak")}
+# Independent of the win roll. Previewing this figure never resolves a battle.
+func automatic_cost(snapshot: Dictionary, assessment: Dictionary) -> float:
+	return minf(float(snapshot.base.energy_store.energy), minf(assessment.power, snapshot.enemy_power) * float(config.energy_per_power))
+
 func resolve(snapshot: Dictionary) -> Dictionary:
 	var out := snapshot.duplicate(true)
 	var assessment := evaluate(snapshot)
 	var rng := RandomNumberGenerator.new()
 	rng.state = int(snapshot.rng_state)
 	var winning: bool = assessment.rating == "advantage" or assessment.power >= snapshot.enemy_power * rng.randf_range(0.85, 1.15)
-	var spent := minf(float(out.base.energy_store.energy), minf(assessment.power, snapshot.enemy_power) * float(config.energy_per_power))
+	var spent := automatic_cost(snapshot,assessment)
 	out.base.energy_store.energy -= spent
 	var destroyed: Array = []
 	# 护盾是独立耐久；仅消耗已有护盾，不从能源站自动补充。
