@@ -322,13 +322,37 @@ func build_cards(ui,strip:Control,original:Array):
 	if not gap.is_empty(): needed += "    /    "+shortage(estimate.price,stock,carried,gap)
 	if amount==0: needed = "所有设施完好"
 	if not ready: needed = "清晨或黄昏才能维修"
-	line(service_card,"受损设施  %d / %d"%[amount,stats.buildings.size()],LabelInk,18,true)
-	line(service_card,needed,Screen.ICE if can_fix else (Screen.AMBER if amount else Subtle)).size_flags_vertical=Control.SIZE_EXPAND_FILL
+	var option:=Maintenance.power_option(ui.state,estimate)
+	var heading:="受损设施  %d / %d"%[amount,stats.buildings.size()]
+	var actions:Control=service_card
+	var can_prioritize:=false
+	if not option.is_empty():
+		heading="全修 %d 处　%s"%[amount,cost(ui,estimate.price)]
+		var price:Dictionary=option.bill.price
+		var missing:String=ui.missing_materials(price)
+		can_prioritize=ready and missing.is_empty()
+		needed="%s %d 废料"%[option.title,price.scrap]
+		if not ready:needed="清晨或黄昏才能维修"
+		elif not missing.is_empty():
+			var left:int=price.scrap-stock-carried
+			needed+="　"+("先存入" if left<=0 else "缺%d"%left)
+	line(service_card,heading,LabelInk,18,true)
+	line(service_card,needed,Screen.ICE if can_fix or can_prioritize else (Screen.AMBER if amount else Subtle)).size_flags_vertical=Control.SIZE_EXPAND_FILL
+	if not option.is_empty():
+		actions=HBoxContainer.new()
+		service_card.add_child(actions)
 	var fix:Button=ui.button("一键修复",func():
 		var ok:=Maintenance.apply(ui.state,service,estimate)
-		ui.report(ok,"已修复 %d 座设施，消耗%s"%[amount,cost(ui,estimate.price)],"需要的材料变了，请再看一下维修费用。"),service_card)
+		ui.report(ok,"已修复 %d 座设施，消耗%s"%[amount,cost(ui,estimate.price)],"需要的材料变了，请再看一下维修费用。"),actions)
 	fix.disabled=not can_fix
-	move_button(fix,service_card,false,"service")
+	move_button(fix,actions,false,"service")
+	if not option.is_empty():
+		var priority:Button=ui.button("只修供电",func():
+			var ok:=Maintenance.apply(ui.state,service,option.bill,true)
+			ui.report(ok,"已修好%s，消耗%s"%[option.title,cost(ui,option.bill.price)],"材料或费用已变化，请重新确认。"),actions)
+		priority.disabled=not can_prioritize
+		priority.tooltip_text="只修好%s，消耗%s，其他设施保持原状。"%[option.title,cost(ui,option.bill.price)]
+		move_button(priority,actions,can_prioritize and not can_fix,"power")
 	var stores := plate(operations,Vector2(362,168))
 	var bin:Dictionary = ui.state.containers.warehouse
 	line(stores,"仓库  %d 级     /     %d × %d 格"%[stats.get("station_level",1),bin.width,bin.height],LabelInk,18,true)

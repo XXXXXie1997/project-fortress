@@ -58,6 +58,14 @@ func boundaries():
 
 func _init():
 	boundaries()
+	var boxes:={}
+	for box in sv.exploration.maps.suburbs.containers:
+		for entry in box.loot:
+			if entry.definition_id=="scrap":boxes[box.id]=entry.quantity
+	var bills:={}
+	var routes:={"民宅":boxes.starter_cache+boxes.cottage_box,"公路":boxes.starter_cache+boxes.road_parts,"三箱":boxes.starter_cache+boxes.cottage_box+boxes.road_parts}
+	var affordable:={}
+	var all_costs:=[]
 	var n:=256
 	for seed_id in range(1,n+1):
 		var s:Dictionary=Bundle.fresh(sv,seed_id).state
@@ -66,8 +74,24 @@ func _init():
 		assert(sv.quests.deliver(s,"main_1",true).ok)
 		assert(cycle.to_dusk(s) and cycle.begin_night(s,"rest",true).ok)
 		assert(cycle.finish_night(s).held and s.day==2 and s.threat.stage==2)
+		var core:=0
+		var total:=0
+		for b in s.base.buildings.values():
+			var bill:=int(BuildingService.repair_cost(b).get("scrap",0))
+			total+=bill
+			if b.type in ["warehouse","generator"]:core+=bill
+		var maintenance=preload("res://scripts/relay/maintenance.gd")
+		var offer:Dictionary=maintenance.power_option(s,maintenance.quote(s))
+		assert(offer.bill.price.scrap==core and offer.title=="仓库和电厂")
+		all_costs.append(total)
+		bills[core]=bills.get(core,0)+1
+		var loot:int=s.cycle.pending_loot["night:1"].scrap
+		for name in routes:
+			var budget:int=routes[name]+loot
+			if core<=budget:affordable[name]=affordable.get(name,0)+1
 		assert(cycle.to_dusk(s))
 		for kind in Cases:branch(s,kind)
+	print("COST ",bills," all=",all_costs.min(),"-",all_costs.max()," boxes=",routes," with loot=",affordable)
 	for kind in Cases:print(kind," ",counts[kind])
 	print("RISK_PASS seeds=",n)
 	quit()

@@ -69,6 +69,13 @@ static func repair_note(state:Dictionary, services:Dictionary, quote:Dictionary)
 	if stock+bag>=need:
 		if not can_store_bag(state,services):return text+"　先腾出仓库空间"
 		return text+"　背包有 %d，先存入仓库"%bag
+	var option:=Maintenance.power_option(state,quote)
+	if not option.is_empty():
+		var price:int=option.bill.price.scrap
+		var hint:="还缺 %d"%(price-stock-bag)
+		if stock>=price:hint="够修"
+		elif stock+bag>=price:hint="先存背包废料" if can_store_bag(state,services) else "先腾仓库"
+		return "全修 %d 废料　%s %d　%s"%[need,option.title,price,hint]
 	if bag>0:text+="　背包 %d"%bag
 	return text+"　还缺 %d"%(need-stock-bag)
 
@@ -252,7 +259,10 @@ static func show_report(shell, report:Dictionary) -> void:
 		if scrap>0:
 			label+="　含 %d 废料"%scrap
 			var state:Dictionary=shell.coordinator.state
-			var hint:=loot_hint(state,shell.coordinator.services,estimate.price)
+			var option:=Maintenance.power_option(state,estimate)
+			var priority:bool=not option.is_empty() and shell.coordinator.services.inventory.count(state,"scrap","warehouse")<option.bill.price.scrap
+			var hint:=loot_hint(state,shell.coordinator.services,option.bill.price if priority else estimate.price)
+			if priority and not hint.is_empty():hint="供电维修"+hint
 			if not hint.is_empty():label="待领战利品　含 %d 废料　%s"%[scrap,hint]
 		var loot:Button=shell.button(label,open_loot.bind(shell,report.id))
 		loot.reparent(footer,false)
