@@ -13,6 +13,19 @@ func current_task(target:String)->Dictionary:
 		if job.current and job.target==target and job.objective=="reach":return job
 	return {}
 
+func box_prompt(id:String)->String:
+	var label:String=Names.get(id,"遗留物" if id.begins_with("loot_") else "物资箱")
+	var box:Dictionary=arena.exploration.box(arena.state,id)
+	# 第一次打开时才排列箱内物品。没开过的箱子不提前显示内容。
+	if box.is_empty() or (box.get("grid_layout_version",0)<2 and box.revealed.is_empty()):
+		return "搜刮  "+label
+	var remaining:=false
+	for item:Dictionary in arena.state.items.values():
+		if item.container_id!=box.container_id:continue
+		if item.id not in box.revealed:return "继续搜  "+label
+		remaining=true
+	return label+("  ·  还有物资" if remaining else "  ·  已空")
+
 func prompt()->String:
 	var candidate:String=arena.session_context.shell.near_candidate()
 	if not candidate.is_empty():
@@ -36,7 +49,7 @@ func prompt()->String:
 			if world.death_bags.has(id):
 				var left:=maxi(0,int(world.death_bags[id].expires_day)-int(arena.state.day))
 				return "搜刮遗物袋    ·    剩 %d 天"%left
-			return "搜刮  "+Names.get(id,"遗留物" if id.begins_with("loot_") else "物资箱")
+			return box_prompt(id)
 		"travel":
 			if world.travel.has(map_id+":"+id):return "快速旅行    ·    每次 15 电"
 			var scrap:int=arena.inventory.count(arena.state,"scrap","bag")

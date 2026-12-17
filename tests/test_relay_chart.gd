@@ -171,7 +171,7 @@ func visibility():
 func focus():
 	var point:Dictionary=a.exploration.box(state,"starter_cache")
 	await jump(point.position)
-	assert(prompt().contains("路边物资箱"))
+	assert(prompt()=="搜刮  路边物资箱")
 	var data:Dictionary=state.world.recruitment.candidates
 	for id in ["one","two"]:
 		data[id]={"id":id,"name":"访客 "+id,"logical_position":[350,1590],"map_id":"suburbs","accepted":false,"hp":100,"power":1}
@@ -194,6 +194,8 @@ func focus():
 	await tap("interact")
 	assert(hud.inventory_panel.visible and hud.inventory_panel.box_id=="starter_cache")
 	await tap("cancel")
+	assert(prompt()=="继续搜  路边物资箱")
+	await snapshot("unfinished")
 	await jump(a.projection.project_array([660,1510]))
 	assert(prompt().is_empty())
 	await jump(a.catalog.suburbs.objectives[0].position)
@@ -254,6 +256,26 @@ func scroll_check():
 		bags.erase(key)
 	print("CHART_SCROLL_DAYS_PASS")
 
+func search_again():
+	var point:Dictionary=a.exploration.box(state,"starter_cache")
+	await jump(point.position)
+	assert(prompt()=="继续搜  路边物资箱")
+	await tap("interact")
+	await frames(100)
+	await tap("cancel")
+	assert(prompt()=="路边物资箱  ·  还有物资")
+	await snapshot("remaining")
+	await tap("interact")
+	assert(a.exploration.take_all(state,"starter_cache").size()==2)
+	await tap("cancel")
+	assert(prompt()=="路边物资箱  ·  已空")
+	await snapshot("empty")
+	await tap("interact")
+	assert(hud.inventory_panel.visible and hud.inventory_panel.box_id=="starter_cache")
+	await tap("cancel")
+	assert(prompt()=="路边物资箱  ·  已空")
+	print("CHART_BOX_PASS")
+
 func trips():
 	var expedition=state.expedition.id
 	await repair()
@@ -296,12 +318,14 @@ func trips():
 	assert(not hud.menu.visible and state.expedition.map_id=="suburbs" and state.expedition.id==expedition)
 	assert(is_equal_approx(charge(),total-15.))
 	assert(entry("relay").icon=="travel")
+	await search_again()
 	assert(c.shutdown().ok and c.restore().ok)
 	await mounted()
 	assert(state.expedition.map_id=="suburbs" and state.expedition.id==expedition)
 	assert(not entry("relay").is_empty() and not entry("north_camp").is_empty())
 	assert(state.world.exploration.travel.has("armory:relay") and not a.geometry.doors.has("supply"))
 	assert(is_equal_approx(charge(),total-15.))
+	assert(prompt()=="路边物资箱  ·  已空")
 	print("CHART_TRAVEL_RESTORE_PASS")
 	assert(a.exploration.unlock_map(state,"city"))
 	await approach("city_road")
@@ -333,6 +357,8 @@ func trips():
 	check_bounds()
 	await snapshot("night")
 	await tap("cancel")
+	await jump(a.exploration.box(state,"starter_cache").position)
+	assert(prompt()=="搜刮  路边物资箱")
 	print("CHART_CROSS_MAP_NEXT_PASS")
 
 func run():
