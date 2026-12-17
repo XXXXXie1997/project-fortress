@@ -32,6 +32,8 @@ var running:=false
 var quick_counts:=PackedInt32Array()
 var carried:=0
 var burden:Dictionary={}
+var packing_goal:Callable
+var packing:Dictionary={}
 var world:Node
 var last_point:=Vector2.ZERO
 var loose_cells:={}
@@ -176,6 +178,24 @@ static func load_info(weight:float,limit:float,config:Dictionary)->Dictionary:
 	if limit>=0.:amount_text+=" / "+String.num(limit,2).trim_suffix(".0")
 	return {"ratio":ratio,"active":active,"cue":cue,"effects":effects,"weight":"负重  "+amount_text+" kg"}
 
+# A field pickup may request a read-only preview for this opening only.
+func show_packing_goal(assess:Callable):
+	packing_goal=assess
+	p.movement_lock_changed.connect(clear_packing_goal,CONNECT_ONE_SHOT)
+	refresh_packing()
+	queue_redraw()
+
+func clear_packing_goal(_locked:bool):
+	packing_goal=Callable()
+	packing={}
+	queue_redraw()
+	p.grid_surfaces[0].queue_redraw()
+
+func refresh_packing():
+	if not packing_goal.is_valid():return
+	packing={} if selecting or p.at_base or not p.remote_location().is_empty() else packing_goal.call(p.state,p.inventory)
+	p.grid_surfaces[0].queue_redraw()
+
 func arrange():
 	if not is_instance_valid(world):
 		world=p.get_parent()
@@ -183,6 +203,7 @@ func arrange():
 	var config:Dictionary=world.config if is_instance_valid(world) else {}
 	burden=load_info(p.inventory.weight(p.state,"bag"),p.state.containers.bag.maximum_weight,config)
 	selecting=p.selector_callback.is_valid()
+	refresh_packing()
 	for key in ["scrim","header","left_title","right_title","equipment_caption","detail_frame","bind_title","empty"]:
 		p.reference_ui[key].hide()
 	p.info.hide()
@@ -313,6 +334,7 @@ func _draw():
 	else:draw_kit()
 	if p.loot_panel.visible:draw_remote()
 	elif not p.at_base and not selecting:
+		if not packing.is_empty():draw_packing()
 		var area:=Rect2(862,610,367,59)
 		draw_rect(area,Color("0a161fea"))
 		draw_rect(Rect2(862,610,3,59),Red)
@@ -323,6 +345,20 @@ func _draw():
 		label(Vector2(498,100),"%d × %d"%[bag.width,bag.height],Dim,16)
 		grid_footer(false,bag)
 	if p.loot_panel.visible and p.accessible_location(p.remote_location()):grid_footer(true,p.state.containers[p.remote_location()] if loose_size.is_empty() else loose_size)
+
+func draw_packing():
+	var fits:bool=packing.area.has_area()
+	var light:bool=packing.shortage.is_empty()
+	draw_rect(Rect2(862,390,367,204),Sheet)
+	draw_rect(Rect2(862,390,3,204),Ice if fits and light else Gold)
+	draw_texture_rect(Art.icon(packing.icon),Rect2(878,402,52,52),false)
+	label(Vector2(944,436),packing.title,Paper,19,true)
+	var space:String=("%d × %d 空位已标出" if fits else "还要腾出 %d × %d 连续空位")%packing.size
+	label(Vector2(882,483),space,Ice if fits else Gold,17,true)
+	label(Vector2(882,523),"负重足够" if light else packing.shortage,Ice if light else Gold,17,true)
+	var hint:="关背包后，靠近报站钟按 F" if fits else "试试拖动物品或点整理"
+	if not light:hint="穿上装备或消耗物资能减重"
+	label(Vector2(882,568),hint,Dim,16)
 
 func grid_footer(right:bool,c:Dictionary):
 	var x:=848 if right else 432
@@ -379,7 +415,8 @@ func draw_remote():
 func draw_kit():
 	label(Vector2(13,99),"装备",Paper,20,true)
 	if not burden.is_empty():
-		label(Vector2(76,98),burden.cue,Gold if burden.active else Dim,16,false,157.)
+		var cue:String=burden.cue if packing.is_empty() else ("移速受限" if burden.active else "移速正常")
+		label(Vector2(76,98),cue,Gold if burden.active else Dim,16,false,157.)
 		if p.state.containers.bag.maximum_weight>0:
 			var tick:=roundf(12.+384.*burden.ratio)
 			draw_rect(Rect2(tick-1,105,3,12),Gold)
@@ -435,6 +472,12 @@ func slot(canvas:Control,key:String,item:Dictionary):
 	if not item.is_empty():Icon.draw_icon(canvas,Art.icon(item.definition_id),center,item.rotated)
 
 func background(canvas:Control,area:Rect2):
+	if not packing.is_empty() and canvas==p.grid_surfaces[0]:
+		var cell:=Vector2i((area.position-p.grid_origin(false)+p.grid_offset(false))/p.cell_size(false))
+		if packing.area.has_point(cell):
+			canvas.draw_rect(area.grow(-1),Color("194248"))
+			canvas.draw_rect(area.grow(-2),Ice,false,2.)
+			return
 	canvas.draw_rect(area.grow(-1),Empty)
 	canvas.draw_rect(area.grow(-1),Color("293c44"),false,1.)
 

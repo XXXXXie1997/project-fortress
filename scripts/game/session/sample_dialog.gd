@@ -44,6 +44,8 @@ static func repack(shell,world:Node,trip:int) -> void:
 	if not valid(shell,world,trip) or not Sample.entry(shell.coordinator.state).is_empty():return
 	shell.cancel_overlay()
 	world.hud.open_inventory()
+	var view=world.hud.inventory_panel.presentation
+	if view!=null:view.show_packing_goal(Space.assess)
 
 static func commit(shell,route:String,world:Node,trip:int) -> void:
 	if not valid(shell,world,trip):return

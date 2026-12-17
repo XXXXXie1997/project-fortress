@@ -9,6 +9,25 @@ var dimensions:Vector2i
 var occupied:Array[Rect2i]=[]
 var preview:=Rect2i()
 
+# Both screens use the same dry run. A free footprint does not imply enough weight.
+static func assess(s:Dictionary,inv:InventoryService)->Dictionary:
+	var d:Dictionary=inv.definitions[Sample.ITEM]
+	var after:float=inv.weight(s,"bag")+d.weight
+	var limit:float=s.containers.bag.maximum_weight
+	var heavy:=limit>=0 and after>limit
+	var trial:=s.duplicate(true)
+	if heavy:trial.containers.bag.maximum_weight=-1.
+	var area:=Rect2i()
+	if Sample.decision(trial,inv,"take").ok:
+		var placed:=Sample.specimen(trial)
+		area=Rect2i(Vector2i(placed.cell[0],placed.cell[1]),inv.dimensions(placed))
+	var shortage:=""
+	if heavy:
+		var kg:=ceilf((after-limit)*100.-.000001)/100.
+		shortage="还得减重 %.2f kg"%kg if kg>=.01 else "还得减重，不足 0.01 kg"
+	return {"area":area,"shortage":shortage,"after":after,"limit":limit,"size":d.size,
+		"icon":Sample.ITEM,"title":"报站钟样机    %.1f kg"%d.weight}
+
 func setup(shell)->bool:
 	var s:Dictionary=shell.coordinator.state
 	var inv:InventoryService=shell.coordinator.services.inventory
@@ -17,16 +36,12 @@ func setup(shell)->bool:
 	dimensions=Vector2i(bag.width,bag.height)
 	for item in inv.items_in(s,"bag"):
 		occupied.append(Rect2i(Vector2i(item.cell[0],item.cell[1]),inv.dimensions(item)))
-	var after:float=inv.weight(s,"bag")+d.weight
-	var limit:float=bag.maximum_weight
-	var heavy:=limit>=0 and after>limit
-	# 分别判断重量和占位，避免玩家清完一种障碍才知道还有另一种。
-	var trial:=s.duplicate(true)
-	if heavy:trial.containers.bag.maximum_weight=-1.
-	var fits:bool=Sample.decision(trial,inv,"take").ok
-	if fits:
-		var placed:=Sample.specimen(trial)
-		preview=Rect2i(Vector2i(placed.cell[0],placed.cell[1]),inv.dimensions(placed))
+	var plan:=assess(s,inv)
+	var after:float=plan.after
+	var limit:float=plan.limit
+	var heavy:bool=not plan.shortage.is_empty()
+	preview=plan.area
+	var fits:=preview.has_area()
 	var row:=HBoxContainer.new()
 	row.add_theme_constant_override("separation",14)
 	shell.rows.add_child(row)
@@ -37,7 +52,7 @@ func setup(shell)->bool:
 	Screen.line(info,"报站钟样机   ·   %d × %d 格"%d.size,Screen.PAPER,20)
 	var weight:="带上后  %.1f / %.1f kg"%[after,limit] if limit>=0 else "带上后  %.1f kg"%after
 	if heavy:
-		weight="还得减重 %.2f kg"%(after-limit) if after-limit>=.01 else "还得减重，不足 0.01 kg"
+		weight=plan.shortage
 	Screen.line(info,"%.1f kg   ·   "%d.weight+weight,Screen.AMBER if heavy else Screen.ICE,17)
 	custom_minimum_size=Vector2(108,84)
 	mouse_filter=Control.MOUSE_FILTER_IGNORE

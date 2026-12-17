@@ -73,12 +73,15 @@ func run():
 	await choose("整理背包")
 	p=a.hud.inventory_panel
 	assert(p.visible and not p.at_base and p.remote_location().is_empty() and not shell.panel.visible)
+	assert(p.presentation.packing.shortage.is_empty() and not p.presentation.packing.area.has_area())
+	await snapshot("repack-split")
 	await drag_between(item(battery.id),tile(0,0,Vector2(32,64)))
 	await frames(8)
 	assert(state.items[battery.id].cell==[0,0] and Sample.entry(state).is_empty())
+	assert(p.presentation.packing.area==Rect2i(1,0,2,2))
 	await snapshot("moved")
 	await key(KEY_ESCAPE)
-	assert(not p.visible)
+	assert(not p.visible and p.presentation.packing.is_empty())
 	state.containers.bag.maximum_weight=4.9
 	var free:=await inspect_sample("weight",false)
 	assert(free==Rect2i(1,0,2,2) and text_has("0.10 kg") and not text_has("腾出"))
