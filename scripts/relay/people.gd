@@ -172,6 +172,7 @@ func update_hero(dt:float):
 	roll=move_toward(roll,1. if visual.dodging and hp>0. else 0.,dt*12.)
 	# The diamond projection covers twice the ground along the screen Y axis.
 	var walk:=direction(velocity)
+	hero.gait.ground_speed=walk.length()/stage.projection.logical_cell if not visual.dodging else 0.
 	var depth:=walk.length()*sqrt(2.)/maxf(.001,velocity.length())-1.
 	hero.gait.depth=lerpf(hero.gait.depth,clampf(depth,0.,1.),1.-exp(-dt*17.))
 	var forward:=walk.normalized()

@@ -63,6 +63,8 @@ func swing_cycle():
 	var swept:=false
 	var duration:=0.
 	await strike()
+	assert(hero.gait.reach_weight>=.35 and crew.carried.position.distance_to(last)>.025)
+	await snapshot("strike-start")
 	for tick in 48:
 		var current:Vector3=crew.carried.position
 		peak=maxf(peak,current.distance_to(last))

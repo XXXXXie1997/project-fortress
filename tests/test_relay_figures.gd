@@ -51,9 +51,43 @@ func run():
 		actor.free()
 	for fps in [30,60,120]:
 		verify_locomotion(parts,crew,fps)
+		verify_support(parts,fps)
 		verify_two_handed(parts,crew,fps)
 	print("RELAY_RIG_CONTACT_PASS poses=",poses," equipment=",count)
 	quit()
+
+# Measure world-space slide while the same boot remains on the ground.
+func verify_support(parts:Dictionary,fps:int):
+	var dt:=1./fps
+	for depth in [0.,1.]:
+		for speed in [1.,1.46]:
+			var worst:=0.
+			for travel in [Vector2.DOWN,Vector2.UP]:
+				var fig=Figure.new()
+				root.add_child(fig)
+				fig.build(parts)
+				fig.gait.depth=depth
+				var rate:float=180.*(1.65 if speed>1. else speed)*(1.+depth)/(48.*sqrt(2.))
+				fig.gait.ground_speed=rate
+				var slip:=0.
+				var distance:=0.
+				for tick in fps*3:
+					var boot:Node3D=fig.boots[0]
+					var old:=boot.global_position
+					var grounded:=boot.position.y<=.12501
+					fig.position.z+=travel.y*dt*rate
+					fig.aim(Vector2.DOWN,speed,dt,travel)
+					assert((boot.transform*boot.mesh.get_aabb()).position.y>-.001)
+					var ankle:Vector3=fig.shins[0].global_transform*Vector3(0,-.2,0)
+					assert(ankle.distance_to(boot.global_position)<.001)
+					if tick>=fps/2 and grounded and boot.position.y<=.12501:
+						distance+=rate*dt
+						slip+=old.distance_to(boot.global_position)
+				assert(distance>rate*.18)
+				worst=maxf(worst,slip/distance)
+				fig.free()
+			print("SUPPORT ",fps," depth=",depth," pace=",speed," slide=",worst)
+			assert(worst<.08)
 
 func verify_feet(actor):
 	var planted:=false
