@@ -664,7 +664,19 @@ const Guide = preload("res://scripts/relay/objective_guide.gd")
 func power_tip(state:Dictionary) -> String:
 	return preload("res://scripts/relay/power_plan.gd").departure(state,coordinator.services)
 
+func prepare_gear(location:String) -> void:
+	if exiting or mounting or mount_queued or not panel.visible or overlay_mode!="stage": return
+	var state:Dictionary=coordinator.state
+	if state.session.location!="base" or state.base.get("combat",false) or not state.containers.has(location): return
+	cancel_overlay()
+	var inventory:InventoryPanel=arena.management.inventory_panel
+	inventory.at_base=true
+	if location=="ground" or location.begins_with("relics_"):
+		inventory.bind_external_container(location,func():return coordinator.state.session.location=="base")
+	inventory.open_panel()
+
 func show_departures(night: bool) -> void:
+	const LoadView=preload("res://scripts/relay/departure_load.gd")
 	overlay_mode = "stage"
 	clear("夜间探索" if night else "白天出发",804)
 	var state:Dictionary = coordinator.state
@@ -674,22 +686,27 @@ func show_departures(night: bool) -> void:
 		if item.get("is_battery",false):energy += item.energy
 	var gear := preload("res://scripts/content/catalog.gd").item_name(weapon.definition_id) if not weapon.is_empty() else "空槽位"
 	if weapon.get("capacity",0)>0:
-		gear += "  %.0f / %.0f" % [weapon.energy,weapon.capacity]
-	preload("res://scripts/relay/departure_load.gd").equipment(rows,arena,weapon,gear,energy)
-	if weapon.is_empty():
-		Screen.line(rows,"当前槽位为空，可用 Q / E 切换。",Screen.AMBER)
-	elif weapon.get("capacity",0)>0 and weapon.energy<=0:
-		var advice := "武器没电了。先取消出发，按 R 用背包里的电池充电。" if energy>0 else "武器和电池都没电了。去仓库旁边自动充电。"
-		Screen.line(rows,advice,Screen.AMBER)
+		gear += "  %s / %s" % [LoadView.amount(weapon.energy),LoadView.amount(weapon.capacity)]
+	LoadView.equipment(rows,arena,weapon,gear,energy)
+	var advice:=LoadView.preparation(arena,energy)
+	if advice.has("location"):
+		var open:=button(advice.tip,prepare_gear.bind(advice.location))
+		preload("res://scripts/relay/works.gd").decorate(open,"relics" if advice.location.begins_with("relics_") else "loot")
+	elif advice.has("tip"):
+		Screen.line(rows,advice.tip,Screen.AMBER)
 	var power := power_tip(state)
 	if not power.is_empty(): Screen.line(rows,power,Screen.ICE,17)
 	var jobs := Guide.collect(state,coordinator.services.quests.config.definitions)
 	var anywhere := Guide.summary(jobs,"")
 	var notes := PackedStringArray()
-	if not state.quests.active.has("main_1") and not state.quests.completed.has("main_1"):
-		notes.append("到任务终端按 F 接主线")
+	var first:bool=state.quests.get("ending","")=="" and not state.quests.active.has("main_1") and not state.quests.completed.has("main_1")
+	var done:=jobs.any(func(j): return j.done)
+	var terminal:bool=state.base.buildings.values().any(func(b):return b.type=="quest" and b.durability>0)
+	if (first or done) and not terminal:
+		notes.append("任务终端坏了，按 B 修好才能接任务、交任务。")
+	elif done: notes.append("有任务已做完，可先去终端交任务")
+	elif first: notes.append("到任务终端按 F 接主线")
 	if not anywhere.is_empty(): notes.append("任意地图都能"+anywhere)
-	if jobs.any(func(j): return j.done): notes.append("有任务已做完，可先去终端交任务")
 	for job in jobs:
 		if not job.done and job.main and job.area not in state.world.exploration.unlocked:
 			notes.append(Guide.Areas[job.area]+"明早开放")

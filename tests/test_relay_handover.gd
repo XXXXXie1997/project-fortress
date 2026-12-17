@@ -79,9 +79,50 @@ func investigate_plate(clock:String):
 	await hotkey(KEY_ESCAPE)
 	print("SUCCESSOR_MAIL_PASS run=3 box=1 archived=2 ready=1")
 
+func check_preparation(gun:String):
+	const LoadView=preload("res://scripts/relay/departure_load.gd")
+	var a=shell.arena
+	var saved:Dictionary=state.player.equipment.duplicate()
+	var original:Dictionary=state.items
+	var store:Dictionary=state.base.energy_store
+	var energy:float=store.energy
+	var depot:Dictionary=state.base.buildings.values().filter(func(b):return b.type=="warehouse")[0]
+	var hp:float=depot.durability
+	var rifle:Dictionary=original[gun].duplicate(true)
+	rifle.energy=19
+	state.items={gun:rifle}
+	for i in [1,2,3]:state.player.equipment["weapon_%d"%i]=""
+	for id in ["ground","warehouse","bag"]:
+		rifle.container_id=id
+		assert(LoadView.preparation(a,0).location==id)
+	rifle.container_id="equipment"
+	assert(LoadView.preparation(a,0).tip.contains("没找到"))
+	for i in [2,3]:
+		state.player.equipment["weapon_%d"%i]=gun
+		assert(LoadView.preparation(a,0).tip.contains("按 E" if i==2 else "按 Q"))
+		state.player.equipment["weapon_%d"%i]=""
+	state.player.equipment.weapon_1=gun
+	assert(LoadView.preparation(a,0).is_empty())
+	rifle.energy=a.weapons[rifle.definition_id].energy_cost-0.25
+	assert(LoadView.preparation(a,0.25).tip.contains("按 R"))
+	store.energy=20
+	assert(LoadView.preparation(a,0.1).tip.contains("仓库旁"))
+	store.energy=0
+	assert(LoadView.preparation(a,0).tip.contains("基地也没电"))
+	depot.durability=0
+	assert(LoadView.preparation(a,0).tip.contains("修好仓库"))
+	rifle.durability=0
+	assert(LoadView.preparation(a,20).tip.contains("损坏"))
+	state.items=original
+	state.player.equipment=saved
+	store.energy=energy
+	depot.durability=hp
+	print("PREPARATION_PASS")
+
 func run():
 	await start()
 	var gun:String=state.player.equipment.weapon_1
+	check_preparation(gun)
 	state.items[gun].energy=19
 	state.quests.ending="contact_restored"
 	Letters.receive(state)
@@ -102,6 +143,14 @@ func run():
 	var snapshot_items:Dictionary=state.items.duplicate(true)
 	var note:String=state.world.handover
 	await snapshot("start")
+	await hotkey(KEY_F1)
+	assert(shell.rows.find_children("*","Label",true,false).any(func(l):return l.text.contains("任务终端坏了")))
+	await snapshot("prepare")
+	await press(find_button(shell.rows,"没拿武器　·　打开第 2 任遗物箱"))
+	await frames(12)
+	assert(p.visible and p.remote_location()=="relics_2" and p.accessible_item(gun))
+	await dismiss()
+	assert(state.items==snapshot_items)
 	await hotkey(KEY_J)
 	await use("站务簿")
 	assert(ledger.section=="past" and ledger.archive=="current")
@@ -136,6 +185,11 @@ func run():
 	await use("查看遗物与地面箱")
 	assert(find_button(shell.rows,"前代幸存者遗物　·　第 2 任")==null)
 	await hotkey(KEY_ESCAPE)
+	await hotkey(KEY_F1)
+	await press(find_button(shell.rows,"没拿武器　·　打开背包"))
+	await frames(12)
+	assert(p.visible and p.remote_location()=="warehouse" and p.accessible_item(gun))
+	await dismiss()
 	await compare_mail(clock)
 	await hotkey(KEY_F1)
 	var target:Button=find_button(shell.rows,"支线")
