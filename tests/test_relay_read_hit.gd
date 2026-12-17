@@ -36,6 +36,9 @@ func run():
 	await snapshot("skills")
 	await tap("quests")
 	assert(panel.mode=="quests" and view.hit_panel.is_visible_in_tree())
+	var labels:Array = panel.rows.find_children("*","Label",true,false)
+	assert(labels.any(func(l):return l.text.contains("按 M 查看撤离点")))
+	assert(not labels.any(func(l):return l.text.contains("去这里") or l.text.contains("去城区诊所")))
 	await snapshot("tasks")
 	# Closing while holding fire must not fire until a fresh press.
 	Input.action_press("fire")

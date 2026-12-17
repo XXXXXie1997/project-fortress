@@ -44,6 +44,9 @@ func tracked():
 	assert(panel.visible and not panel.terminal and not paused)
 	assert(find_button(panel.rows,"接取") == null and find_button(panel.rows,"确认交付") == null)
 
+func shows_detail(text:String)->bool:
+	return panel.rows.find_children("*","Label",true,false).any(func(l):return l.text.contains(text))
+
 func prepare():
 	await start()
 	panel = shell.arena.player.progression_panel
@@ -64,6 +67,7 @@ func prepare():
 	await activate("cancel")
 	await kiosk()
 	assert(ledger.cards.size() == 7)
+	assert(shows_detail("去这里") and not shows_detail("交付地点"))
 	await audit("main")
 	await select_task("main_2")
 	assert(command("接取任务").disabled)
@@ -73,13 +77,15 @@ func prepare():
 	await select_task(Fetch)
 	await use("接取任务")
 	assert(command("确认交付").disabled and ledger.selected.reason.contains("背包转入仓库"))
+	assert(shows_detail("物资已找齐") and not shows_detail("可以去这里找"))
 	await audit("pack")
 	await select_task(Hunt)
 	await use("接取任务")
-	assert(ledger.selected.progress == 0)
+	assert(ledger.selected.progress == 0 and shows_detail("任务范围"))
 	for i in 3: jobs.record(state, "kill","infected","journal-%d"%i)
 	await frames(5)
 	assert(ledger.selected.progress == 3 and not command("确认交付").disabled)
+	assert(shows_detail("已击败 3 名感染者") and not shows_detail("任务范围"))
 
 func capacity():
 	state.base.energy_store.energy = 995
@@ -113,6 +119,7 @@ func capacity():
 	await kiosk()
 	await select_task(Fetch)
 	assert(ledger.selected.ready and not command("确认交付").disabled)
+	assert(shows_detail("交付地点") and not shows_detail("可以去这里找"))
 	await audit("deliver")
 	await use("确认交付")
 	assert(scrap()==1 and not state.quests.active.has(Fetch))
@@ -161,6 +168,7 @@ func deadlines():
 	assert(ledger.report.daily_count()==2)
 	for label:Label in panel.rows.find_children("*","Label",true,false):
 		assert(not label.text.contains("交付后储能"))
+	assert(shows_detail("原任务区域") and not shows_detail("交付地点"))
 	await audit("expired")
 	jobs.refresh(state,rng)
 	await frames(5)

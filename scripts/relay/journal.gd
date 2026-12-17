@@ -222,9 +222,21 @@ func details(host:Control, q:Dictionary, home:bool):
 	var title:Label = p.line(heading,ui.quest_name(q.key),Screen.PAPER,20,true)
 	title.vertical_alignment = VERTICAL_ALIGNMENT_CENTER
 	p.line(host, "主线任务" if q.main else label(q), Screen.AMBER if q.main else Screen.ICE, 17,true)
-	p.copy(host,q.goal,Screen.PAPER,18)
-	var target:String = {"reach":"去这里","kill":"任务范围","deliver":"可以去这里找"}[q.objective]
-	p.price(host,Badge.icon("map"),target + "    " + q.area,40)
+	var supplied:bool = q.objective=="deliver" and report.Guide.supplies(report.s,q.target)>=q.total
+	if q.expired or q.done:
+		p.line(host,"原任务区域    "+q.area,Dim,18)
+	elif q.active and (supplied or q.progress>=q.total):
+		var note := "调查已完成。"
+		if q.objective=="kill": note = "已击败 %d 名感染者。"%q.total
+		elif q.objective=="deliver": note = "物资已找齐。"
+		elif q.key=="main_2": note = "通信站已启动。"
+		if report.s.expedition.get("active",false): note += "按 M 查看撤离点。"
+		p.copy(host,note,Screen.PAPER,18)
+		p.price(host,Badge.icon("map"),"交付地点    基地任务终端",40)
+	else:
+		p.copy(host,q.goal,Screen.PAPER,18)
+		var target:String = {"reach":"去这里","kill":"任务范围","deliver":"可以去这里找"}[q.objective]
+		p.price(host,Badge.icon("map"),target + "    " + q.area,40)
 	var deadline := "主线不限期"
 	if not q.main:
 		deadline = "%d 天内交付" % q.days
@@ -321,7 +333,9 @@ func invoice(host:Control, q:Dictionary, home:bool, terminal:bool):
 		p.copy(host,"交完后，明天的怪潮会升到 %d 级" % q.stage,Screen.AMBER,16)
 	stage_note(host)
 	p.spacer(host)
-	if q.reason and not q.done and not q.get("power_blocked",false):
+	# The center column already names the terminal. Keep actual blockers and material instructions.
+	var repeats_destination:bool = q.active and not q.expired and not terminal and (q.ready or (not home and q.progress>=q.total and q.cost.is_empty()))
+	if q.reason and not q.done and not q.get("power_blocked",false) and not repeats_destination:
 		p.copy(host,q.reason,Danger if q.expired or q.near or terminal else Dim,17)
 	if q.expired or q.done: return
 	if terminal:
