@@ -56,7 +56,8 @@ static func power_strip(host:Control, report:Dictionary) -> void:
 		Screen.line(stack,number,color,21).horizontal_alignment = HORIZONTAL_ALIGNMENT_CENTER
 
 # 准备区报价取自当前基地。战报中的耐久和电量保留结算时的数值。
-static func repair_note(state:Dictionary, inv:InventoryService, quote:Dictionary) -> String:
+static func repair_note(state:Dictionary, services:Dictionary, quote:Dictionary) -> String:
+	var inv:InventoryService=services.inventory
 	var count:int=quote.damaged.size()
 	if count==0:return "设施完好"
 	if quote.price.size()!=1 or not quote.price.has("scrap"):return "待修 %d 处　去建设页查看用料"%count
@@ -65,7 +66,9 @@ static func repair_note(state:Dictionary, inv:InventoryService, quote:Dictionary
 	var text:="修好 %d 处要 %d 废料　仓库 %d"%[count,need,stock]
 	if stock>=need:return text+"　修完剩 %d"%(stock-need)
 	var bag:=inv.count(state,"scrap","bag")
-	if stock+bag>=need:return text+"　背包有 %d，先存入仓库"%bag
+	if stock+bag>=need:
+		if not can_store_bag(state,services):return text+"　先腾出仓库空间"
+		return text+"　背包有 %d，先存入仓库"%bag
 	if bag>0:text+="　背包 %d"%bag
 	return text+"　还缺 %d"%(need-stock-bag)
 
@@ -95,9 +98,36 @@ class ShieldPreview extends Label:
 		var action:="补满护盾用" if full else "护盾只能补"
 		text="储电 %s　%s %s　补完剩 %s%s"%[Dusk.precise(values[0]),action,Dusk.precise(transfer),Dusk.precise(store.energy),key]
 
-static func preparation(shell,report:Dictionary) -> void:
+static func can_store_bag(state:Dictionary, services:Dictionary) -> bool:
+	var plans=preload("res://scripts/relay/blueprints.gd")
+	return plans.deposit(state.duplicate(true),services,plans.scrap_batch(state,services.inventory)).is_empty()
+
+# 只在打开战报且维修缺料时试算。逐份尝试，避免把装不下的整份奖励算作库存。
+static func loot_hint(state:Dictionary, services:Dictionary, price:Dictionary) -> String:
+	if price.size()!=1 or not price.has("scrap"):return ""
+	var inv:InventoryService=services.inventory
+	var gap:int=price.scrap-inv.count(state,"scrap","warehouse")
+	var bag:=inv.count(state,"scrap","bag")
+	if gap<=0 or (gap<=bag and can_store_bag(state,services)):return ""
+	var trial:=state.duplicate(true)
+	var blocked:=false
+	for reward in state.cycle.pending_loot.values():
+		var amount:=int(reward.get("scrap",0))
+		if amount<=0:continue
+		if not inv.exchange(trial,{},reward).ok:
+			blocked=true
+			continue
+		gap-=amount
+		if gap<=0:return "可补齐"
+	if bag>0:
+		if not can_store_bag(trial,services):return "仓库放不下"
+		gap-=bag
+	if gap<=0:return "加上背包够修"
+	if blocked:return "仓库放不下"
+	return "领后还缺 %d"%gap
+
+static func preparation(shell,estimate:Dictionary,report:Dictionary) -> void:
 	var state:Dictionary=shell.coordinator.state
-	var estimate:=Maintenance.quote(state)
 	var card:=PanelContainer.new()
 	card.name="MorningSummary"
 	var style:=Screen.flat(Color("152e38"),Screen.ICE,12)
@@ -117,7 +147,7 @@ static func preparation(shell,report:Dictionary) -> void:
 	var repair:=HBoxContainer.new()
 	notes.add_child(repair)
 	Works.badge(repair,Works.icon("repair"),26)
-	var caption:=repair_note(state,shell.coordinator.services.inventory,estimate)
+	var caption:=repair_note(state,shell.coordinator.services,estimate)
 	var info:=Screen.line(repair,caption,Screen.AMBER if not estimate.damaged.is_empty() else Screen.PAPER,17)
 	info.name="RepairNote"
 	info.vertical_alignment=VERTICAL_ALIGNMENT_CENTER
@@ -166,7 +196,8 @@ static func show_report(shell, report:Dictionary) -> void:
 		metric(losses,"shield","护盾　%s → %s" % [Dusk.number(report.shield.before),Dusk.number(report.shield.after)])
 	metric(losses,"resident","守夜居民 %d 人　阵亡 %d 人" % [report.guards.size(),report.fallen],Screen.AMBER if report.fallen>0 else Screen.PAPER)
 	metric(losses,"damage","受损 %d 处"%report.damage.size(),Screen.AMBER if not report.damage.is_empty() else Screen.PAPER)
-	preparation(shell,report)
+	var estimate:=Maintenance.quote(shell.coordinator.state)
+	preparation(shell,estimate,report)
 	var first := preload("res://scripts/game/session/resident_memories.gd").watch_count(shell.coordinator.state,report.day)
 	if first>0 or report.has("bulletin"):
 		var links := HBoxContainer.new()
@@ -205,7 +236,11 @@ static func show_report(shell, report:Dictionary) -> void:
 		for reward in shell.coordinator.state.cycle.pending_loot.values():
 			scrap+=int(reward.get("scrap",0))
 		var label:="待领战利品　%d 份"%pending
-		if scrap>0:label+="　含 %d 废料"%scrap
+		if scrap>0:
+			label+="　含 %d 废料"%scrap
+			var state:Dictionary=shell.coordinator.state
+			var hint:=loot_hint(state,shell.coordinator.services,estimate.price)
+			if not hint.is_empty():label="待领战利品　含 %d 废料　%s"%[scrap,hint]
 		var loot:Button=shell.button(label,open_loot.bind(shell,report.id))
 		loot.reparent(footer,false)
 		loot.size_flags_horizontal=Control.SIZE_EXPAND_FILL

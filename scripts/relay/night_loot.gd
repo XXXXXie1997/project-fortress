@@ -46,18 +46,32 @@ func setup(session):
 	list.add_theme_constant_override("separation",8)
 	list.size_flags_horizontal=Control.SIZE_EXPAND_FILL
 	ledger.add_child(list)
+	# 每行只核对这一份能否立即入库。领取后会用更新的仓库重新核对。
+	var capacity:Dictionary={}
 	for id in pending:
-		add_receipt(id,pending[id])
+		var reward:Dictionary=pending[id]
+		if not capacity.has(reward):
+			var result:Dictionary=shell.coordinator.services.inventory.exchange(s,{},reward,false)
+			capacity[reward]=result.get("reason")=="reward_capacity"
+		add_receipt(id,reward,capacity[reward])
 	if pending.is_empty():
 		var none:=Screen.line(list,"没有待领的战利品",Screen.ICE,20)
 		none.vertical_alignment=VERTICAL_ALIGNMENT_CENTER
 		none.horizontal_alignment=HORIZONTAL_ALIGNMENT_CENTER
 		none.custom_minimum_size.y=72
 	var close:Button=shell.button("关闭",shell.cancel_overlay)
-	close.reparent(self,false)
+	var footer:=HBoxContainer.new()
+	add_child(footer)
+	if s.phase=="morning" and not preload("res://scripts/base/morning_report.gd").current(s).is_empty():
+		var report:Button=shell.button("返回战报",shell.show_report)
+		report.reparent(footer,false)
+		report.size_flags_horizontal=Control.SIZE_EXPAND_FILL
+		Works.decorate(report,"receipt")
+	close.reparent(footer,false)
+	close.size_flags_horizontal=Control.SIZE_EXPAND_FILL
 	Works.decorate(close,"return")
 
-func add_receipt(id:String,reward:Dictionary):
+func add_receipt(id:String,reward:Dictionary,full:bool):
 	var box:=PanelContainer.new()
 	box.add_theme_stylebox_override("panel",Screen.flat(Color("192d38"),Color("496370"),15))
 	box.custom_minimum_size.y=78
@@ -69,11 +83,13 @@ func add_receipt(id:String,reward:Dictionary):
 	var day:=Screen.line(bar,title(id),Screen.AMBER,17)
 	day.custom_minimum_size.x=190
 	day.vertical_alignment=VERTICAL_ALIGNMENT_CENTER
-	var detail:=Screen.line(bar,goods(reward),Screen.PAPER,19)
+	var text:=goods(reward)
+	if full:text+="\n仓库放不下这一份"
+	var detail:=Screen.line(bar,text,Screen.AMBER if full else Screen.PAPER,19)
 	detail.size_flags_horizontal=Control.SIZE_EXPAND_FILL
 	detail.vertical_alignment=VERTICAL_ALIGNMENT_CENTER
 	detail.autowrap_mode=TextServer.AUTOWRAP_WORD_SMART
-	var pick:Button=shell.button("领取入库",claim.bind(id),true)
+	var pick:Button=shell.button("领取入库",claim.bind(id),not full)
 	pick.reparent(bar,false)
 	pick.custom_minimum_size.x=164
 	pick.size_flags_vertical=Control.SIZE_SHRINK_CENTER
