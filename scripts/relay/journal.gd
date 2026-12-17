@@ -83,9 +83,13 @@ func draw():
 	var hint := "第 %d 天    /    每日委托 %d / 5" % [report.s.day,active]
 	var item:=Book.People.display_name(report.s) if terminal and not reading else ""
 	if not item.is_empty():hint="第 %d 天　委托 %d/5"%[report.s.day,active]
-	var pending := preload("res://scripts/relay/inbox.gd").pending(report.s)
+	var inbox=preload("res://scripts/relay/inbox.gd")
+	var pending:int=inbox.pending(report.s)
 	if reading: hint = "第 %d 天" % report.s.day
-	if pending>0: hint += "　待回信 %d" % pending
+	if pending>0:
+		hint+="　待回信 %d"%pending
+		var known:int=inbox.ready_topics(report.s).size()
+		if known>0:hint+="　有线索 %d"%known
 	p.header("站务簿" if reading else caption, "main_1", hint)
 	if Book.available(report.s):
 		var top:HBoxContainer = ui.rows.get_child(-1)

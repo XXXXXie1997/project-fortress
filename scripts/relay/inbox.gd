@@ -13,6 +13,15 @@ static func pending(s:Dictionary) -> int:
 		if not letter.has("answer"): n+=1
 	return n
 
+# 只统计未寄出、当前确实能生成答复的信件。顺序与收件箱一致。
+static func ready_topics(s:Dictionary) -> Array[String]:
+	var inbox:=Letters.inbox(s)
+	var topics:Array[String]=[]
+	for key in Letters.Questions:
+		if not inbox.has(key) or inbox[key].has("answer"):continue
+		if not Letters.answer(s,key).is_empty():topics.append(key)
+	return topics
+
 static func hint(s:Dictionary,topic:String) -> String:
 	match topic:
 		"bus":
@@ -30,6 +39,7 @@ static func select(ui,topic:String,token:int) -> void:
 static func draw(ui) -> void:
 	var p=ui.presentation
 	var inbox:=Letters.inbox(p.state)
+	var ready:=ready_topics(p.state)
 	var selected:String=p.journal.topic
 	if not inbox.has(selected):
 		selected=inbox.keys().front()
@@ -37,6 +47,7 @@ static func draw(ui) -> void:
 			if inbox.has(key) and not inbox[key].has("answer"):
 				selected=key
 				break
+		if not ready.is_empty():selected=ready.front()
 		p.journal.topic=selected
 	var body:HBoxContainer=p.row(ui.rows,14)
 	var list:VBoxContainer=p.layout.plate(body,Vector2(348,454))
@@ -46,15 +57,17 @@ static func draw(ui) -> void:
 		if not inbox.has(key):continue
 		var letter:Dictionary=inbox[key]
 		var sent:=letter.has("answer")
-		var known:=not sent and not Letters.answer(p.state,key).is_empty()
-		var state_label:="已寄出" if sent else ("有记录" if known else "缺线索")
+		var known:bool=key in ready
+		var state_label:="已寄出" if sent else "暂无消息"
+		if known:state_label="可按记录回信" if p.permitted() else "回基地可回信"
 		var b:Button=p.button(list,letter.from+"\n"+state_label,select.bind(ui,key,p.serial),Icons[key])
 		b.alignment=HORIZONTAL_ALIGNMENT_LEFT
 		b.custom_minimum_size.y=92
 		b.add_theme_font_size_override("font_size",18)
 		b.add_theme_stylebox_override("normal",Screen.flat(Color("215057") if key==selected else Screen.INK,
 			Screen.ICE if key==selected else Color("39505c"),14))
-		if sent and key!=selected:b.add_theme_color_override("font_color",Color("adc3bf"))
+		if known:b.add_theme_color_override("font_color",Screen.ICE)
+		elif sent and key!=selected:b.add_theme_color_override("font_color",Color("adc3bf"))
 	p.spacer(list)
 	p.copy(list,"来信不会过期。",Color("adc3bf"),17)
 	detail(ui,page,selected,inbox[selected])
@@ -81,7 +94,10 @@ static func detail(ui,page:VBoxContainer,topic:String,letter:Dictionary) -> void
 	if not p.permitted():
 		p.copy(page,"回到基地后才能寄信。")
 		return
-	var notice:Label=p.copy(page,"可以先去调查，也可以现在回信。寄出后不能改。",Color("adc3bf"),17)
+	var prompt:="寄出后不能改。"
+	if answer.is_empty() and not (topic=="bus" and Road.has_driver(p.state)):
+		prompt="可以先去调查，也可以现在回信。"+prompt
+	var notice:Label=p.copy(page,prompt,Color("adc3bf"),17)
 	var actions:HBoxContainer=p.row(page)
 	for response in [answer,Letters.UNKNOWN]:
 		if response.is_empty():continue
