@@ -49,6 +49,15 @@ func signature() -> Array:
 	if p.permitted():
 		var shield:Dictionary=s.base.get("shield",{})
 		balance=[shield.get("energy"),s.base.energy_store.energy]
+		# Track inputs while any reward could overflow. Selection itself must
+		# not invalidate the new page or rerun the purchase preview each frame.
+		for task in s.quests.active.values():
+			var reward:Dictionary=report.service.config.definitions[task.definition].reward
+			if s.base.energy_store.energy+reward.energy<=s.base.energy_store.capacity: continue
+			balance.append_array([p.facility("warehouse").get("durability",0)>0,p.facility("trade").get("durability",0)>0])
+			for item:Dictionary in s.items.values():
+				if item.container_id in ["shop","bag","equipment","plugin"]: balance.append(hash(item))
+			break
 		sig.append_array([s.phase,shield.get("capacity"),s.base.energy_store.capacity,
 			hash(ui.actor.arena.warehouse_signature),s.world.get("exploration",{}).get("unlocked",[]).size()])
 		for field in ["offers","active"]:
@@ -303,16 +312,33 @@ func reward_balance(host:Control,q:Dictionary):
 	var shield:Dictionary=base.get("shield",{}).duplicate()
 	var trial:=store.duplicate()
 	var spent:=EnergyService.transfer(trial,shield,shield.get("capacity",0))
-	if spent>0 and trial.energy+q.reward.energy<=store.capacity:
-		var shell=ui.actor.arena.session_context.shell
-		for button in shell.phase_row.get_children():
-			if button.accessibility_name!="补充基地护盾":continue
-			p.copy(host,"关闭后按 F%d 补盾会用 %s 电。\n领奖后剩 %s 电。"%[button.get_index()+1,fmt.precise(spent),fmt.precise(trial.energy+q.reward.energy)],Screen.ICE,17)
+	var shortcut:=""
+	if spent>0:
+		for button in ui.actor.arena.session_context.shell.phase_row.get_children():
+			if button.accessibility_name=="补充基地护盾":
+				shortcut="F%d"%(button.get_index()+1)
+				break
+	if shortcut!="" and trial.energy+q.reward.energy<=store.capacity:
+		p.copy(host,"关闭后按 %s 补盾会用 %s 电。\n领奖后剩 %s 电。"%[shortcut,fmt.precise(spent),fmt.precise(trial.energy+q.reward.energy)],Screen.ICE,17)
+		return
+	var room:float=report.wireless_room() if ui.actor.arena.station_active() else 0.
+	if room>0 and store.energy-room+q.reward.energy<=store.capacity:
+		p.copy(host,"到仓库旁自动充电，最多能充 %s 电。"%fmt.precise(room),Screen.ICE,17)
+		return
+	if room>0 and shortcut!="" and trial.energy-room+q.reward.energy<=store.capacity:
+		p.copy(host,"关闭后按 %s 先补盾，用掉 %s 电。\n再到仓库旁充 %s 电。"%[shortcut,fmt.precise(spent),fmt.precise(room)],Screen.ICE,17)
+		return
+	var battery:Dictionary=report.take_battery(q)
+	if not battery.is_empty():
+		p.copy(host,"关闭后按 Tab，把仓库里的%s放进背包，能充入 %s 电。"%[battery.title,fmt.precise(battery.spent)],Screen.ICE,17)
+		return
+	if p.facility("trade").get("durability",0)>0:
+		var market=ui.actor.arena.management
+		var offer:Dictionary=report.purchase(q,market.services.trade,market.target)
+		if not offer.is_empty():
+			p.copy(host,"贸易站可买%s（%d 电）。"%[offer.title,offer.cost],Dim,17)
 			return
-	var options:=PackedStringArray()
-	if p.facility("trade").get("durability",0)>0:options.append("去贸易站买东西")
-	if p.facility("warehouse").get("durability",0)>0:options.append("到仓库旁充电")
-	if not options.is_empty():p.copy(host,"可"+"，或".join(options)+"。",Dim,17)
+	p.copy(host,"暂时交不了。用掉一些基地储能再来，别错过期限。" if not q.main else "用掉一些基地储能再来交任务。",Dim,17)
 
 func invoice(host:Control, q:Dictionary, home:bool, terminal:bool):
 	var p = ui.presentation

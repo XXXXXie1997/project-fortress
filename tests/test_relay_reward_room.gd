@@ -4,6 +4,66 @@ const Runner=preload("res://tests/playtest/run.gd")
 func shown(fragment:String)->bool:
 	return panel.rows.find_children("*","Label",true,false).any(func(l):return l.text.contains(fragment))
 
+func alternatives(id:String):
+	var saved:=state.duplicate(true)
+	var gun:String=state.player.equipment.weapon_1
+	var shop:Dictionary=inv.items_in(state,"shop")[0]
+	var original:=WorldState.encode(state)
+	var empty:=state.duplicate(true)
+	for key in ChargingService.wireless_targets(empty):
+		empty.items.erase(key)
+	assert(ChargingService.wireless_targets(empty).is_empty())
+	assert(preload("res://scripts/relay/quest_quote.gd").new(empty,inv).wireless_room()==0)
+	assert(shown("贸易站") and shown("80 电") and not shown("仓库旁"))
+	await audit("charged")
+	assert(WorldState.encode(state)==original)
+	var trade:TradeService=shell.arena.management.services.trade
+	var trial:=state.duplicate(true)
+	assert(trade.transact(trial,[],[shop.id],"warehouse").ok)
+	assert(jobs.deliver(trial,id,true).ok and trial.base.energy_store.energy==935)
+	var quantity:int=shop.quantity
+	shop.quantity=10000
+	await frames(6)
+	assert(not shown("贸易站"))
+	shop.quantity=quantity
+	state.items[gun].energy-=11
+	await frames(6)
+	assert(shown("F4 先补盾") and shown("充 11 电") and not shown("贸易站"))
+	await audit("combined")
+	state.items[gun].energy-=4
+	await frames(6)
+	assert(shown("自动充电") and not shown("先补盾"))
+	await audit("wireless")
+	trial=state.duplicate(true)
+	assert(ChargingService.wireless(trial,1,15,true,true,false)==15)
+	assert(jobs.deliver(trial,id,true).ok and trial.base.energy_store.energy==1000)
+	var depot:Dictionary=panel.presentation.facility("warehouse")
+	var hp:float=depot.durability
+	depot.durability=0
+	await frames(6)
+	assert(not shown("仓库旁") and shown("贸易站"))
+	depot.durability=hp
+	state.items[gun].energy+=15
+	assert(inv.destroy(state,shop.id))
+	await frames(6)
+	assert(not shown("贸易站") and not shown("仓库旁") and shown("别错过期限"))
+	await audit("no-shop")
+	var cell:Dictionary=inv.items_in(state,"bag").filter(func(it):return it.is_battery)[0]
+	cell.energy=0
+	assert(inv.move(state,cell.id,"warehouse").ok)
+	await frames(10)
+	var before:=WorldState.encode(state)
+	assert(shown("按 Tab") and shown("充入 100 电"))
+	await audit("battery")
+	assert(WorldState.encode(state)==before)
+	trial=state.duplicate(true)
+	assert(inv.move(trial,cell.id,"bag").ok and jobs.deliver(trial,id,true).ok)
+	assert(trial.base.energy_store.energy==915)
+	InventoryService.commit(state,saved)
+	await frames(10)
+	assert(WorldState.encode(state)==original)
+	print("REWARD_OPTIONS_PASS shop=80 shield=4 wireless=11+4 battery=100")
+
 func run():
 	shell=Runner.TrialSession.new()
 	shell.tutorial_enabled=false
@@ -46,6 +106,7 @@ func run():
 	await frames(6)
 	assert(not shown("补盾会用") and shown("贸易站"))
 	await audit("partial-shield")
+	await alternatives(id)
 	state.base.energy_store.energy=985.25
 	await frames(6)
 	assert(command("确认交付").disabled and shown("F4 补盾会用 4 电"))
@@ -113,5 +174,25 @@ func run():
 	await frames(12)
 	assert(not shown("仓库也放不下") and shown("F5 补盾会用 50 电"))
 	await audit("room-made")
+	state.base.shield.energy=state.base.shield.capacity
+	var gun:String=state.player.equipment.weapon_1
+	var reward:float=ledger.selected.reward.energy
+	var required:float=state.base.energy_store.energy+reward-state.base.energy_store.capacity
+	assert(required>0 and required<=state.items[gun].energy)
+	state.items[gun].energy-=required
+	await frames(8)
+	assert(shown("自动充电") and command("确认交付").disabled)
+	await audit("hunt-charge")
+	await hotkey(KEY_ESCAPE)
+	shell.arena.player.position=shell.arena.station+Vector2(0,60)
+	await frames(180)
+	assert(state.base.energy_store.energy==state.base.energy_store.capacity-reward)
+	await kiosk()
+	await select_task(hunt)
+	assert(not command("确认交付").disabled)
+	await audit("hunt-ready")
+	await use("确认交付")
+	assert(state.base.energy_store.energy==1000 and not state.quests.active.has(hunt))
+	print("REWARD_WIRELESS_PASS amount=",required)
 	print("REWARD_ROOM_PASS ",root.size)
 	shell.request_exit()

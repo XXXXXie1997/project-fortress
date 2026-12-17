@@ -92,6 +92,46 @@ func describe(id:String, terminal:bool, home:bool) -> Dictionary:
 			if progress<amount: q.tag = "存进仓库" if Guide.supplies(s,d.target)>=amount else "还缺物资"
 	return q
 
+# Use the same targets as automatic charging, including installed weapon modules.
+func wireless_room() -> float:
+	var store:Dictionary=s.base.energy_store.duplicate()
+	for id in ChargingService.wireless_targets(s):
+		EnergyService.transfer(store,s.items[id].duplicate(),store.energy)
+	return s.base.energy_store.energy-store.energy
+
+# Preview one action on a private copy. Buying or taking an item can change
+# both warehouse space and available energy before the reward is granted.
+func take_battery(q:Dictionary) -> Dictionary:
+	var checked:={}
+	for item:Dictionary in inv.items_in(s,"warehouse"):
+		if not item.is_battery or checked.has(item.definition_id): continue
+		checked[item.definition_id]=true
+		var trial:=s.duplicate(true)
+		if not inv.move(trial,item.id,"bag").ok: continue
+		var spent:float=s.base.energy_store.energy-trial.base.energy_store.energy
+		if service.deliver(trial,q.id,true).ok:
+			return {"title":Catalog.item_name(item.definition_id),"spent":spent}
+	return {}
+
+func purchase(q:Dictionary,trade:TradeService,target:String) -> Dictionary:
+	var options:=[]
+	var store:Dictionary=s.base.energy_store
+	for item:Dictionary in inv.items_in(s,"shop"):
+		var cost:=trade.price(s,item.id)
+		if cost<=store.energy and store.energy-cost+q.reward.energy<=store.capacity:
+			options.append({"item":item,"cost":cost})
+	options.sort_custom(func(a,b):return a.cost<b.cost)
+	for offer in options:
+		var trial:=s.duplicate(true)
+		var id:String=offer.item.id
+		var result:=trade.transact(trial,[],[id],target)
+		if not result.ok or result.destinations[id].destination=="ground": continue
+		if service.deliver(trial,q.id,true).ok:
+			var title:=Catalog.item_name(offer.item.definition_id)
+			if offer.item.quantity>1: title+=" × %d"%offer.item.quantity
+			return {"title":title,"cost":offer.cost}
+	return {}
+
 func delivery_limit(d:Dictionary, progress:int, home:bool) -> String:
 	if d.objective != "deliver" and progress < d.count: return "目标尚未完成"
 	if not home: return "回基地后，把要交的物资存进仓库，再去任务终端。" if not d.materials.is_empty() else "回基地，到任务终端交任务。"
