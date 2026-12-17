@@ -12,7 +12,6 @@ var polygon:=PackedVector2Array()
 var kind:=""
 
 func sync(stage):
-	if kind!=arena.placing_type:arena.management.facility_layout.feedback_left=0.
 	kind=arena.placing_type
 	if kind.is_empty():
 		if is_instance_valid(mesh):mesh.visible=false
@@ -40,12 +39,16 @@ func sync(stage):
 		purchase_key=key
 		affordable=not arena.moving_id.is_empty() or arena.inventory.exchange(arena.state,arena.building.config.types[kind].cost,{},false).ok
 	reason=""
-	if not in_view:reason="请让占地完整进入画面"
-	elif not arena.building.preparation(arena.state):reason="当前阶段不能施工"
+	if not in_view:reason="把整栋建筑移到画面内"
+	elif not arena.building.preparation(arena.state):reason="清晨或黄昏才能建"
 	elif not area.encloses(Rect2i(cell,Vector2i(extent[0],extent[1]))):reason="超出基地范围"
 	elif rect.intersects(Perimeter.entrance_reservation(bounds)):reason="入口通道需保持畅通"
-	elif not arena.building.valid_position(arena.state,kind,[cell.x,cell.y],area,arena.moving_id):reason="占格冲突或位于禁建区"
-	elif not affordable:reason="仓库材料不足"
+	elif not arena.building.valid_position(arena.state,kind,[cell.x,cell.y],area,arena.moving_id):reason="这里有东西挡着或禁止建造"
+	elif not affordable:
+		var price:Dictionary=arena.building.config.types[kind].cost
+		var hint:String=arena.management.facility_layout.shortage(price,arena.inventory.count(arena.state,"scrap","warehouse"),
+			arena.inventory.count(arena.state,"scrap","bag"),"仓库缺材料")
+		reason="仅预览，"+hint
 	valid=reason.is_empty()
 
 func draw(canvas:Control):

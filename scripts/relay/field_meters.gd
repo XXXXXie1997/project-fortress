@@ -2,6 +2,9 @@ extends "res://scripts/relay/yard_meters.gd"
 ## Gameplay continues to own all inventory, map discovery and interaction state.
 var message:=""
 var remaining:=0.
+var prior_scrap:=-1
+var supply_hint:=""
+var supply_time:=0.
 
 func _ready():
 	connect_overlay()
@@ -49,12 +52,22 @@ func refresh_tasks():
 func _process(dt:float):
 	resize_hud()
 	visible=arena.ready_world and not arena.session_context.shell.interface_open() and not hud.menu.visible
-	if arena.ready_world:read_bag()
+	if arena.ready_world:
+		read_bag()
+		var scrap:int=quantities.get("scrap",0)
+		if prior_scrap!=scrap:
+			supply_hint=""
+			if prior_scrap>=0 and scrap>prior_scrap:
+				supply_hint=preload("res://scripts/relay/power_plan.gd").pickup(arena.state,arena.session_context.coordinator.services)
+				supply_time=3.2
+			prior_scrap=scrap
 	refresh_tasks()
 	if message!=arena.message:
 		message=arena.message
 		remaining=3.3
 	remaining=maxf(0.,remaining-dt)
+	if visible and remaining<=0. and not arena.session_context.shell.save_notice.visible:
+		supply_time=maxf(0.,supply_time-dt)
 	queue_redraw()
 
 func _draw():
@@ -70,4 +83,7 @@ func _draw():
 		if message.begins_with("异常广播已触发"):
 			notice="电台里传来急促的呼救，远处有动静。"
 		caption(Vector2(358,57),notice,Gold,17,true,564,HORIZONTAL_ALIGNMENT_CENTER)
+	elif supply_time>0. and not supply_hint.is_empty() and not arena.session_context.shell.save_notice.visible:
+		plate(350,29,580,42)
+		caption(Vector2(358,57),supply_hint,Ice,17,true,564,HORIZONTAL_ALIGNMENT_CENTER)
 	finish_strip()

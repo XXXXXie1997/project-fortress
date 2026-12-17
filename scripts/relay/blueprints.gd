@@ -3,6 +3,7 @@ extends RefCounted
 const Screen=preload("res://scripts/relay/screen.gd")
 const Works=preload("res://scripts/relay/works.gd")
 const Supplies=preload("res://scripts/relay/supplies.gd")
+const Power=preload("res://scripts/relay/power_plan.gd")
 const Maintenance=preload("res://scripts/relay/maintenance.gd")
 var refresh_after_pack:=false
 var order_amount:=1
@@ -16,6 +17,10 @@ var feedback_left:=0.
 
 func reported(ui):
 	feedback_left=2.7
+	if stage.arena.placing_type=="generator" and stage.arena.moving_id.is_empty() and ui.message.text=="建设完成":
+		var rate:=Power.output(ui.state,ui.services.building.config)
+		var next:="黄昏" if ui.state.phase=="morning" else "明早"
+		ui.message.text="发电厂建好了。全基地早晚各发 %d 电，下次发电在%s。"%[rate,next]
 	ui.message.add_theme_stylebox_override("normal",Screen.flat(Color("0a1622f5"),Screen.AMBER,16))
 	ui.message.add_theme_font_size_override("font_size",18)
 	ui.message.mouse_filter=Control.MOUSE_FILTER_IGNORE
@@ -23,6 +28,7 @@ func reported(ui):
 		ui.show_buildings.call_deferred()
 
 func update_feedback(ui,dt:float):
+	if ui.feedback_obscured and not ui.root_panel.visible:return
 	if ui.inventory_panel.visible:
 		refresh_after_pack=ui.root_panel.visible
 	elif refresh_after_pack:
@@ -136,6 +142,30 @@ func move_button(control:Button, parent:Control, primary:=false, icon:=""):
 	control.autowrap_mode = TextServer.AUTOWRAP_OFF
 	if not icon.is_empty(): Works.decorate(control,icon)
 
+# 只处理玩家明确选中的整批废料。仓库满或背包内容发生变化时整批回滚。
+static func scrap_batch(state:Dictionary, inv:InventoryService)->Dictionary:
+	var batch:={}
+	for item in inv.items_in(state,"bag"):
+		if item.definition_id=="scrap":batch[item.id]=int(item.quantity)
+	return batch
+
+static func deposit(state:Dictionary, services:Dictionary, batch:Dictionary)->String:
+	var inv:InventoryService=services.inventory
+	if state.session.location!="base" or not services.building.preparation(state):return "只能在基地清晨或黄昏存入"
+	if batch.is_empty() or batch!=scrap_batch(state,inv):return "背包里的废料变了，请重新确认"
+	var trial:=state.duplicate(true)
+	for id in batch:
+		if not inv.move(trial,id,"warehouse").ok:return "仓库放不下，废料还在背包里"
+	InventoryService.commit(state,trial)
+	return ""
+
+func store_scrap(ui,source:Button,batch:Dictionary,amount:int):
+	if not ui.root_panel.visible or not ui.content.has_meta("relay_build"):return
+	if not is_instance_valid(source) or source.disabled or not source.is_visible_in_tree() or ui.inventory_panel.visible:return
+	source.disabled=true
+	var reason:=deposit(ui.state,ui.services,batch)
+	ui.report(reason.is_empty(),"已存入 %d 份废料，仓库现有 %d 份"%[amount,ui.services.inventory.count(ui.state,"scrap","warehouse")],reason)
+
 func header(ui, title:String, close:Button):
 	var row := HBoxContainer.new()
 	row.add_theme_constant_override("separation",9)
@@ -148,7 +178,21 @@ func header(ui, title:String, close:Button):
 	Works.badge(row,Supplies.icon("hud_station"),24)
 	line(row,"储能  %d / %d  "%[energy.energy,energy.capacity],Screen.ICE).vertical_alignment = VERTICAL_ALIGNMENT_CENTER
 	Works.badge(row,Supplies.icon("scrap"),36)
-	line(row,"废料  %d     "%ui.services.inventory.count(ui.state,"scrap","warehouse"),LabelInk).vertical_alignment = VERTICAL_ALIGNMENT_CENTER
+	var stock:int=ui.services.inventory.count(ui.state,"scrap","warehouse")
+	line(row,"仓库废料  %d   "%stock,LabelInk).vertical_alignment = VERTICAL_ALIGNMENT_CENTER
+	if title=="基地建设":
+		var batch:=scrap_batch(ui.state,ui.services.inventory)
+		var amount:int=ui.services.inventory.count(ui.state,"scrap","bag")
+		if amount>0 and ui.services.building.preparation(ui.state):
+			var save:=Button.new()
+			save.text="存入背包废料 ×%d"%amount
+			save.tooltip_text="把背包里的全部废料存入仓库。其他物品留在背包里。"
+			row.add_child(save)
+			move_button(save,row,true,"collect")
+			save.size_flags_horizontal=Control.SIZE_SHRINK_END
+			save.pressed.connect(store_scrap.bind(ui,save,batch,amount))
+		else:
+			line(row,"背包废料  %d   "%amount,Subtle).vertical_alignment=VERTICAL_ALIGNMENT_CENTER
 	close.accessibility_name = close.text
 	close.text = "关闭  Esc"
 	move_button(close,row)
@@ -216,10 +260,18 @@ func arrange(ui,title:String)->bool:
 			old.queue_free()
 	return true
 
+func shortage(price:Dictionary,stock:int,carried:int,fallback:String)->String:
+	if price.size()!=1 or not price.has("scrap"):return fallback
+	var need:int=price.scrap-stock-carried
+	return "先存入背包废料" if need<=0 else "还要找 %d 份"%need
+
 func build_cards(ui,strip:Control,original:Array):
 	var service:BuildingService = ui.services.building
 	var stats:Dictionary = ui.state.base
 	var ready := service.preparation(ui.state)
+	var stock:int=ui.services.inventory.count(ui.state,"scrap","warehouse")
+	var carried:int=ui.services.inventory.count(ui.state,"scrap","bag")
+	var rate:=Power.output(ui.state,service.config)
 	for i in 3:
 		var kind:String = ["generator","turret","farm"][i]
 		var definition:Dictionary = service.config.types[kind]
@@ -227,12 +279,14 @@ func build_cards(ui,strip:Control,original:Array):
 		art(v,kind,false,154)
 		var price:Dictionary = definition.cost
 		var missing:String = ui.missing_materials(price)
-		var brief:String = ["早晚各发 %d 电"%service.config.generation,"夜间自动防御","同时种植  %d 批"%definition.plots][i]
+		var brief:String = ["早晚各发 %d → %d 电"%[rate,rate+int(service.config.generation)],"夜间自动防御","同时种植  %d 批"%definition.plots][i]
 		line(v,brief+"     /     %d × %d 格"%definition.size,LabelInk,18,true)
 		var ok := ready and missing.is_empty()
-		var hint := ("材料齐备" if missing.is_empty() else missing) if ready else "当前不能施工"
+		var hint:="材料够了" if ok else "清晨或黄昏才能建"
+		if ready and not ok:
+			hint=shortage(price,stock,carried,missing)
+			original[2+i].text=["预览发电厂","预览炮塔","预览农田"][i]
 		line(v,cost(ui,price)+"    /    "+hint,Screen.ICE if ok else Screen.AMBER).size_flags_vertical = Control.SIZE_EXPAND_FILL
-		# Keep the footprint preview available when short of materials.
 		original[2+i].disabled = not ready
 		move_button(original[2+i],v,ok,["power","guard","plant"][i])
 	var operations:=HBoxContainer.new()
@@ -250,9 +304,9 @@ func build_cards(ui,strip:Control,original:Array):
 		extra = "扩建至 %d × %d 格    居民位  +%d"%[step.bounds[2],step.bounds[3],step.residents]
 		details = cost(ui,step.cost)
 		if not shortfall.is_empty():
-			details += "    /    " + shortfall
+			details += "    /    " + shortage(step.cost,stock,carried,shortfall)
 			can_expand = false
-	if not ready: details = "仅准备阶段可扩建"
+	if not ready: details = "清晨或黄昏才能扩建"
 	line(extend,extra,LabelInk,18,true)
 	line(extend,details,Screen.ICE if can_expand else Subtle).size_flags_vertical=Control.SIZE_EXPAND_FILL
 	original[5].disabled = not can_expand
@@ -263,9 +317,9 @@ func build_cards(ui,strip:Control,original:Array):
 	var gap:String = ui.missing_materials(estimate.price)
 	var needed := cost(ui,estimate.price)
 	var can_fix := amount>0 and ready and gap.is_empty()
-	if not gap.is_empty(): needed += "    /    "+gap
+	if not gap.is_empty(): needed += "    /    "+shortage(estimate.price,stock,carried,gap)
 	if amount==0: needed = "所有设施完好"
-	if not ready: needed = "仅准备阶段可维修"
+	if not ready: needed = "清晨或黄昏才能维修"
 	line(service_card,"受损设施  %d / %d"%[amount,stats.buildings.size()],LabelInk,18,true)
 	line(service_card,needed,Screen.ICE if can_fix else (Screen.AMBER if amount else Subtle)).size_flags_vertical=Control.SIZE_EXPAND_FILL
 	var fix:Button=ui.button("一键修复",func():

@@ -589,18 +589,7 @@ func phase_button(label: String, action: Callable) -> void:
 const Guide = preload("res://scripts/relay/objective_guide.gd")
 
 func power_tip(state:Dictionary) -> String:
-	var output := 0
-	for facility in state.base.buildings.values():
-		if facility.type!="generator": continue
-		if facility.durability<=0: return "发电厂坏了。按 B 修好它，基地就能多存电。"
-		output += int(facility.level)
-	if output>1: return ""
-	var cfg:Dictionary = coordinator.services.building.config
-	var cost:int = cfg.types.generator.cost.scrap
-	var stored:int = coordinator.services.inventory.count(state,"scrap","warehouse")
-	var plan := "加建" if output else "建"
-	var lead := "仓库还差 %d 废料" % (cost-stored) if stored<cost else "仓库有足够的废料"
-	return "%s。按 B 花 %d 废料%s发电厂，早晚各多发 %d 电。" % [lead,cost,plan,cfg.generation]
+	return preload("res://scripts/relay/power_plan.gd").departure(state,coordinator.services)
 
 func show_departures(night: bool) -> void:
 	overlay_mode = "stage"

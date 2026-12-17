@@ -242,7 +242,8 @@ func vitals(field:=false):
 		stat(y,"moon" if night else "sun","夜间探索" if night else "白天探索","第 %d 天"%state.day,Ice if night else Gold)
 	else:
 		var store:Dictionary=state.base.energy_store
-		stat(y,"hud_station","基地储能","%d / %d"%[int(store.energy),int(store.capacity)],Ice,store.energy/maxf(store.capacity,1.))
+		var rate:=preload("res://scripts/relay/power_plan.gd").output(state,arena.building.config)
+		stat(y,"hud_station","基地存电    /    早晚各发 %d 电"%rate,"%d / %d"%[int(store.energy),int(store.capacity)],Ice,store.energy/maxf(store.capacity,1.))
 		y+=40
 		var shield:Dictionary=state.base.shield
 		var broken:bool=watch.get("broken",false)
@@ -320,7 +321,7 @@ func equipment():
 			draw_texture_rect(Art.icon(active.definition_id),Rect2(110,634,26,26),false)
 		caption(Vector2(137,654),"%d / %d"%[left,cap],tinted,18,true,113,HORIZONTAL_ALIGNMENT_RIGHT)
 		bar(36,662,216,float(left)/cap,tinted)
-		hover(Rect2(78,632,183,36),("充电中    " if charging else "电容    ")+Catalog.item_name(active.definition_id))
+		hover(Rect2(78,632,183,36),("正在充电    " if charging else "剩余电量    ")+Catalog.item_name(active.definition_id))
 	glyph("hud_battery",Vector2(34,670))
 	caption(Vector2(67,689),str(int(total)),Ice,17,true)
 	hover(Rect2(24,669,131,30),"背包电池总电量")
