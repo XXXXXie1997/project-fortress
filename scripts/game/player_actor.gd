@@ -1,4 +1,5 @@
 extends CharacterBody2D
+const DODGE_SPEED:=500.
 const BodyGeometry=preload('res://scripts/combat/body_geometry.gd')
 var growth_bridge:=preload('res://scripts/progression/effect_bridge.gd').new()
 var progression_panel:CanvasLayer
@@ -94,7 +95,7 @@ func _physics_process(dt):
  if handling!=null and not handling.can_sprint():sprint=false
  ActionRules.tick(s,dt,effective_config(),Input.is_action_pressed('aim') and not ui_open,sprint,move!=Vector2.ZERO,false,stamina_factor)
  velocity=move*180.0*ActionRules.movement_factor(s,effective_config())*burden.speed_factor
- if s.dodge_left>0 and not inventory_movement_locked:velocity=Vector2(s.dodge_direction[0],s.dodge_direction[1])*500*burden.speed_factor
+ if s.dodge_left>0 and not inventory_movement_locked:velocity=Vector2(s.dodge_direction[0],s.dodge_direction[1])*DODGE_SPEED*burden.speed_factor
  collision_mask=collision_mask_for_action(s.dodge_left>0)
  var before_move:=global_position
  move_and_slide()

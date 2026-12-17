@@ -97,10 +97,11 @@ func _draw():
 	draw_guidance()
 	var chart=arena.hud.navigator
 	chart.home_path.draw_field(self,chart.Tones.extraction)
+	var pos:Vector2=arena.player.get_global_transform_with_canvas().origin/factor
+	draw_dodge_hint(pos)
 	var title:=prompt()
 	if title.is_empty():return
 	var width:=ceilf(face.get_string_size(title,HORIZONTAL_ALIGNMENT_LEFT,-1,text_size).x)+92.
-	var pos:Vector2=arena.player.get_global_transform_with_canvas().origin/factor
 	var origin:=hint_origin(pos,width)
 	draw_rect(Rect2(origin,Vector2(width,40)),shade)
 	draw_rect(Rect2(origin+Vector2(7,6),Vector2(32,28)),Screen.ICE)
@@ -173,6 +174,41 @@ func badge(point:Vector2,title:String,hue:Color):
 	draw_rect(Rect2(plate.position,Vector2(2,32)),hue)
 	draw_texture_rect_region(Waypoints,Rect2(plate.position+Vector2(2,2),Vector2(28,28)),Rect2(140,0,28,28))
 	if width>0:draw_string(face,plate.position+Vector2(32,22),title,HORIZONTAL_ALIGNMENT_LEFT,-1,text_size,hue)
+
+var dodge_rect:=Rect2()
+
+func draw_dodge_hint(pos:Vector2):
+	dodge_rect=Rect2()
+	var handling=arena.player.handling
+	if not is_instance_valid(handling) or not handling.dodge_tip or handling.notice_left>0 or handling.focus_lost:return
+	var aim:Vector2=handling.dodge_guide.direction
+	var side:bool=aim.dot(handling.movement().normalized())<.95
+	var keys:Array[int]=[]
+	if side:
+		if absf(aim.y)>.3:keys.append(InputBindings.KEYS.move_up if aim.y<0 else InputBindings.KEYS.move_down)
+		if absf(aim.x)>.3:keys.append(InputBindings.KEYS.move_left if aim.x<0 else InputBindings.KEYS.move_right)
+	var width:=160.+keys.size()*48.
+	var at:=hint_origin(pos,width)
+	var area:=Rect2(at,Vector2(width,40))
+	if obstacles.any(func(r):return area.intersects(r)):return
+	dodge_rect=area
+	obstacles.append(area)
+	draw_rect(area,shade)
+	var center:=at+Vector2(21,20)
+	var point:=center+aim*11.
+	var wing:=aim.orthogonal()*7.
+	draw_line(center-aim*10.,point,Screen.ICE,3.)
+	draw_polyline(PackedVector2Array([point-aim*9.+wing,point,point-aim*9.-wing]),Screen.ICE,3.)
+	var x:=41.
+	for code in keys:
+		draw_rect(Rect2(at+Vector2(x,6),Vector2(30,28)),Screen.ICE)
+		draw_string(face,at+Vector2(x,26),OS.get_keycode_string(code),HORIZONTAL_ALIGNMENT_CENTER,30,text_size,shade)
+		draw_string(face,at+Vector2(x+30,26),"+",HORIZONTAL_ALIGNMENT_CENTER,18,text_size,pale)
+		x+=48.
+	var key:="空格" if InputBindings.KEYS.dodge==KEY_SPACE else OS.get_keycode_string(InputBindings.KEYS.dodge)
+	draw_rect(Rect2(at+Vector2(x,6),Vector2(55,28)),Screen.ICE)
+	draw_string(face,at+Vector2(x,26),key,HORIZONTAL_ALIGNMENT_CENTER,55,text_size,shade)
+	draw_string(face,at+Vector2(x+55,26),"侧闪" if side else "闪避",HORIZONTAL_ALIGNMENT_CENTER,61,text_size,pale)
 
 func hint_origin(pos:Vector2,width:float)->Vector2:
 	var bounds:=Vector2(966-width,549)

@@ -34,6 +34,7 @@ var notice_left := 0.0
 var blocked_for := 0.
 var dodge_tip_delay := 0.
 var dodge_tip := false
+var dodge_guide := preload("res://scripts/relay/dodge_guide.gd").new()
 var warning := false
 var recoil := 0.0
 var spread_angle:=0.
@@ -245,14 +246,18 @@ func update_dodge_tip(dt:float, blocked:bool, state:Dictionary) -> void:
 			or not actor.arena.has_method("enemy_visible_to_player") or not actor.arena.state.expedition.get("active",false) \
 			or not pressed_against_enemy():
 		dodge_tip=false
+		dodge_guide.next_check=0.
 		blocked_for=0.
 		return
 	blocked_for+=dt
 	if blocked_for>=1.75:
 		dodge_tip=false
-	elif blocked_for>=.35 and dodge_tip_delay<=0.:
-		dodge_tip=true
-		dodge_tip_delay=12.
+	elif blocked_for>=.35 and (dodge_tip or dodge_tip_delay<=0.):
+		if blocked_for<dodge_guide.next_check:return
+		dodge_guide.direction=dodge_guide.choose(actor,movement(),dt)
+		dodge_guide.next_check=blocked_for+.1
+		if not dodge_tip and dodge_guide.direction!=Vector2.ZERO:dodge_tip_delay=12.
+		dodge_tip=dodge_guide.direction!=Vector2.ZERO
 
 func sync_actions(dt: float, blocked: bool) -> void:
 	var state: Dictionary = actor.arena.state.player.combat
@@ -382,18 +387,9 @@ func _draw() -> void:
 	draw_stamina(cursor,state.exhausted,split)
 	if damage_flash > 0:
 		draw_arc(foot+Vector2.UP*27,34,0.,TAU,32,Color(damage_color,damage_flash*3.),2.)
-	if notice_left <= 0 and not dodge_tip: return
+	if notice_left <= 0: return
 	var font := Screen.headline()
 	var text_size := maxi(17,ceili(10./factor))
-	if dodge_tip and notice_left<=0:
-		var at:=notice_position(foot,130.)
-		if at.y<foot.y:at.y-=58.
-		var key: String="空格" if InputBindings.KEYS.dodge==KEY_SPACE else OS.get_keycode_string(InputBindings.KEYS.dodge)
-		draw_rect(Rect2(at,Vector2(130,38)),INK)
-		draw_rect(Rect2(at+Vector2(5,5),Vector2(56,28)),Screen.ICE)
-		draw_string(font,at+Vector2(5,26),key,HORIZONTAL_ALIGNMENT_CENTER,56,text_size,INK)
-		draw_string(font,at+Vector2(61,26),"闪避",HORIZONTAL_ALIGNMENT_CENTER,68,text_size,Screen.PAPER)
-		return
 	var width := ceilf(font.get_string_size(feedback,HORIZONTAL_ALIGNMENT_LEFT,-1,text_size).x)+26.
 	var origin := notice_position(foot,width)
 	var alpha := minf(1.,notice_left*9.)
