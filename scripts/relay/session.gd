@@ -86,9 +86,20 @@ func mount_current() -> void:
 		var arrival := preload("res://scripts/game/session/road_story.gd").update_arrival(coordinator.state)
 		if arrival.is_empty() and coordinator.state.day==1 and coordinator.state.phase=="morning" and coordinator.state.world.has("handover"):
 			arrival = "按 J 看交接条，按 F3 查看遗物与地面箱。"
+		if arrival.is_empty():arrival=city_opening(coordinator.state)
 		if not arrival.is_empty():
 			phase_note.text = arrival
 			note_time = 6.
+
+# 只在怪潮升到二级的当天清晨提示，已有来访消息优先。
+static func city_opening(state:Dictionary)->String:
+	if state.phase!="morning" or state.threat.stage!=2 or state.threat.entered_day!=state.day:return ""
+	if "city" not in state.world.exploration.unlocked or not state.quests.completed.has("main_1"):return ""
+	if state.quests.completed.has("main_2"):return ""
+	if state.quests.active.has("main_2"):return "废弃城区已开放　按 F1 出发，先去公寓找钥匙。"
+	if not state.base.buildings.values().any(func(b):return b.type=="quest" and b.durability>0):
+		return "废弃城区已开放　按 B 修好任务终端再接主线。"
+	return "废弃城区已开放　到任务终端接下一条主线。"
 
 func add_illustration(texture: Texture2D, extent: Vector2) -> void:
 	if texture == preload("res://assets/runtime/ui/field_kit/radio.png") and overlay_mode == "stage":
@@ -727,12 +738,13 @@ func show_departures(night: bool) -> void:
 	var jobs := Guide.collect(state,coordinator.services.quests.config.definitions)
 	var anywhere := Guide.summary(jobs,"")
 	var notes := PackedStringArray()
-	var first:bool=state.quests.get("ending","")=="" and not state.quests.active.has("main_1") and not state.quests.completed.has("main_1")
+	var next_main:="main_2" if state.quests.completed.has("main_1") else "main_1"
+	var available:bool=state.quests.get("ending","")=="" and not state.quests.active.has(next_main) and not state.quests.completed.has(next_main)
 	var completed:=jobs.filter(func(j):return j.done and j.deposit==0)
 	var pending:=jobs.filter(func(j):return j.deposit>0)
 	if not pending.is_empty(): LoadView.supplies(self,pending,night)
 	var terminal:bool=state.base.buildings.values().any(func(b):return b.type=="quest" and b.durability>0)
-	if (first or not completed.is_empty() or not pending.is_empty()) and not terminal:
+	if (available or not completed.is_empty() or not pending.is_empty()) and not terminal:
 		notes.append("任务终端坏了，按 B 修好才能接任务、交任务。")
 	elif not completed.is_empty():
 		var report:=preload("res://scripts/relay/quest_quote.gd").new(state,coordinator.services.inventory)
@@ -741,7 +753,12 @@ func show_departures(night: bool) -> void:
 			notes.append("另有 %d 项可去任务终端交付。"%ready.size() if not pending.is_empty() else "有任务已做完，可先去终端交任务")
 		else:
 			notes.append("奖励放不下，按 J 查看任务详情。")
-	elif first: notes.append("到任务终端按 F 接主线")
+	if available and terminal:
+		if next_main=="main_1":
+			if completed.is_empty():notes.append("到任务终端按 F 接主线")
+		else:
+			var when:="废弃城区已开放" if "city" in state.world.exploration.unlocked else "废弃城区明早开放"
+			notes.append(when+"，到任务终端按 F 接下一条主线。")
 	if not anywhere.is_empty(): notes.append("任意地图都能"+anywhere)
 	for job in jobs:
 		if not job.done and job.main and job.area not in state.world.exploration.unlocked:

@@ -375,6 +375,10 @@ func invoice(host:Control, q:Dictionary, home:bool, terminal:bool):
 		p.copy(host,next_step(q),Screen.ICE,17)
 	elif q.reason and not q.done and not q.get("power_blocked",false) and not repeats_destination:
 		p.copy(host,q.reason,Danger if q.expired or q.near or terminal else Dim,17)
+	if terminal and q.done and q.key=="main_1" and not report.s.quests.active.has("main_2") and not report.s.quests.completed.has("main_2"):
+		var available:bool="city" in report.s.world.exploration.unlocked
+		p.copy(host,"废弃城区已开放。" if available else "废弃城区明早开放，今天就能接任务。",Screen.ICE,17)
+		p.button(host,"查看下一条主线",select.bind("main_2",p.serial),"map",true,true)
 	if q.expired or q.done: return
 	if report.s.expedition.get("active",false) and q.active:
 		if q.progress>=q.total:
