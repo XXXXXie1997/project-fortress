@@ -168,7 +168,7 @@ func _physics_process(dt):
     if ActionRules.start_melee(s,spec.stamina_cost*stamina_factor,effective_config()):
      weapon.energy-=params.energy_cost
      WeaponRules.wear_after_attack(weapon,spec,effective_config())
-     arena.emit_sfx('melee_swing',global_position)
+     arena.emit_sfx('blade_arc' if handling!=null and params.energy_cost>0 else 'melee_swing',global_position)
      params.sfx_melee=true
      for target in arena.targets:
       var offset:Vector2=target.position-global_position
@@ -177,7 +177,10 @@ func _physics_process(dt):
    else:
     weapon.energy-=params.energy_cost
     WeaponRules.wear_after_attack(weapon,spec,effective_config())
-    arena.emit_sfx('shot_heavy' if spec.get('pellets',1)>1 or spec.interval>=0.5 else ('shot_smg' if spec.interval<0.12 else 'shot_rifle'),global_position)
+    var report:='shot_smg' if spec.interval<0.12 else 'shot_rifle'
+    if spec.get('pellets',1)>1:report='shot_heavy'
+    elif spec.interval>=0.5:report='shot_sniper' if handling!=null else 'shot_heavy'
+    arena.emit_sfx(report,global_position)
     if arena.has_method('emit_player_noise'):arena.emit_player_noise('gunshot',global_position)
     params.source_position=[global_position.x,global_position.y]
     if visual.has_meta("hd_actor"):visual.get_meta("hd_actor").fired()

@@ -12,6 +12,7 @@ var last := {}
 var gains := {}
 var priorities := {}
 var charge_starts := 0
+var route_voice: Callable
 
 func _ready() -> void:
 	process_mode = Node.PROCESS_MODE_ALWAYS
@@ -79,6 +80,7 @@ func emit_event(event: String, world_pos := Vector2.ZERO, spatial := false, vari
 	selected.stream = cache[event]
 	selected.pitch_scale = 1.0 + float(posmod(variant, 3) - 1) * 0.025
 	selected.volume_linear = level * gain
+	if route_voice.is_valid(): route_voice.call(selected, world_pos, spatial)
 	selected.play()
 	return true
 

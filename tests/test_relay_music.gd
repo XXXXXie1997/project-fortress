@@ -9,7 +9,19 @@ func track(id:String):
 	await frames(83)
 	var music:AudioStreamPlayer=score.music
 	assert(score.context==id and score.playing_context==id and music.playing)
-	assert(music.stream.loop and not music.stream_paused and not score.ambience.playing)
+	assert(music.stream.loop and not music.stream_paused)
+	if id in ["base","field"]:
+		assert(score.ambience.playing and score.ambience.stream.loop)
+		assert(is_equal_approx(score.ambience.stream.get_length(),score.ROOMS[id].get_length()))
+		var level:float = score.levels.ambience
+		score.levels.ambience=0.
+		score.apply_levels()
+		assert(is_zero_approx(score.ambience.volume_linear))
+		score.levels.ambience=level
+		score.apply_levels()
+		assert(score.ambience.volume_linear>0.)
+	else:
+		assert(not score.ambience.playing and score.ambience.stream==null)
 	assert(is_equal_approx(music.volume_linear,score.levels.music*score.MIX[id]))
 	var length:=music.stream.get_length()
 	assert(length>50. and is_equal_approx(length,score.MUSIC[id].get_length()))
@@ -38,6 +50,12 @@ func run():
 	await mounted()
 	for actor in arena.targets:actor.set_physics_process(false)
 	await track("field")
+	paused=true
+	await frames(3)
+	assert(score.ambience.stream_paused and score.music.stream_paused)
+	paused=false
+	await frames(3)
+	assert(not score.ambience.stream_paused and not score.music.stream_paused)
 	var song=score.music.stream
 	assert(arena.exploration.unlock_map(arena.state,"city"))
 	for city in [false,true]:

@@ -9,6 +9,7 @@ func _initialize():
 func run():
 	var score = Score.new()
 	var control = Legacy.new()
+	var initial_buses := AudioServer.bus_count
 	root.add_child(control)
 	root.add_child(score)
 	var fx = score.sfx
@@ -19,14 +20,29 @@ func run():
 	assert(fx.loop.stream != control.sfx.loop.stream)
 	assert(fx.loop.stream.loop_mode == AudioStreamWAV.LOOP_FORWARD)
 	assert(is_equal_approx(fx.loop.stream.get_length(),2.0))
+	assert(fx.loop.stream.loop_end == fx.loop.stream.mix_rate * 2)
+	assert(not fx.loop.stream.stereo)
+	for key in ["shot_sniper", "shot_heavy", "shot_launcher", "blade_arc", "melee_swing"]:
+		assert(fx.cache[key].stereo and fx.cache[key].get_length() > .1)
 	for i in 3:
 		score.receive_event("shot_rifle",Vector2.ZERO,false,str(i))
 		assert(fx.voices[i].stream == Score.FOLEY.shot_rifle[i])
 		assert(score.rotations.shot_rifle == (i+1)%3)
 	score.receive_event("shot_rifle",Vector2(2000,0),true,"far")
 	assert(score.rotations.shot_rifle == 0)
+	assert(score.duck < 1.)
+	score.receive_event("shot_heavy",Vector2.ZERO,false,"player_launcher")
+	assert(fx.voices[3].stream == score.FOLEY.shot_launcher.front())
+	for dx in [-400, 400]:
+		await physics_frame
+		score.receive_event("hit_enemy",Vector2(2000,0),true,"outside")
+		score.receive_event("hit_enemy",Vector2(dx,0),true,str(dx))
+		var bus := AudioServer.get_bus_index(score.pan_buses[signi(dx)*2])
+		assert(bus > 0 and AudioServer.get_bus_effect(bus,0).pan * dx > 0)
+		assert(AudioServer.get_bus_send(bus)==score.output_bus)
 	for i in 25:
 		score.receive_event("hit_enemy",Vector2.ZERO,false,"crowd"+str(i))
+	assert(score.rotations.hit_enemy == 2)
 	assert(fx.voices.size() == 8)
 	score.set_charge(true,false)
 	assert(fx.charge_starts == 1 and fx.loop.playing)
@@ -48,10 +64,15 @@ func run():
 	score.receive_event("shot_rifle",Vector2.ZERO,false,"suspended")
 	assert(score.rotations.is_empty())
 	score.resume_audio()
+	score.receive_event("shot_sniper", Vector2.ZERO, false, "player")
+	assert(fx.voices[0].bus == score.output_bus and fx.voices[0].stream == score.FOLEY.shot_sniper.front())
 	score.set_charge(true,false,true)
 	assert(fx.loop.playing and not fx.last.has("charge_in:player"))
 	score.shutdown_audio()
 	control.shutdown_audio()
+	score.queue_free()
+	await process_frame
+	assert(AudioServer.bus_count == initial_buses)
 	# In headless mode fixed simulation steps can outrun the real audio mixer.
 	var until := Time.get_ticks_msec() + 170
 	while Time.get_ticks_msec() < until:

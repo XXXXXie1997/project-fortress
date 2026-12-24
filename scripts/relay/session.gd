@@ -614,9 +614,10 @@ func add_settings_controls() -> void:
 		preferences.set_value("controls","sprint_toggle",enabled)
 		if is_instance_valid(arena): arena.hud.sprint_toggle=enabled
 		save_preferences())
-	for key in ["music", "effects"]:
+	var channels := {"music":"背景音乐", "ambience":"环境声音", "effects":"动作音效"}
+	for key in channels:
 		var caption := Label.new()
-		var channel: String = "动作音效" if key == "effects" else "背景音乐"
+		var channel: String = channels[key]
 		caption.text = "%s    %d%%" % [channel, roundi(audio_manager.levels[key]*100)]
 		options.add_child(caption)
 		var slider := HSlider.new()
