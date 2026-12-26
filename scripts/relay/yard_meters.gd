@@ -2,6 +2,8 @@ extends Control
 ## Live base readouts. They read the same inventory and HUD bindings as the session.
 const Signals=preload("res://scripts/relay/signals.gd")
 var markers
+var rig=preload("res://scripts/relay/rig_hud.gd").new()
+const RoutePaper=preload("res://scripts/relay/route_paper.gd")
 var pointer:=Vector2.ZERO
 var explanation:=""
 const Art=preload("res://scripts/relay/supplies.gd")
@@ -165,6 +167,7 @@ func _process(_delta):
 	Watch.update_warning(hud,arena.running,factor)
 	visible=not arena.session_context.shell.interface_open()
 	if not visible:return
+	rig.tick(_delta,arena.player.item())
 	read_bag()
 	refresh_tasks()
 	assessment_left-=_delta
@@ -234,37 +237,28 @@ func stat(y:int,key:String,tip:String,value:String,tint:Color,ratio:=-1.):
 	if ratio>=0.:bar(36,y+28,168,ratio,Red if key=="hud_heart" else Ice)
 	hover(Rect2(24,y-3,192,36 if ratio>=0. else 29),tip)
 
-func vitals(field:=false):
+func vitals():
 	var state:Dictionary=arena.state
-	var hp:Dictionary=state.player.vitals
+	rig.vitals(self,false)
 	var armor:Dictionary=state.items.get(state.player.equipment.armor,{})
-	var height:=(86 if field else 122)+(31 if not armor.is_empty() else 0)
-	plate(24,24,192,height)
-	stat(33,"hud_heart","生命值","%d / %d"%[ceili(hp.hp),hp.max_hp],Paper,hp.hp/hp.max_hp)
-	var y:=74
-	if not armor.is_empty():
-		stat(y,"armor","护甲耐久",str(ceili(armor.durability)),Red if armor.durability<=0 else Paper)
-		y+=31
-	if field:
-		var night:bool=state.expedition.period=="night"
-		stat(y,"moon" if night else "sun","夜间探索" if night else "白天探索","第 %d 天"%state.day,Ice if night else Gold)
-	else:
-		var store:Dictionary=state.base.energy_store
-		var rate:=preload("res://scripts/relay/power_plan.gd").output(state,arena.building.config)
-		stat(y,"hud_station","基地存电    /    早晚各发 %d 电"%rate,"%d / %d"%[int(store.energy),int(store.capacity)],Ice,store.energy/maxf(store.capacity,1.))
-		y+=40
-		var shield:Dictionary=state.base.shield
-		var broken:bool=watch.get("broken",false)
-		stat(y,"shield","护盾已破" if broken else ("护盾未启用" if shield.energy<=0 else "护盾门"),"%d / %d"%[shield.energy,shield.capacity],Ice if shield.energy>0 else (Watch.Alert if broken else Gold))
+	var y:=94 if not armor.is_empty() else 66
+	rig.plate(self,Rect2(24,y,192,77),rig.Shadow)
+	y+=5
+	var store:Dictionary=state.base.energy_store
+	var rate:=preload("res://scripts/relay/power_plan.gd").output(state,arena.building.config)
+	stat(y,"hud_station","基地存电    /    早晚各发 %d 电"%rate,"%d / %d"%[int(store.energy),int(store.capacity)],Ice,store.energy/maxf(store.capacity,1.))
+	y+=40
+	var shield:Dictionary=state.base.shield
+	var broken:bool=watch.get("broken",false)
+	stat(y,"shield","护盾已破" if broken else ("护盾未启用" if shield.energy<=0 else "护盾门"),"%d / %d"%[shield.energy,shield.capacity],Ice if shield.energy>0 else (Watch.Alert if broken else Gold))
 	var notes:=[]
-	if not field:
-		if not arena.station_active():notes.append(["hud_station","停用","能源站停用",Red])
-		elif state.base.energy_store.energy<=0:notes.append(["hud_station","耗尽","基地储能已耗尽",Red])
-		elif arena.player.position.distance_to(arena.station)<80.:notes.append(["wireless","","无线供电范围内",Ice])
-		if watch.get("broken",false):notes.append(["shield","已破","护盾已破",Red])
+	if not arena.station_active():notes.append(["hud_station","停用","能源站停用",Red])
+	elif state.base.energy_store.energy<=0:notes.append(["hud_station","耗尽","基地储能已耗尽",Red])
+	elif arena.player.position.distance_to(arena.station)<80.:notes.append(["wireless","","无线供电范围内",Ice])
+	if watch.get("broken",false):notes.append(["shield","已破","护盾已破",Red])
 	if not arena.player.heals.is_empty():notes.append(["heal","","正在治疗",Ice])
 	if state.player.combat.exhausted:notes.append(["exhausted","力竭","等待体力恢复",Red])
-	y=24+height+8
+	y+=39
 	var x:=24
 	for note in notes:
 		var width:=38 if note[1]=="" else 86
@@ -276,7 +270,6 @@ func vitals(field:=false):
 		if width>38:caption(Vector2(x+36,y+25),note[1],note[3],16,true)
 		hover(Rect2(x,y,width,36),note[2])
 		x+=width+5
-	if field:return
 	if not notes.is_empty():y+=44
 	if not watch.is_empty():Watch.squad(self,y,watch)
 	if not defense.is_empty():
@@ -295,65 +288,7 @@ func vitals(field:=false):
 			draw_texture_rect(Works.icon(signs[i][0]),Rect2(34,y+71+27*i,24,24),false)
 			caption(Vector2(64,y+90+27*i),signs[i][1],Gold)
 
-func equipment():
-	var gear:Dictionary=arena.player.item()
-	var extra:Dictionary=arena.player.tactical.battery()
-	var charging:=not charging_item.is_empty()
-	var active:=charging_item if charging else gear
-	var left:int=int(active.get("energy",0.))
-	var cap:int=int(active.get("capacity",0.))
-	var tinted:=Gold if charging else Ice
-	var y:=564 if not extra.is_empty() else 599
-	plate(24,y,240,696-y)
-	if not extra.is_empty():
-		draw_texture_rect(Art.icon(extra.definition_id),Rect2(32,y+2,32,32),false)
-		caption(Vector2(74,y+25),"V",Gold,16,true)
-		var level:=int(extra.energy)
-		caption(Vector2(101,y+25),"开" if arena.player.tactical.enabled else "关",Ice if arena.player.tactical.enabled else Dim,16,true)
-		caption(Vector2(135,y+25),"%d / %d"%[level,int(extra.capacity)],Ice if level else Red,17,true,115,HORIZONTAL_ALIGNMENT_RIGHT)
-		hover(Rect2(24,y,240,35),"V    "+Catalog.item_name(extra.definition_id)+"    /    装置电量")
-		draw_rect(Rect2(34,599,218,1),Border)
-	if not gear.is_empty():
-		draw_texture_rect(Art.icon(gear.definition_id),Rect2(32,606,40,40),false)
-		hover(Rect2(24,600,51,62),Catalog.item_name(gear.definition_id))
-		glyph("condition",Vector2(83,607))
-		caption(Vector2(116,627),str(ceili(gear.durability)),Red if gear.durability<=0 else Paper,16,true)
-		hover(Rect2(78,600,115,31),"装备耐久")
-	else:
-		caption(Vector2(38,630),"空槽",Dim,17,true)
-	caption(Vector2(170,626),"Q   %d   E"%arena.player.slot,Dim,16,true,80,HORIZONTAL_ALIGNMENT_RIGHT)
-	hover(Rect2(168,602,96,30),"Q / E    切换装备")
-	if cap>0:
-		glyph("charge" if charging else "capacitor",Vector2(83,635))
-		if charging and active.id!=gear.get("id",""):
-			draw_texture_rect(Art.icon(active.definition_id),Rect2(110,634,26,26),false)
-		caption(Vector2(137,654),"%d / %d"%[left,cap],tinted,18,true,113,HORIZONTAL_ALIGNMENT_RIGHT)
-		bar(36,662,216,float(left)/cap,tinted)
-		hover(Rect2(78,632,183,36),("正在充电    " if charging else "剩余电量    ")+Catalog.item_name(active.definition_id))
-	glyph("hud_battery",Vector2(34,670))
-	caption(Vector2(67,689),str(int(total)),Ice,17,true)
-	hover(Rect2(24,669,131,30),"背包电池总电量")
-	if cap>0:
-		caption(Vector2(189,689),"R",Gold if charging else Paper,16,true)
-		if charging:draw_rect(Rect2(219,676,12,12),Gold)
-		else:glyph("charge",Vector2(215,670))
-		hover(Rect2(178,670,83,26),"R    停止充电" if charging else "R    充电")
-
-func strip(field:=false):
-	for i in 6:
-		var x:=455+i*62
-		var key:String=arena.state.player.quick[i]
-		var count:int=quantities.get(key,0)
-		var graphic:=Art.icon(key)
-		plate(x,635,56,61)
-		caption(Vector2(x+7,655),str(i+1),Gold if graphic!=null else Dim,14,true)
-		if graphic!=null:
-			draw_texture_rect(graphic,Rect2(x+9,643,40,40),false,Color.WHITE if count>0 else Color("607079"))
-			caption(Vector2(x+3,689),str(count),Paper if count>0 else Gold,14,true,45.,HORIZONTAL_ALIGNMENT_RIGHT)
-			hover(Rect2(x,635,56,61),"%d    %s    × %d"%[i+1,Catalog.item_name(key),count])
-		else:
-			draw_rect(Rect2(x+22,668,12,2),Border)
-			hover(Rect2(x,635,56,61),"在背包内拖放消耗品绑定")
+func shortcuts(field:bool):
 	var start:=1256-(5 if field else 6)*58-24
 	plate(start,656,1256-start,40)
 	var left:=start+3
@@ -400,30 +335,34 @@ func minimap():
 	var zoom:=minf(190./box.size.x,109./box.size.y)
 	var center:=Vector2(1144,92)
 	var origin:=center-box.get_center()*zoom
-	plate(1032,24,224,163)
+	RoutePaper.sheet(self,Rect2(1032,24,224,129),true)
+	draw_rect(Rect2(1032,152,224,35),RoutePaper.Shadow)
 	var rim=PackedVector2Array()
 	for pt in arena.grid.rect_polygon(actual):rim.append(origin+pt*zoom)
-	draw_colored_polygon(rim,Color("314144"))
+	draw_colored_polygon(rim,Color("72614025"))
 	rim.append(rim[0])
-	draw_polyline(rim,Color("7e8f83"),1.8,true)
+	draw_polyline(rim,RoutePaper.Ink,1.8,true)
 	var road:Vector2=origin+arena.grid.logical_to_world(Vector2(0,470))*zoom
 	var door:Vector2=origin+arena.grid.logical_to_world(Geometry.GATE)*zoom
-	draw_line(road,door,Color("556361"),6.5)
+	draw_line(road,door,Color("9b8355"),6.5)
 	for obj in arena.fixtures:
 		if obj.retired:continue
-		var c:Color={"shield":Ice,"quest":Gold,"warehouse":Ice}.get(obj.kind,Dim)
-		if obj.data().get("durability",1.)<=0:c=Red
+		var c:Color={"shield":Color("255759"),"quest":RoutePaper.Stamp,"warehouse":Color("275958"),"turret":RoutePaper.Ink}.get(obj.kind,RoutePaper.Faint)
+		if obj.data().get("durability",1.)<=0:c=RoutePaper.Stamp
 		var poly:=PackedVector2Array()
 		for p in arena.grid.rect_polygon(obj.logical_rect):poly.append(origin+p*zoom)
 		draw_colored_polygon(poly,c)
-	draw_circle(door,4.,Ice if arena.state.base.shield.energy>0 else Gold)
+	draw_circle(door,5.,RoutePaper.Ink)
+	draw_circle(door,3.,RoutePaper.Mint if arena.state.base.shield.energy>0 else RoutePaper.Gold)
 	var p:Vector2=origin+arena.player.global_position*zoom
 	draw_circle(p,6.8,PLATE_INK)
 	draw_circle(p,4.3,Paper)
 	for obj in arena.targets:
 		if not Overview.seen(arena,obj):continue
 		var where:Vector2=origin+obj.global_position*zoom
-		if Rect2(1036,30,214,120).has_point(where):draw_circle(where,3.,Red)
+		if Rect2(1036,30,214,120).has_point(where):
+			draw_circle(where,4.,RoutePaper.Ink)
+			draw_circle(where,2.7,Red)
 	draw_rect(Rect2(1045,151,196,1),Border)
 	var phase:String=arena.state.phase
 	if phase=="dusk":draw_texture(Works.icon("dusk"),Vector2(1046,152))
@@ -437,11 +376,12 @@ func _draw():
 	if not is_instance_valid(arena) or arena.session_context.shell.interface_open():return
 	start_strip()
 	vitals()
-	equipment()
-	strip()
+	rig.equipment(self)
+	rig.belt(self,false)
 	minimap()
 	if arena.running and markers!=null and not arena.session_context.shell.save_notice.visible:pressure_strip()
-	tracker()
+	if arena.running:rig.mission(self)
+	else:tracker()
 	if not lost_bag.is_empty() and not arena.running and not arena.session_context.shell.save_notice.visible:
 		plate(307,23,666,46)
 		draw_texture(Works.icon("relics"),Vector2(316,30))

@@ -29,6 +29,39 @@ var ratio:=1.
 var center:=Vector2.ZERO
 var install:Button
 var back:Button
+var overview:=false
+var choose:Callable
+var pickable:=false
+var init_tower:=""
+const Desk=preload("res://scripts/relay/field_desk.gd")
+const Trace=preload("res://scripts/relay/route_paper.gd")
+
+func preview(parent:Control,world,plan:Dictionary,request:Dictionary,go:Callable):
+	overview=true
+	arena=world
+	old=plan
+	offer=request
+	choose=go
+	custom_minimum_size=Vector2(338,223)
+	parent.add_child(self)
+	measure()
+	pickable=not towers.is_empty() and not Drive.available(arena.state).is_empty()
+	if pickable:
+		mouse_default_cursor_shape=Control.CURSOR_POINTING_HAND
+		tooltip_text="点炮塔查看预装前后的射速与耗电"
+	else:mouse_filter=Control.MOUSE_FILTER_IGNORE
+
+func measure():
+	var box:Rect2=arena.grid.world_bounds(Geometry.bounds_rect(arena.state.base.bounds))
+	ratio=minf((270. if overview else 466.)/box.size.x,(157. if overview else 278.)/box.size.y)
+	center=(Vector2(147,111) if overview else Vector2(253,198))-box.get_center()*ratio
+	for fixture in arena.fixtures:
+		if not is_instance_valid(fixture) or fixture.retired:continue
+		var loc:Vector2=at(fixture.position)
+		if fixture.kind=="warehouse":source=loc
+		if fixture.kind!="turret":continue
+		dots[fixture.id]=loc
+		if Drive.can_fit(arena.state.base,fixture.id):towers.append(fixture.id)
 
 func open(owner_shell,action:String,area:String,point:String,listen:bool,request:Dictionary,assess:Callable,price:int):
 	shell=owner_shell
@@ -41,19 +74,14 @@ func open(owner_shell,action:String,area:String,point:String,listen:bool,request
 	quote=assess
 	fee=price
 	shell.clear("",1000)
+	var frame:=Screen.frame()
+	frame.bg_color=Desk.Ink
+	frame.border_color=Desk.Brass
+	shell.panel.add_theme_stylebox_override("panel",frame)
 	custom_minimum_size=Vector2(944,470)
 	shell.rows.add_child(self)
 	texture_filter=CanvasItem.TEXTURE_FILTER_NEAREST
-	var box:Rect2=arena.grid.world_bounds(Geometry.bounds_rect(arena.state.base.bounds))
-	ratio=minf(496./box.size.x,282./box.size.y)
-	center=Vector2(266,198)-box.get_center()*ratio
-	for fixture in arena.fixtures:
-		if not is_instance_valid(fixture) or fixture.retired:continue
-		var loc:Vector2=at(fixture.position)
-		if fixture.kind=="warehouse":source=loc
-		if fixture.kind!="turret":continue
-		dots[fixture.id]=loc
-		if Drive.can_fit(arena.state.base,fixture.id):towers.append(fixture.id)
+	measure()
 	old=quote.call(arena.state,shell.coordinator.services.cycle,fee)
 	control("‹",Rect2(584,10,48,46),step.bind(-1)).disabled=towers.size()<2
 	control("›",Rect2(894,10,48,46),step.bind(1)).disabled=towers.size()<2
@@ -61,12 +89,13 @@ func open(owner_shell,action:String,area:String,point:String,listen:bool,request
 	back=control("不安装",Rect2(0,415,266,49),finish.bind({}))
 	control("返回评估",Rect2(280,415,284,49),finish.bind(original))
 	shell.message_line()
-	if not towers.is_empty():pick(request.tower if request.get("tower","") in towers else towers[0])
+	if not towers.is_empty():pick(init_tower if init_tower in towers else (request.tower if request.get("tower","") in towers else towers[0]))
 	else:install.disabled=true
 
 func control(label:String,r:Rect2,call:Callable,hot:=false)->Button:
 	var b:Button=shell.button(label,call,hot)
 	b.reparent(self,false)
+	Desk.button(b,hot)
 	b.position=r.position
 	b.size=r.size
 	return b
@@ -100,7 +129,9 @@ func _gui_input(event):
 			if distance<best:
 				best=distance
 				id=key
-		if not id.is_empty():pick(id)
+		if overview:
+			if pickable:choose.call(id)
+		elif not id.is_empty():pick(id)
 		accept_event()
 
 func at(world:Vector2)->Vector2:return (center+world*ratio).round()
@@ -111,19 +142,22 @@ func poly(rect:Rect2)->PackedVector2Array:
 	return ps
 
 func words(x:int,y:int,s:String,color:Color,px:=17,bold:=false):
-	draw_string(Screen.headline() if bold else Screen.Kit.pixel_font(),Vector2(x,y),s,HORIZONTAL_ALIGNMENT_LEFT,-1,px,color)
+	var font_size:=preload("res://scripts/ui/pixel_layout.gd").readable_size(self,px)
+	draw_string(Screen.headline() if bold else Screen.Kit.pixel_font(),Vector2(x,y),s,HORIZONTAL_ALIGNMENT_LEFT,-1,font_size,color)
 
 func value(v:float)->String:return String.num(v,2).trim_suffix(".0")
 
 func _draw():
 	if not is_instance_valid(arena):return
-	draw_rect(Sheet,Paper)
-	for i in 28:draw_line(Vector2(12+i*20,1),Vector2(12+i*20,398),Color("483c2214"))
-	for i in 20:draw_line(Vector2(1,8+i*20),Vector2(563,8+i*20),Color("483c2214"))
-	draw_rect(Sheet.grow(-7),Soft,false,1)
-	draw_rect(Rect2(18,17,139,33),Ink)
-	words(29,41,"夜防配电图",Paper,21,true)
-	words(440,41,"第 %02d 夜"%arena.state.day,Ink,19,true)
+	if overview:
+		Trace.sheet(self,Rect2(0,3,338,216),true)
+		words(13,37,"夜防",Ink,18,true)
+		words(257,37,"%02d 级"%old.stage,Red,17,true)
+	else:
+		Trace.sheet(self,Sheet)
+		draw_rect(Rect2(18,17,139,33),Ink)
+		words(29,41,"夜防配电图",Paper,21,true)
+		words(440,41,"第 %02d 夜"%arena.state.day,Ink,19,true)
 	var bounds:Array=arena.state.base.bounds
 	var ground:=Geometry.bounds_rect(bounds)
 	draw_colored_polygon(poly(ground),Color("c7b992"))
@@ -160,13 +194,22 @@ func _draw():
 			for direction in [-1,1]:
 				var v:=Vector2(6*direction,6)
 				draw_line(spot-v,spot+v,Paper,2.)
+	if overview:
+		if not offer.is_empty():
+			var socket:Vector2=dots.get(offer.tower,source)
+			draw_circle(socket,17,Red)
+			draw_texture_rect(Art.icon("drive"),Rect2(socket-Vector2.ONE*15,Vector2.ONE*30),false)
+		if not old.station or old.usable<=0:
+			draw_line(source-Vector2(15,15),source+Vector2(15,15),Red,4.)
+		words(13,202,"断电" if not old.station or old.usable<=0 else ("已预装" if not offer.is_empty() else "选塔" if pickable else "入口警戒"),Red if old.usable<=0 else Ink,16,true)
+		return
 	if offer.is_empty():return
 	var here:Vector2=dots[offer.tower]
 	draw_circle(here,19,Red)
 	draw_circle(here,15,Paper)
 	draw_texture_rect(Art.icon("drive"),Rect2(here-Vector2(16,16),Vector2(32,32)),false)
 	words(22,380,"点选炮塔",Ink,17,true)
-	words(379,380,"虚线表示供电",Soft,16)
+	words(379,380,"虚线表示供电",Ink,16)
 	words(713,43,Names.facility_name("turret",offer.tower),Screen.PAPER,21,true)
 	draw_texture_rect(Art.icon("drive"),Rect2(586,67,52,52),false)
 	words(646,99,"驱动匣 × 1    "+("背包" if offer.source=="bag" else "仓库"),Screen.PAPER,19,true)
@@ -179,7 +222,7 @@ func _draw():
 		draw_line(Vector2(586,y-22),Vector2(930,y-22),Color("3b4c47"))
 		words(590,y,rows[i][0],Screen.PAPER)
 		words(707,y,rows[i][1],Screen.PAPER)
-		words(844,y,rows[i][2],Screen.AMBER,18,true)
+		words(841,y,rows[i][2],Screen.AMBER,18,true)
 	var reason:="确认行动时消耗 1 个驱动匣。"
 	if not old.station:reason="能源站已毁，无法供电。"
 	elif old.usable<=0:reason="没电，自动防守无法开火。"

@@ -7,6 +7,7 @@ var supply_hint:=""
 var supply_time:=0.
 
 func _ready():
+	rig.lens=OS.is_debug_build() and "hud-b" in OS.get_cmdline_user_args()
 	connect_overlay()
 	mouse_filter=Control.MOUSE_FILTER_IGNORE
 	texture_filter=CanvasItem.TEXTURE_FILTER_NEAREST
@@ -78,6 +79,7 @@ func _process(dt:float):
 	resize_hud()
 	visible=arena.ready_world and not arena.session_context.shell.interface_open() and not hud.menu.visible
 	if arena.ready_world:
+		rig.tick(dt,arena.player.item())
 		read_bag()
 		var scrap:int=quantities.get("scrap",0)
 		if prior_scrap!=scrap:
@@ -98,10 +100,10 @@ func _process(dt:float):
 func _draw():
 	if not is_instance_valid(arena) or not arena.ready_world or arena.session_context.shell.interface_open() or hud.menu.visible:return
 	start_strip()
-	vitals(true)
-	equipment()
-	strip(true)
-	tracker()
+	rig.vitals(self)
+	rig.equipment(self)
+	rig.belt(self)
+	rig.mission(self)
 	if remaining>0. and not message.is_empty() and not arena.session_context.shell.save_notice.visible:
 		plate(350,29,580,42)
 		var notice:=message

@@ -19,6 +19,7 @@ var offer:Dictionary
 var order := {}
 const Drive=preload("res://scripts/base/turret_drive.gd")
 var drive:Dictionary
+const Desk=preload("res://scripts/relay/field_desk.gd")
 
 # 只在做准备时提示未来的广播，战报始终使用结算时的信号。
 static func broadcast_notice(s:Dictionary)->String:
@@ -158,23 +159,38 @@ func setup(session, action:String, map_id:String, point:String, receive:=false, 
 	if receive and offer.get("enabled",false): order = offer.duplicate(true)
 	plan = assess(shell.coordinator.state, shell.coordinator.services.cycle,order.get("fee",0),drive)
 	add_theme_constant_override("separation", 14)
-	var left := layout.plate(self, Vector2(464,454))
+	var left := layout.plate(self, Vector2(692,454))
 	var right := layout.plate(self, Vector2(468,454))
+	for section in [left,right]:
+		var surface:=Screen.flat(Desk.Oil,Desk.Edge,16,SIDE_BOTTOM)
+		surface.content_margin_top=14
+		surface.content_margin_bottom=14
+		section.get_parent().add_theme_stylebox_override("panel",surface)
 	var tint := tone(plan)
-	layout.line(left,"第 %d 天    /    怪潮等级 %d" % [plan.day,plan.stage],Screen.PAPER,21,true)
-	reading(left,"自动防守战力",precise(plan.power),"manual",tint)
-	reading(left,"怪潮战力",precise(plan.enemy),"wave",Screen.AMBER)
-	reading(left,"存活居民  /  可用炮塔","%d 人    /    %d 座" % [plan.residents,plan.turrets],"resident")
+	var row:=HBoxContainer.new()
+	left.add_child(row)
+	row.add_theme_constant_override("separation",16)
+	var sketch=preload("res://scripts/relay/drive_board.gd").new()
+	sketch.preview(row,shell.arena,plan,drive,route_drive)
+	var stats:=VBoxContainer.new()
+	stats.size_flags_horizontal=Control.SIZE_EXPAND_FILL
+	stats.add_theme_constant_override("separation",10)
+	stats.alignment=BoxContainer.ALIGNMENT_CENTER
+	row.add_child(stats)
+	reading(stats,"自动防守战力",precise(plan.power),"manual",tint)
+	reading(stats,"怪潮战力",precise(plan.enemy),"wave",Screen.AMBER)
+	reading(stats,"居民与炮塔","%d 人    /    %d 座" % [plan.residents,plan.turrets],"resident")
 	var power_label := "收录后可用" if not order.is_empty() else "可用电量"
 	var available := precise(plan.usable) if plan.station else "0  /  存有 %s"%precise(plan.store)
-	reading(left,power_label,available,"power",Screen.ICE if plan.usable>0 else Danger)
-	reading(left,"护盾门","%s  /  %s" % [number(plan.shield),number(plan.maximum)],"shield",Screen.ICE if plan.shield else Screen.AMBER)
+	reading(stats,power_label,available,"power",Screen.ICE if plan.usable>0 else Danger)
+	reading(stats,"护盾门","%s  /  %s" % [number(plan.shield),number(plan.maximum)],"shield",Screen.ICE if plan.shield else Screen.AMBER)
 	if not offer.is_empty():
 		var prefix := "收录" if order.is_empty() else "取消收录"
 		if not offer.enabled: prefix = "供电不足" if plan.station else "停电"
 		var pick:Button = shell.button("%s  %s   ·   %d 电" % [prefix,offer.title,offer.fee],toggle_receiver)
 		pick.disabled = not offer.enabled
 		pick.reparent(left,false)
+		Desk.button(pick)
 		Works.decorate(pick,"station" if order.is_empty() else "approve")
 		if not order.is_empty():
 			pick.add_theme_stylebox_override("normal",Screen.flat(Color("18413f"),Screen.ICE,14))
@@ -184,6 +200,7 @@ func setup(session, action:String, map_id:String, point:String, receive:=false, 
 		var socket:Button=shell.button(label,route_drive)
 		socket.icon=preload("res://scripts/relay/supplies.gd").icon("drive")
 		socket.reparent(left,false)
+		Desk.button(socket,false,not drive.is_empty())
 		if plan.turrets==0:
 			socket.text="驱动匣留用   ·   没有完好的炮塔"
 			socket.disabled=true
@@ -246,15 +263,18 @@ func setup(session, action:String, map_id:String, point:String, receive:=false, 
 	if will_fall:label="确认行动    /    接受失守"
 	var commit:Button = shell.button(label, submit, true)
 	commit.reparent(right, false)
+	Desk.button(commit,true)
 	Works.decorate(commit,"approve")
 	if will_fall or plan.rating=="weak": commit.add_theme_stylebox_override("normal",Screen.flat(Danger,Screen.PAPER,14))
 	var cancel:Button = shell.button("取消    /    返回整备",shell.cancel_overlay)
 	cancel.reparent(right,false)
+	Desk.button(cancel)
 	Works.decorate(cancel,"return")
 
-func route_drive():
+func route_drive(tower:=""):
 	if not is_visible_in_tree() or confirming or shell.mounting or shell.mount_queued:return
 	var board=preload("res://scripts/relay/drive_board.gd").new()
+	board.init_tower=tower
 	board.open(shell,mode,region,spawn,not order.is_empty(),drive,assess,order.get("fee",0))
 
 func toggle_receiver():

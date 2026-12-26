@@ -8,23 +8,22 @@ const Screen = preload("res://scripts/relay/screen.gd")
 static func region_row(parent:VBoxContainer,title:String,goals:String,lead:String)->HBoxContainer:
 	var row:=HBoxContainer.new()
 	parent.add_child(row)
-	row.custom_minimum_size.y=62
+	row.custom_minimum_size.y=86
 	row.add_theme_constant_override("separation",6)
 	var info:=PanelContainer.new()
 	row.add_child(info)
 	info.size_flags_horizontal=Control.SIZE_EXPAND_FILL
-	info.add_theme_stylebox_override("panel",Screen.flat(Color("152733"),Screen.ICE if goals.is_empty() else Screen.AMBER,12))
+	info.add_theme_stylebox_override("panel",Screen.flat(Color("252e2b"),Color("465049") if goals.is_empty() else Color("d8ae65"),12))
 	var lines:=VBoxContainer.new()
 	info.add_child(lines)
 	lines.alignment=BoxContainer.ALIGNMENT_CENTER
 	lines.add_theme_constant_override("separation",0)
-	var heading:=HBoxContainer.new()
+	var heading:=VBoxContainer.new()
 	lines.add_child(heading)
-	heading.add_theme_constant_override("separation",10)
+	heading.add_theme_constant_override("separation",0)
 	Screen.line(heading,title,Screen.PAPER,19).vertical_alignment=VERTICAL_ALIGNMENT_CENTER
 	if not lead.is_empty():
-		Works.badge(heading,Works.icon("receipt"),24)
-		Screen.line(heading,lead,Screen.ICE,17).vertical_alignment=VERTICAL_ALIGNMENT_CENTER
+		Screen.line(heading,lead,Color("a6b8a9"),16).vertical_alignment=VERTICAL_ALIGNMENT_CENTER
 	if not goals.is_empty():
 		Screen.line(lines,goals,Screen.AMBER,17).autowrap_mode=TextServer.AUTOWRAP_WORD_SMART
 	return row

@@ -104,7 +104,7 @@ func prompt()->String:
 func _draw():
 	if not is_instance_valid(arena) or not arena.ready_world or arena.session_context.shell.interface_open() or arena.hud.menu.visible:return
 	obstacles.assign([Rect2(576,265,128,118),Rect2(995,17,267,262),Rect2(12,12,211,202),
-		Rect2(14,520,261,190),Rect2(434,617,410,92),Rect2(938,640,334,66)])
+		Rect2(14,535,269,172),Rect2(285,634,345,69),Rect2(938,640,334,66)])
 	tactical_marks()
 	combat_marks(true,true)
 	draw_guidance()
@@ -114,15 +114,16 @@ func _draw():
 	draw_dodge_hint(pos)
 	var title:=prompt()
 	if title.is_empty():return
-	var width:=ceilf(face.get_string_size(title,HORIZONTAL_ALIGNMENT_LEFT,-1,text_size).x)+92.
+	var width:=ceilf(face.get_string_size(title,HORIZONTAL_ALIGNMENT_LEFT,-1,text_size).x)+69.
 	var origin:=hint_origin(pos,width)
-	draw_rect(Rect2(origin,Vector2(width,40)),shade)
-	draw_rect(Rect2(origin+Vector2(7,6),Vector2(32,28)),Screen.ICE)
+	draw_colored_polygon(PackedVector2Array([origin+Vector2(6,1),origin+Vector2(width,1),origin+Vector2(width,32),origin+Vector2(width-7,39),origin+Vector2(0,39),origin+Vector2(0,7)]),Color("191d19ea"))
+	draw_rect(Rect2(origin+Vector2(6,5),Vector2(32,29)),Color("e6d4a3"))
+	draw_rect(Rect2(origin+Vector2(7,32),Vector2(31,3)),Color("a37649"))
 	if prompt_key.is_empty():
 		draw_polyline(PackedVector2Array([origin+Vector2(15,20),origin+Vector2(21,26),origin+Vector2(31,14)]),shade,3.)
 	else:
 		draw_string(face,origin+Vector2(7,26),prompt_key,HORIZONTAL_ALIGNMENT_CENTER,32,text_size,shade)
-	draw_string(face,origin+Vector2(54,26),title,HORIZONTAL_ALIGNMENT_LEFT,-1,text_size,pale)
+	draw_string(face,origin+Vector2(48,26),title,HORIZONTAL_ALIGNMENT_LEFT,-1,text_size,pale)
 
 # 地图、路面和目标标记共用当前步骤。实际交互仍由场景按原坐标判定。
 func guidance_point(obj:Dictionary)->Vector2:

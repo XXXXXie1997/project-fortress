@@ -49,11 +49,13 @@ func setup(host):
 		action.name="ChargeWeapon"
 		action.reparent(self,false)
 		Screen.style_button(action,false,true)
+		preload("res://scripts/relay/field_desk.gd").button(action)
 		action.custom_minimum_size.x=104
 		action.size_flags_vertical=Control.SIZE_SHRINK_CENTER
 		locate=shell.button("定位仓库",show_station)
 		locate.reparent(self,false)
 		Screen.style_button(locate,false,true)
+		preload("res://scripts/relay/field_desk.gd").button(locate)
 		locate.custom_minimum_size=action.custom_minimum_size
 		locate.size_flags_vertical=Control.SIZE_SHRINK_CENTER
 		locate.tooltip_text="在基地地图上标出仓库能源站"
@@ -101,6 +103,7 @@ func add_alternative(bar:HBoxContainer,offset:int):
 	pick.reparent(bar,false)
 	pick.name="Swap"+key
 	Screen.style_button(pick,false,true)
+	preload("res://scripts/relay/field_desk.gd").button(pick)
 	pick.icon=Art.icon(item.definition_id)
 	pick.add_theme_constant_override("icon_max_width",28)
 	pick.set_meta("weapon",item.id)

@@ -744,14 +744,15 @@ func prepare_supplies(job:Dictionary,night:bool,page:int) -> void:
 func show_departures(night: bool) -> void:
 	const LoadView=preload("res://scripts/relay/departure_load.gd")
 	overlay_mode = "stage"
-	clear("夜间探索" if night else "白天出发",804)
+	clear("夜间探索" if night else "白天出发",1212)
+	const Desk=preload("res://scripts/relay/field_desk.gd")
+	Desk.frame(self,night)
 	var state:Dictionary = coordinator.state
 	var loadout:=VBoxContainer.new()
 	loadout.add_theme_constant_override("separation",6)
 	rows.add_child(loadout)
 	preload("res://scripts/relay/departure_charge.gd").populate(loadout,self)
 	var power := power_tip(state)
-	if not power.is_empty(): Screen.line(rows,power,Screen.ICE,17)
 	var jobs := Guide.collect(state,coordinator.services.quests.config.definitions)
 	var anywhere := Guide.summary(jobs,"")
 	var notes := PackedStringArray()
@@ -791,7 +792,15 @@ func show_departures(night: bool) -> void:
 	var places := VBoxContainer.new()
 	places.size_flags_horizontal = Control.SIZE_EXPAND_FILL
 	list.add_child(places)
-	rows.add_child(list)
+	var desk:=HBoxContainer.new()
+	desk.add_theme_constant_override("separation",18)
+	rows.add_child(desk)
+	var chart=preload("res://scripts/relay/dispatch_map.gd").new()
+	desk.add_child(chart)
+	chart.setup(self,jobs)
+	desk.add_child(list)
+	list.size_flags_horizontal=Control.SIZE_EXPAND_FILL
+	places.add_theme_constant_override("separation",7)
 	var regions:Array = state.world.exploration.unlocked.duplicate()
 	var destinations:={}
 	for area:String in regions:destinations[area]=Guide.destination(state,jobs,area)
@@ -813,7 +822,8 @@ func show_departures(night: bool) -> void:
 				pick.tooltip_text="工坊卷门还能用。拆下驱动匣，今晚能让一座炮塔打得更快。"
 			if grouped:
 				pick.reparent(row,false)
-				pick.custom_minimum_size.x=130
+				chart.link(pick,id,point,not goals.is_empty())
+				pick.custom_minimum_size.x=134
 				pick.accessibility_name=" ".join([map.title,start,goals,lead]).strip_edges()
 				continue
 			if not lead.is_empty():
@@ -829,14 +839,26 @@ func show_departures(night: bool) -> void:
 				pick.add_theme_color_override("font_color",Screen.AMBER)
 				pick.add_theme_stylebox_override("normal",Screen.flat(Color("26373c"),Screen.AMBER,14))
 			pick.reparent(places,false)
-	# Leave room for the supply row even with every spawn unlocked.
-	list.custom_minimum_size.y = minf(242 if pending.is_empty() else 196,places.get_child_count()*70)
-	button("取消", func(): preload("res://scripts/ui/panel_transition.gd").dismiss(panel))
+			pick.alignment=HORIZONTAL_ALIGNMENT_LEFT
+			pick.custom_minimum_size.y=84
+			chart.link(pick,id,point,not goals.is_empty())
+	var footer:=HBoxContainer.new()
+	rows.add_child(footer)
 	message_line()
+	status.reparent(footer,false)
+	status.text=power
+	status.size_flags_horizontal=Control.SIZE_EXPAND_FILL
+	status.vertical_alignment=VERTICAL_ALIGNMENT_CENTER
+	var back:=button("取消    Esc", func(): preload("res://scripts/ui/panel_transition.gd").dismiss(panel))
+	Desk.button(back)
+	back.reparent(footer,false)
+	back.custom_minimum_size.x=196
+	back.size_flags_horizontal=Control.SIZE_SHRINK_END
 
 func confirm_night(mode: String, map_id := "", point := "", receive := false, drive:Dictionary={}) -> void:
 	overlay_mode = "stage"
-	clear("黄昏    /    守夜评估",1002)
+	clear("黄昏守夜",1224)
+	preload("res://scripts/relay/field_desk.gd").frame(self,true)
 	var preview := preload("res://scripts/relay/dusk.gd").new()
 	rows.add_child(preview)
 	preview.setup(self,mode,map_id,point,receive,drive)

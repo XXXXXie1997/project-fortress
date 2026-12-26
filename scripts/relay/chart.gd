@@ -290,35 +290,37 @@ func draw_player():
 	draw_arc(player_at,13.*s,0,TAU,24,Ice,1.5)
 	draw_colored_polygon(PackedVector2Array([tip,foot+side*7.*s,player_at-aim*3.*s,foot-side*7.*s]),Paper)
 
+const RoutePaper=preload("res://scripts/relay/route_paper.gd")
 func draw_mini():
-	for entry in labels:
+	var taken:=[player_at]
+	var ordered:=labels.duplicate()
+	ordered.sort_custom(func(a,b):return (a.kind=="extraction" and b.kind!="extraction") or (a.kind!="extraction" and b.kind!="extraction" and a.get("active",false) and not b.get("active",false)))
+	for entry in ordered:
 		var pt:Vector2=entry.point.round()
-		if pt.distance_to(player_at)<11.:
-			var direction:=pt-player_at
-			if direction.length()<1.:continue
-			pt=(player_at+direction.normalized()*12.).round().clamp(Vector2(5,6),Vector2(251,120))
-			draw_line(entry.point,pt,entry.color,1.)
-		if entry.get("active",false):
-			draw_circle(pt,8.,Ink)
-			draw_arc(pt,7.5,0,TAU,20,entry.color,1.5)
-		draw_rect(Rect2(pt-Vector2(4,4),Vector2(8,8)),Ink)
-		match entry.kind:
-			"extraction":draw_rect(Rect2(pt-Vector2(3,3),Vector2(6,6)),entry.color,false,2.)
-			"spawn":draw_colored_polygon(PackedVector2Array([pt+Vector2(0,-4),pt+Vector2(4,3),pt+Vector2(-4,3)]),entry.color)
-			"objective","death":draw_colored_polygon(PackedVector2Array([pt+Vector2.UP*5,pt+Vector2.RIGHT*5,pt+Vector2.DOWN*5,pt+Vector2.LEFT*5]),entry.color)
-			"travel":draw_circle(pt,3.,entry.color)
-			_:draw_line(pt+Vector2(-2,-3),pt+Vector2(2,0),entry.color,2.);draw_line(pt+Vector2(2,0),pt+Vector2(-2,3),entry.color,2.)
-	draw_rect(Rect2(12,126,232,1),Line)
+		var dir:Vector2=player_at.direction_to(pt)
+		if dir.is_zero_approx():dir=Vector2.UP
+		for i in 12:
+			if taken.all(func(q):return q.distance_to(pt)>=16.):break
+			pt=(entry.point+dir.rotated(i*.98)*(18.+floorf(i*.25)*6.)).round().clamp(Vector2(10,12),Vector2(245,114))
+		if pt.distance_to(entry.point)>2.:draw_line(entry.point,pt,RoutePaper.Ink,1.)
+		taken.append(pt)
+		RoutePaper.pin(self,pt,entry.icon,entry.get("active",false))
+		if entry.kind=="extraction" and entry.point.distance_to(player_at)>16.:
+			var p:=player_at+dir*12.
+			var fin:=dir.orthogonal()*4.
+			var mark:=PackedVector2Array([p+fin,p+dir*5.,p-fin])
+			draw_polyline(mark,Ink,5.)
+			draw_polyline(mark,RoutePaper.Mint,2.)
 	if home_path.region.is_empty():
-		text_at(Vector2(13,151),Names[territory.id],Paper,17,true)
+		text_at(Vector2(12,151),Names[territory.id],Paper,17,true)
 	else:
 		var returning:bool=home_path.objective.is_empty()
-		glyph(Vector2(24,144),"extraction" if returning else "objective")
+		RoutePaper.pin(self,Vector2(19,145),"extraction" if returning else "objective",true)
 		var destination:String="撤离回基地" if returning else home_path.title
 		if home_path.objective.get("id")==Guide.Road.DRIVER:destination="找林秋"
-		text_at(Vector2(44,151),destination if not home_path.points.is_empty() else "暂时无法指路",route_color(),17,true,136)
-	text_at(Vector2(184,151),"M",Gold,16,true)
-	draw_texture(preload("res://scripts/relay/signals.gd").icon("chart"),Vector2(213,133))
+		text_at(Vector2(36,151),destination if not home_path.points.is_empty() else "暂时无法指路",route_color(),17,true,146)
+	text_at(Vector2(192,151),"M",Gold,16,true)
+	draw_texture(preload("res://scripts/relay/signals.gd").icon("chart"),Vector2(215,132))
 
 func draw_header():
 	draw_rect(Rect2(0,0,1248,62),Color("14252e"))
@@ -467,6 +469,11 @@ func from_grid(where:Vector2)->Vector2:
 
 func draw_terrain():
 	if territory.is_empty():return
+	if not expanded:
+		terrain.draw_rect(Rect2(0,119,256,42),Color("171b19ed"))
+		RoutePaper.sheet(terrain,Rect2(0,0,256,129),true)
+		RoutePaper.terrain(terrain,territory,from_grid,true)
+		return
 	terrain.draw_rect(Rect2(Vector2.ZERO,size),Color("0d1c24"))
 	if expanded:
 		terrain.draw_rect(Rect2(-16,-16,1280,720),Color("071119"))
