@@ -158,6 +158,7 @@ func _physics_process(dt):
  if ranged and (handling!=null or (attacking and cooldown<=0)):
   var precision:float=growth_bridge.spread_factor(arena.state)*effects.precision_factor
   if tactical.enabled and tactical.mode==1 and tactical.battery().get('energy',0)>0:precision*=.8
+  precision*=WeaponRules.fitted_precision(arena.state.items,arena.inventory.definitions,weapon,s.aiming)
   var ring:=WeaponRules.fitted(arena.state.items,weapon,"muzzle","focus_ring")
   spread=WeaponRules.spread(spec,bloom,move!=Vector2.ZERO,s.aiming,precision,ring)
   if handling!=null:tip=shot_origin(aim)

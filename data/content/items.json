@@ -186,6 +186,8 @@
       "display_name": "强化能量步枪"
     },
     "scope_basic": {
+      "aim_reduction": 0.1,
+      "benefit": "瞄准基础散布 −10%",
       "category": "plugin",
       "slot": "scope",
       "size": [
@@ -359,6 +361,8 @@
       "display_name": "止血绷带"
     },
     "muzzle_basic": {
+      "spread_reduction": 0.1,
+      "benefit": "基础散布 −10%",
       "name": "基础枪口",
       "category": "plugin",
       "slot": "muzzle",
@@ -372,6 +376,8 @@
       "display_name": "基础枪口"
     },
     "capacitor_basic": {
+      "capacity_bonus": 10,
+      "benefit": "电容上限 +10",
       "name": "基础电容插件",
       "category": "plugin",
       "slot": "capacitor",
@@ -412,6 +418,8 @@
       "display_name": "大背包"
     },
     "scope_advanced": {
+      "aim_reduction": 0.2,
+      "benefit": "瞄准基础散布 −20%",
       "category": "plugin",
       "slot": "scope",
       "size": [
@@ -471,6 +479,8 @@
       "display_name": "下挂发射器Ⅱ"
     },
     "muzzle_advanced": {
+      "spread_reduction": 0.2,
+      "benefit": "基础散布 −20%",
       "name": "基础枪口Ⅱ",
       "category": "plugin",
       "slot": "muzzle",
@@ -485,6 +495,8 @@
       "display_name": "基础枪口Ⅱ"
     },
     "capacitor_advanced": {
+      "capacity_bonus": 20,
+      "benefit": "电容上限 +20",
       "name": "基础电容插件Ⅱ",
       "category": "plugin",
       "slot": "capacitor",

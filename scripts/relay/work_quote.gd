@@ -1,6 +1,21 @@
 extends RefCounted
 ## Preview the actual modification on a throwaway world. Return only the
 ## displayed changes and the identities required to reject an outdated choice.
+const Catalog=preload("res://scripts/content/catalog.gd")
+
+# Read the same weapon and wear as a real attack, assuming every pellet lands.
+static func performance(item:Dictionary)->String:
+	var gun:=Catalog.weapon(item.definition_id)
+	if gun.get("kind")!="ranged":return ""
+	var hit:float=gun.damage*WeaponRules.durability_factor(item,gun)*gun.get("pellets",1)
+	if hit<=0.:return "已损坏，修好后才能开火"
+	var hp:float=Catalog.read("data/enemies.json").types.fast.hp
+	var count:=int(gun.get("burst",1))
+	var limit:=floori(item.capacity/(gun.energy_cost*count))
+	var needs:=ceili(hp/hit)
+	if count>1:return "快敌 %d 束　满电 %d 组"%[needs,limit]
+	return ("全中快敌" if gun.get("pellets",1)>1 else "快敌")+" %d 发　满电 %d 发"%[needs,limit]
+
 static func successor(shop: WorkstationService, source:String) -> String:
 	var old:Dictionary=shop.config.tiers.get(source,{})
 	if old.is_empty():return ""
@@ -69,6 +84,12 @@ static func describe(ui:BaseManagementUI,station:String,action:String,id:String,
 			var slot:String=inv.definitions[info.output].get("slot","")
 			if action=="install" and item.plugins.has(slot):info.reason="此槽已占用，请先卸下原插件"
 			info.cost="不消耗材料和储能"
+			if action=="uninstall" and slot=="capacitor":
+				var overflow:=maxf(0.,item.energy-d.capacity)
+				if overflow>0.:
+					var store:Dictionary=state.base.energy_store
+					info.cost="向基地转回 %s 电"%String.num(overflow,2)
+					if store.capacity-store.energy<overflow:info.reason="基地储能装不下，请先用掉一些电"
 	if not info.reason.is_empty():return info
 	var trial:=state.duplicate(true)
 	if not shop.modify(trial,station,id,action,target,true):
@@ -100,4 +121,13 @@ static func describe(ui:BaseManagementUI,station:String,action:String,id:String,
 				var next:Dictionary=inv.definitions[result.definition_id]
 				facts.append("背包  %d × %d 格    /    %d kg"%[next.bag_width,next.bag_height,next.bag_weight])
 			info.summary="\n".join(facts)
+	if d.category=="plugin" and action=="upgrade" and inv.definitions[target].has("benefit"):
+		info.summary=inv.definitions[target].benefit
+	if d.category=="ranged" and action!="dismantle":
+		if action in ["install","uninstall"] and result.capacity!=item.capacity:
+			info.summary="电容    %d → %d"%[item.capacity,result.capacity]
+		if action=="upgrade":
+			info.summary="耐久 %d　电量 %d/%d　保留插件"%[result.durability,result.energy,result.capacity]
+		if action in ["upgrade","repair"] or result.capacity!=item.capacity:
+			info.summary+="\n"+performance(result)
 	return info

@@ -11,6 +11,9 @@ static func items()->Dictionary:
  return read('data/content/items.json').items
 static func weapons()->Dictionary:
  return read('data/content/weapons.json').weapons
+static func weapon(id:String)->Dictionary:
+ if not _cache.has('data/content/weapons.json'):weapons()
+ return _cache['data/content/weapons.json'].weapons.get(id,{}).duplicate(true)
 static func item_name(id:String)->String:
  if not _cache.has('data/content/items.json'):read('data/content/items.json')
  return _cache['data/content/items.json'].items.get(id,{}).get('name',id)
@@ -113,7 +116,15 @@ static func _migrate_one(state:Dictionary)->bool:
  if registry.has('unique_blade'):
   if registry.has('trade_blade') and registry.trade_blade!=registry.unique_blade:return false
   registry.trade_blade=registry.unique_blade;registry.erase('unique_blade')
- return InventoryService.new(items()).repair_battery_metadata(state)
+ var inventory:=InventoryService.new(items())
+ if not inventory.repair_battery_metadata(state):return false
+ for gun:Dictionary in state.items.values():
+  if not gun.get('plugins',{}).has('capacitor'):continue
+  if inventory.definitions.get(gun.definition_id,{}).get('category','')!='ranged':continue
+  var capacity:=inventory.weapon_capacity(state.items,gun)
+  if gun.energy>capacity:return false
+  gun.capacity=capacity
+ return true
 static func validate_upgrades()->Array:
  var errors:Array=[]
  var definitions:Dictionary=items();var tiers:Dictionary=equipment().tiers

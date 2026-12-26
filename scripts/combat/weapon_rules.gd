@@ -6,6 +6,17 @@ static func fitted(items: Dictionary, gun: Dictionary, slot: String, definition:
 	var part: Dictionary = items.get(gun.get("plugins",{}).get(slot,""),{})
 	return part.get("container_id","") == "plugin" and part.definition_id == definition
 
+static func part(items: Dictionary, definitions: Dictionary, gun: Dictionary, slot: String) -> Dictionary:
+	var piece:Dictionary=items.get(gun.get("plugins",{}).get(slot,""),{})
+	if piece.get("container_id","")!="plugin":return {}
+	var definition:Dictionary=definitions.get(piece.definition_id,{})
+	return definition if definition.get("slot","")==slot else {}
+
+static func fitted_precision(items:Dictionary,definitions:Dictionary,gun:Dictionary,aiming:bool)->float:
+	var factor:=1.-float(part(items,definitions,gun,"muzzle").get("spread_reduction",0.))
+	if aiming:factor*=1.-float(part(items,definitions,gun,"scope").get("aim_reduction",0.))
+	return factor
+
 static func spread(weapon: Dictionary, bloom: float, moving: bool, aiming: bool, precision_factor: float = 1.0, ring: bool = false) -> float:
 	var base: float = weapon.base_spread * maxf(0.0, precision_factor)
 	var extra: float = weapon.move_spread if moving else 0.0

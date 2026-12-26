@@ -287,15 +287,33 @@ func unequip(state: Dictionary, slot: String, confirmed: bool = false, at_base: 
 	commit(state, trial)
 	return {"ok": true}
 
+func weapon_capacity(items:Dictionary,gun:Dictionary)->float:
+	var extra:=WeaponRules.part(items,definitions,gun,"capacitor")
+	return float(definitions[gun.definition_id].get("capacity",0.))+float(extra.get("capacity_bonus",0.))
+
+# Called on a transaction copy. Never remove energy just to fit a smaller capacitor.
+func resize_capacitor(trial:Dictionary,gun:Dictionary)->bool:
+	var limit:=weapon_capacity(trial.items,gun)
+	var excess:float=gun.energy-limit
+	if excess>0.:
+		var store:Dictionary=trial.base.energy_store
+		if not EnergyService.valid_store(store) or store.capacity-store.energy<excess:return false
+		if EnergyService.transfer(gun,store,excess)!=excess:return false
+	gun.capacity=limit
+	return true
+
 func upgrade(state: Dictionary, id: String, target_definition: String, confirmed: bool = false, at_base: bool = true) -> Dictionary:
 	if not state.items.has(id) or not definitions.has(target_definition): return {"ok": false}
 	var d: Dictionary = definitions[target_definition]
 	if d.category == "extra" or definitions[state.items[id].definition_id].category != d.category: return {"ok": false}
 	var trial := state.duplicate(true)
 	var item: Dictionary = trial.items[id]
-	if item.energy > float(d.get("capacity", 0)): return {"ok": false, "reason": "energy_capacity"}
 	item.definition_id = target_definition
-	item.capacity = float(d.get("capacity", 0))
+	item.capacity = weapon_capacity(trial.items,item) if d.category=="ranged" else float(d.get("capacity",0))
+	if item.energy > item.capacity: return {"ok": false, "reason": "energy_capacity"}
+	if item.container_id=="plugin" and d.get("slot","")=="capacitor":
+		for parent:Dictionary in trial.items.values():
+			if parent.plugins.get("capacitor","")==id and not resize_capacitor(trial,parent):return {"ok":false,"reason":"energy_capacity"}
 	item.durability = float(d.get("durability", 0))
 	item.quality = int(d.get("quality", item.quality + 1))
 	if trial.player.equipment.backpack == id:

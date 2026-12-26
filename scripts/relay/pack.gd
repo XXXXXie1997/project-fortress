@@ -428,6 +428,8 @@ func details(item:Dictionary,tooltip:=false)->String:
 		text+="\n"
 		if item.capacity>0.:text+=("电量" if item.get("is_battery",false) else "电容")+" %d / %d    "%[item.energy,item.capacity]
 		if d.get("durability",0)>0:text+="耐久 %d"%item.durability
+	if d.category=="ranged" and not selecting:
+		text+="\n"+preload("res://scripts/relay/work_quote.gd").performance(item)
 	if d.has("benefit"):
 		text+="\n"+d.benefit
 		if d.has("on_return") and not p.state.base.get("technology",{}).has(d.on_return):

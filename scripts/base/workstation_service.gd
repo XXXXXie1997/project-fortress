@@ -53,10 +53,12 @@ func modify(s: Dictionary, station: String, id: String, action: String, target: 
 		for key: String in trial.player.equipment:
 			if trial.player.equipment[key] == target: trial.player.equipment[key] = ""
 		item.plugins[slot] = target
+		if slot=="capacitor" and not inv.resize_capacitor(trial,item):return false
 	elif action == "uninstall":
 		if not item.plugins.has(target): return false
 		var plugin_id: String = item.plugins[target]
 		item.plugins.erase(target)
+		if target=="capacitor" and not inv.resize_capacitor(trial,item):return false
 		if not inv.move(trial,plugin_id,"warehouse").ok: return false
 	elif action == "upgrade":
 		if d.category == "extra" or not config.tiers.has(target) or not config.tiers.has(item.definition_id): return false

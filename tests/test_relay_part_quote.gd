@@ -1,0 +1,52 @@
+extends "res://tests/test_relay_workbench.gd"
+func run():
+	await start()
+	var id:String=state.player.equipment.weapon_1
+	var part:String=inv.spawn(state,"capacitor_advanced","warehouse").id
+	ui.inspect(Station)
+	await frames(10)
+	await choose("装备工坊")
+	await choose("装入插件")
+	await choose_id(id)
+	await choose_id(part)
+	assert(page().quote.ok and visible_text("60 → 80") and visible_text("满电 40 发") and visible_text("满电 30 发"))
+	await review("fit")
+	await choose("确认装入")
+	assert(state.items[id].capacity==80.)
+	state.items[id].energy=80.
+	state.base.energy_store.energy=state.base.energy_store.capacity-12.
+	ui.show_workstation(Station)
+	await frames(9)
+	assert(visible_text("储能  %d /"%int(state.base.energy_store.energy)))
+	await choose("卸下插件")
+	await choose_id(id)
+	await choose("选择 基础电容插件Ⅱ")
+	assert(not page().quote.ok and visible_text("基地储能装不下") and action("确认卸下").disabled)
+	await review("full")
+	await choose("取消操作")
+	state.base.energy_store.energy=state.base.energy_store.capacity-21.
+	ui.show_workstation(Station)
+	await frames(9)
+	assert(visible_text("储能  %d /"%int(state.base.energy_store.energy)))
+	await choose("卸下插件")
+	await choose_id(id)
+	await choose("选择 基础电容插件Ⅱ")
+	assert(page().quote.ok and visible_text("转回 20") and visible_text("80 → 60"))
+	await review("return")
+	state.base.energy_store.energy=state.base.energy_store.capacity
+	await choose("确认卸下")
+	assert(state.items[id].energy==80. and state.items[part].container_id=="plugin")
+	assert(not page().quote.ok and visible_text("基地储能装不下"))
+	await choose("取消操作")
+	state.base.energy_store.energy=state.base.energy_store.capacity-20.
+	ui.show_workstation(Station)
+	await frames(9)
+	assert(visible_text("储能  %d /"%int(state.base.energy_store.energy)))
+	await choose("卸下插件")
+	await choose_id(id)
+	await choose("选择 基础电容插件Ⅱ")
+	await choose("确认卸下")
+	assert(state.items[id].energy==60. and state.items[part].container_id=="warehouse")
+	assert(state.base.energy_store.energy==state.base.energy_store.capacity)
+	print("CAPACITOR_PREVIEW_LIMIT_STALE_ATOMIC_PASS ",root.size)
+	shell.request_exit()

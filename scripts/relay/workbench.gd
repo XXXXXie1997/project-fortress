@@ -125,6 +125,8 @@ func refresh():
 	var d:Dictionary=ui.services.inventory.definitions[item.definition_id]
 	if d.get("durability",0)>0:line(focus_panel,"耐久    %d / %d"%[item.durability,d.durability],Screen.PAPER,18)
 	if item.capacity>0:line(focus_panel,"电量    %d / %d"%[item.energy,item.capacity],Screen.ICE,18)
+	if d.category=="ranged":line(focus_panel,Quote.performance(item),Screen.PAPER,16)
+	if d.get("slot","")=="capacitor" and d.has("benefit"):line(focus_panel,d.benefit,Screen.ICE,16)
 	if mode=="uninstall":
 		for slot in item.plugins:
 			var part:Dictionary=ui.state.items[item.plugins[slot]]
@@ -178,12 +180,12 @@ func show_quote():
 	if quote.has("part"):
 		identity(invoice,quote.part)
 		var benefit:String=ui.services.inventory.definitions[quote.part.definition_id].get("benefit","")
-		if not benefit.is_empty():line(invoice,benefit,Screen.ICE,16)
+		if not benefit.is_empty() and mode=="install":line(invoice,benefit,Screen.ICE,16)
 	elif quote.output!="":
 		var row:=HBoxContainer.new()
 		row.add_theme_constant_override("separation",10)
 		invoice.add_child(row)
-		Works.badge(row,Art.icon(quote.output),80)
+		Works.badge(row,Art.icon(quote.output),52 if mode=="upgrade" else 80)
 		var title:Label=layout.line(row,ui.definition_name(quote.output),Screen.PAPER,19,true)
 		title.vertical_alignment=VERTICAL_ALIGNMENT_CENTER
 	if quote.cost!="":line(invoice,quote.cost,Screen.AMBER,18)
