@@ -2,6 +2,29 @@ extends RefCounted
 ## 选择只是本地预览。实际落点及尚未播出的声音与本次地图一起保存。
 const THROW_RANGE:=320.
 const Delay:=.85
+const Types:=["rattle","light_stick","glue_flask"]
+const Flight:=.25
+const Lifetime:={"light_stick":18.,"glue_flask":4.}
+# Provisional floor radii in logical map units. Project exactly once for the mesh.
+const Radius:={"light_stick":196.,"glue_flask":80.}
+const GlueSpeed:=.70
+
+static func active_zones(arena)->Array:
+	var exp:Dictionary=arena.state.get("expedition",{})
+	if not exp.get("active",false) or exp.map_id!=arena.loaded_map:return []
+	return exp.maps[exp.map_id].get("zones",[])
+
+static func covers(arena,point:Vector2,kind:String)->bool:
+	for zone:Dictionary in active_zones(arena):
+		if zone.kind!=kind or zone.left>Lifetime[kind] or zone.left<=0.:continue
+		var center:=Vector2(zone.at[0],zone.at[1])
+		var p:GridProjection=arena.projection
+		if p.world_to_logical(center).distance_squared_to(p.world_to_logical(point))<=Radius[kind]*Radius[kind] and arena.clear_line(center,point,1):return true
+	return false
+
+static func pace(arena,point:Vector2)->float:
+	return GlueSpeed if covers(arena,point,"glue_flask") else 1.
+
 
 static func valid(arena,point:Vector2)->bool:
 	if not arena.state.expedition.get("active",false) or not arena.combat_map_ready():return false
@@ -13,13 +36,21 @@ static func valid(arena,point:Vector2)->bool:
 	query.collision_mask=9
 	return arena.get_world_2d().direct_space_state.intersect_point(query,1).is_empty()
 
-static func toss(arena,point:Vector2)->bool:
-	if not valid(arena,point) or arena.state.player.vitals.hp<=0.:return false
+static func toss(arena,point:Vector2,kind:="rattle")->bool:
+	if kind not in Types or not valid(arena,point) or arena.state.player.vitals.hp<=0.:return false
 	var region:Dictionary=arena.state.expedition.maps[arena.state.expedition.map_id]
-	if not arena.inventory.consume(arena.state,"rattle",1):return false
-	if not region.has("decoys"):region.decoys=[]
+	if not arena.inventory.consume(arena.state,kind,1):return false
 	var p:Vector2=arena.player.position
-	region.decoys.append({"from":[p.x,p.y],"at":[point.x,point.y],"left":.25,"count":0})
+	var item:={"from":[p.x,p.y],"at":[point.x,point.y],"left":Flight}
+	if kind=="rattle":
+		if not region.has("decoys"):region.decoys=[]
+		item.count=0
+		region.decoys.append(item)
+	else:
+		if not region.has("zones"):region.zones=[]
+		item.kind=kind
+		item.left+=Lifetime[kind]
+		region.zones.append(item)
 	if not arena.session_context.is_empty():arena.session_context.coordinator.request_save.call_deferred()
 	return true
 
@@ -27,6 +58,12 @@ static func tick(arena,dt:float):
 	var exp:Dictionary=arena.state.expedition
 	if not exp.get("active",false) or exp.map_id!=arena.loaded_map:return
 	var region:Dictionary=exp.maps[exp.map_id]
+	if region.has("zones"):
+		var zones:Array=region.zones
+		for i in range(zones.size()-1,-1,-1):
+			zones[i].left-=dt
+			if zones[i].left<=0.:zones.remove_at(i)
+		if zones.is_empty():region.erase("zones")
 	if not region.has("decoys"):return
 	var list:Array=region.decoys
 	for i in range(list.size()-1,-1,-1):
@@ -49,6 +86,13 @@ static func tick(arena,dt:float):
 static func draw(surface,arena,canvas:Transform2D,factor:float):
 	var exp:Dictionary=arena.state.expedition
 	if not exp.get("active",false):return
+	for zone:Dictionary in active_zones(arena):
+		var left:float=zone.left-Lifetime[zone.kind]
+		if left<=0.:continue
+		var t:=clampf(1.-left/Flight,0.,1.)
+		var at:=Vector2(zone.at[0],zone.at[1])
+		var pos:=Vector2(zone.from[0],zone.from[1]).lerp(at,t)-Vector2.DOWN*(32.*(1.-t)+sin(t*PI)*64.)
+		surface.draw_texture_rect(preload("res://scripts/relay/supplies.gd").icon(zone.kind),Rect2(canvas*pos/factor-Vector2(11,18),Vector2(22,22)),false)
 	for item in exp.maps[exp.map_id].get("decoys",[]):
 		var at:=Vector2(item.at[0],item.at[1])
 		var t:=clampf(1.-float(item.left)/.25,0.,1.)

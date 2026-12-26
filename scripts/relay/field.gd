@@ -9,6 +9,7 @@ var people=preload("res://scripts/relay/people.gd").new()
 var structures:=[]
 var winch
 var gates:={}
+var patches:=preload("res://scripts/relay/tool_patches.gd").new()
 var roads:Array[Rect2]=[]
 var plots:Array[Rect2]=[]
 var mask:=ShaderMaterial.new()
@@ -272,6 +273,7 @@ func update_field(dt:float):
 	cutouts[0]=Vector4(hero.position.x,hero.position.y,hero.position.z,78.)
 	shadow.position=flat(pos)+Vector3.UP*.088
 	people.sync(dt)
+	patches.sync(self)
 	for pair in people.visitors:
 		if is_instance_valid(pair[0]):
 			var p:Vector2=pair[0].global_position

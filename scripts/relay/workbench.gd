@@ -175,7 +175,10 @@ func identity(host:Control,item:Dictionary):
 	layout.line(info,"%s    #%s"%[Source.get(item.container_id,"物品"),str(item.id).trim_prefix("item_")],Screen.ICE)
 
 func show_quote():
-	if quote.has("part"):identity(invoice,quote.part)
+	if quote.has("part"):
+		identity(invoice,quote.part)
+		var benefit:String=ui.services.inventory.definitions[quote.part.definition_id].get("benefit","")
+		if not benefit.is_empty():line(invoice,benefit,Screen.ICE,16)
 	elif quote.output!="":
 		var row:=HBoxContainer.new()
 		row.add_theme_constant_override("separation",10)

@@ -14,6 +14,14 @@ func _init():
 func permutations()->bool:
 	var day:Dictionary=Session.Bundle.projected_maps()
 	assert(Night.validate(day).is_empty())
+	# Freeze the last box in each pre-expansion list. New cabinets remain in
+	# the test maps and must never receive that box's night bonus.
+	var original:={}
+	for key:String in Expected:
+		var prior:Array=day[key].containers.filter(func(box):
+			return box.id not in ["calibration_case","garage_case","clinic_locker"])
+		assert(prior.back().id==Expected[key])
+		original[key]=day[key].containers.find(prior.back())
 	var changed:Dictionary={}
 	for key in ["city","armory","suburbs"]:
 		changed[key]=day[key].duplicate(true)
@@ -30,7 +38,7 @@ func permutations()->bool:
 			region.enemies.append_array(region.night_enemies)
 			if rng.randf()<.7:
 				counts[key]+=1
-				region.containers.back().loot.append({"definition_id":"catalyst","quantity":1})
+				region.containers[original[key]].loot.append({"definition_id":"catalyst","quantity":1})
 		var normal:=day.duplicate(true)
 		assert(Night.prepare(normal,start)==str(rng.state) and normal==old)
 		var alternate:=changed.duplicate(true)

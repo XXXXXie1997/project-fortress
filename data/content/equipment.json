@@ -258,6 +258,22 @@
         "scrap": 12
       },
       "energy": 24
+    },
+    "focus_ring": {
+      "family": "focus_ring",
+      "level": 1,
+      "materials": {
+        "scrap": 8
+      },
+      "energy": 16
+    },
+    "quick_sight": {
+      "family": "quick_sight",
+      "level": 1,
+      "materials": {
+        "scrap": 8
+      },
+      "energy": 16
     }
   },
   "recipes": {
@@ -697,6 +713,57 @@
       "capacity": 3,
       "output": {
         "rattle": 1
+      }
+    },
+    "focus_ring": {
+      "facility": "workstation",
+      "cost": {
+        "scrap": 8
+      },
+      "energy": 16,
+      "capacity": 1,
+      "output": {
+        "focus_ring": 1
+      },
+      "requires": [
+        "focus_ring"
+      ]
+    },
+    "quick_sight": {
+      "facility": "workstation",
+      "cost": {
+        "scrap": 8
+      },
+      "energy": 16,
+      "capacity": 1,
+      "output": {
+        "quick_sight": 1
+      },
+      "requires": [
+        "quick_sight"
+      ]
+    },
+    "light_stick": {
+      "facility": "workstation",
+      "cost": {
+        "scrap": 2
+      },
+      "energy": 3,
+      "capacity": 4,
+      "output": {
+        "light_stick": 1
+      }
+    },
+    "glue_flask": {
+      "facility": "workstation",
+      "cost": {
+        "scrap": 3,
+        "catalyst": 1
+      },
+      "energy": 5,
+      "capacity": 2,
+      "output": {
+        "glue_flask": 1
       }
     }
   }

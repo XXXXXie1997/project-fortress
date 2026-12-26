@@ -43,6 +43,8 @@ static func clock_icon()->Texture2D:
  return cache.clock
 
 static func item_icon(id:String)->Texture2D:
+ const Kit=preload("res://scripts/relay/field_kit_icons.gd")
+ if id in Kit.Parts:return Kit.icon(id)
  if id=="freight_clock":return clock_icon()
  if ALIASES.has(id):id=ALIASES[id]
  if id in ['muzzle_basic','muzzle_advanced','capacitor_basic','capacitor_advanced']:

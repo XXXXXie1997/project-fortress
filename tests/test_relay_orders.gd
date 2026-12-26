@@ -77,7 +77,7 @@ func run():
 	await choose("制作与订单")
 	await review("idle")
 	var all:Dictionary=page().choices
-	assert(all.size()==35 and all.has("lance") and all.has("rattle") and all.medical.text!=all.medical_needle.text)
+	assert(all.size()==39 and all.has_all(["lance","rattle","focus_ring","quick_sight","light_stick","glue_flask"]) and all.medical.text!=all.medical_needle.text)
 	for key:String in all:await pick(key)
 	assert(scrap()==90 and state.base.energy_store.energy==200)
 	await review("last")
@@ -158,5 +158,5 @@ func run():
 	assert(state.base.buildings[Station].order.recipe=="medical_needle" and scrap()==73 and state.base.energy_store.energy==217)
 	await choose("取消订单")
 	assert(scrap()==76 and state.base.energy_store.energy==220)
-	print("RELAY_ORDERS_PASS 35 recipes, payment, save, capacity, ruin, rebuild, refund, pickup ",root.size)
+	print("RELAY_ORDERS_PASS 39 recipes, payment, save, capacity, ruin, rebuild, refund, pickup ",root.size)
 	shell.request_exit()

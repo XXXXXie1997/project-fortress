@@ -73,8 +73,8 @@ func use_quick_slot(event:InputEvent):
  for i in range(6):
   if event.is_action_pressed('quick_%d'%(i+1)):
    var type:String=arena.state.player.quick[i]
-   if type=="rattle" and handling!=null:
-    handling.prepare_throw()
+   if handling!=null and arena.inventory.definitions.get(type,{}).get("throwable",false):
+    handling.prepare_throw(type)
    elif arena.inventory.definitions.get(type,{}).has("heal") and arena.inventory.consume(arena.state,type,1):
     DamageRules.start_heal(heals,arena.inventory.definitions[type].heal)
 func movement_input()->Vector2:
@@ -101,6 +101,8 @@ func _physics_process(dt):
  if handling!=null and not handling.can_sprint():sprint=false
  ActionRules.tick(s,dt,effective_config(),Input.is_action_pressed('aim') and not ui_open,sprint,move!=Vector2.ZERO,false,stamina_factor)
  velocity=move*180.0*ActionRules.movement_factor(s,effective_config())*burden.speed_factor
+ if s.dodge_left<=0. and velocity!=Vector2.ZERO and arena.state.get("expedition",{}).get("active",false):
+  velocity*=preload("res://scripts/world/maps/field_tools.gd").pace(arena,global_position)
  if s.dodge_left>0 and not inventory_movement_locked:velocity=Vector2(s.dodge_direction[0],s.dodge_direction[1])*DODGE_SPEED*burden.speed_factor
  collision_mask=collision_mask_for_action(s.dodge_left>0)
  var before_move:=global_position
@@ -112,15 +114,16 @@ func _physics_process(dt):
   if footstep_distance>=48.0:
    footstep_distance=fmod(footstep_distance,48.0);arena.emit_sfx('footstep',global_position)
  var camera_rules=preload('res://scripts/game/aim_camera_rules.gd')
- var view_zoom:float=camera_rules.zoom_for(arena.weapons.get(item().get('definition_id',''),{}),s.aiming)
+ var weapon:Dictionary=item()
+ var quick_sight:=WeaponRules.fitted(arena.state.items,weapon,"scope","quick_sight")
+ var view_zoom:float=camera_rules.zoom_for(arena.weapons.get(weapon.get('definition_id',''),{}),s.aiming)
  if handling!=null:
-  handling.frame(dt,s.aiming,view_zoom,ui_open)
+  handling.frame(dt,s.aiming,view_zoom,ui_open,quick_sight)
  else:
   camera.zoom=Vector2.ONE*view_zoom
   camera.position=camera_rules.camera_offset(get_viewport().get_mouse_position(),get_viewport_rect().size,view_zoom,s.aiming)
  camera.force_update_scroll()
  aim=aim_origin().direction_to(get_global_mouse_position())
- var weapon:Dictionary=item()
  if s.charging:
   var target_id:String=selected_charge_target if not selected_charge_target.is_empty() else weapon.get('id','')
   var transferred:=0.0
@@ -154,7 +157,8 @@ func _physics_process(dt):
  if ranged and (handling!=null or (attacking and cooldown<=0)):
   var precision:float=growth_bridge.spread_factor(arena.state)*effects.precision_factor
   if tactical.enabled and tactical.mode==1 and tactical.battery().get('energy',0)>0:precision*=.8
-  spread=WeaponRules.spread(spec,bloom,move!=Vector2.ZERO,s.aiming,precision)
+  var ring:=WeaponRules.fitted(arena.state.items,weapon,"muzzle","focus_ring")
+  spread=WeaponRules.spread(spec,bloom,move!=Vector2.ZERO,s.aiming,precision,ring)
   if handling!=null:tip=shot_origin(aim)
  if handling!=null:
   handling.spread_angle=spread

@@ -129,6 +129,7 @@ func broadcast_call(caller:Node2D,source:Vector2):
   if enemy!=caller and enemy.position.distance_to(caller.position)<ai_config.call_radius:enemy.hear(source)
 func illumination_at(point:Vector2)->float:
  var brightness:float=ambient_brightness
+ if brightness<1. and preload("res://scripts/world/maps/field_tools.gd").covers(self,point,"light_stick"):return 1.
  if player.tactical!=null and player.tactical.light.enabled and clear_line(player.position,point,1):
   var offset:Vector2=point-player.position
   var aim:Vector2=(player.get_global_mouse_position()-player.position).normalized()

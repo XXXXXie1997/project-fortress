@@ -107,7 +107,8 @@ func _physics_process(dt):
    while not path.is_empty() and global_position.distance_to(path[0])<14:path.remove_at(0)
    if not path.is_empty():direction=global_position.direction_to(path[0])
  var separation:Vector2=arena.separation(self)
- velocity=(direction*spec.speed+separation*40+push)
+ var pace:=preload("res://scripts/world/maps/field_tools.gd").pace(arena,global_position)
+ velocity=(direction*spec.speed+separation*40)*pace+push
  push=push.move_toward(Vector2.ZERO,500*dt)
  if r.mode!='idle':arena.telemetry.engaged+=1
  if velocity.length()>1:arena.telemetry.moving+=1

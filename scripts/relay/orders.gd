@@ -67,6 +67,7 @@ func scroll_to_choice():
 
 func title(key:String) -> String:
 	var label:=ui.definition_name(recipes[key].output.keys()[0])
+	if key in ui.state.expedition.get("new_recipes",[]):return label+"   ·   刚学会"
 	# Both existing formulas produce a needle. Reveal the tradeoff before selection.
 	if key in ["medical","medical_needle"]:
 		var r:Dictionary=recipes[key]
@@ -74,6 +75,8 @@ func title(key:String) -> String:
 	return label
 
 func requirement(recipe:Dictionary)->String:
+	var source:String=ui.services.inventory.definitions[recipe.output.keys()[0]].get("source","")
+	if not source.is_empty():return source
 	if "lance" in recipe.get("requires",[]):return "从武器库带回图纸，在装备工坊研究"
 	return "需要仓储技术"
 
@@ -103,7 +106,14 @@ func select_recipe(key:String):
 	intro.add_child(text)
 	layout.line(text,ui.definition_name(output),Screen.PAPER,21,true)
 	var tech:=requirement(r) if needs_tech(r) else ("已学会制作" if r.has("requires") and not r.requires.is_empty() else "基础配方")
+	var definition:Dictionary=ui.services.inventory.definitions[output]
+	if definition.has("on_return"):
+		tech=("枪口" if definition.slot=="muzzle" else "瞄具")+("  ·  待解锁" if needs_tech(r) else "  ·  已学会制作")
 	layout.line(text,tech,Screen.AMBER if needs_tech(r) else Dim)
+	var benefit:String=definition.get("benefit","")
+	if not benefit.is_empty():
+		var effect:Label=layout.line(detail,benefit,Screen.ICE,16)
+		effect.autowrap_mode=TextServer.AUTOWRAP_WORD_SMART
 	var bar:=HBoxContainer.new()
 	bar.add_theme_constant_override("separation",8)
 	detail.add_child(bar)

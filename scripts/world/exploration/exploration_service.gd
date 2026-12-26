@@ -1,5 +1,6 @@
 class_name ExplorationService
 extends RefCounted
+const Cases=preload("res://scripts/world/exploration/supply_cases.gd")
 var inventory: InventoryService
 var maps: Dictionary
 func _init(service: InventoryService, catalog: Dictionary) -> void:
@@ -18,7 +19,7 @@ func start(s: Dictionary, map_id: String, spawn_id: String, period: String) -> b
  if not map_id in w.unlocked or not maps.has(map_id) or not spawn_id in w.spawns[map_id]: return false
  var t := s.duplicate(true)
  cleanup_session(t)
- t.expedition = {"active":true,"id":t.world.exploration.next_session,"period":period,"map_id":map_id,"point_id":spawn_id,"maps":{},"search":{}}
+ t.expedition = {"active":true,"id":t.world.exploration.next_session,"period":period,"map_id":map_id,"point_id":spawn_id,"supply_seed":s.get("rng_state","0"),"maps":{},"search":{}}
  t.world.exploration.next_session += 1
  t.world.exploration.used_slots.append(slot)
  ensure_map(t,map_id)
@@ -35,10 +36,13 @@ func ensure_map(s: Dictionary, id: String) -> void:
   s.expedition.maps[id].containers[box.id] = {"container_id":cid,"revealed":[],"position":box.get("position",[0,0]),"search_seconds":box.get("search_seconds",0.5)}
   for entry: Dictionary in box.get("loot",[]):
    if not loot_allowed(s,entry): continue
-   var plan:String=inventory.definitions.get(entry.definition_id,{}).get("learn","")
+   var plan:=Cases.recipe(inventory.definitions.get(entry.definition_id,{}))
    if not plan.is_empty():
-    if s.base.get("technology",{}).has(plan):
-     inventory.spawn(s,"rattle",cid)
+    var known:Dictionary=s.base.get("technology",{})
+    if known.has(plan):
+     if Cases.Sources.get(box.id)==entry.definition_id and Cases.Tables.has(id):
+      var supply:=Cases.refill(id,Cases.roll(s.expedition,id,box.id),known)
+      inventory.spawn(s,supply[0],cid,supply[1])
      continue
     if not plan_location(s,entry.definition_id).is_empty():continue
    var quantity:=int(entry.get("quantity",1))
@@ -59,7 +63,9 @@ func ensure_map(s: Dictionary, id: String) -> void:
 func plan_location(s:Dictionary,definition:String)->String:
  for item in s.items.values():
   if item.definition_id!=definition:continue
-  var place:String=item.container_id
+  var place:=Cases.owner(s,item,inventory.definitions)
+  if place=="equipment":return "已装备的枪上"
+  if place.begins_with("relics_") and s.containers.has(place):return "第 %s 任遗物箱"%place.trim_prefix("relics_")
   var bag:Dictionary=s.world.exploration.death_bags.get(place,{})
   if not bag.is_empty() and bag.expires_day>s.day:
    var area:String=preload("res://scripts/content/catalog.gd").AREAS.get(bag.map_id,"野外")
@@ -212,6 +218,8 @@ func finish(s: Dictionary, died: bool, position: Array = [0,0], retention_days: 
    revealed.append(item.id)
   t.world.exploration.death_bags[id] = {"container_id":id,"revealed":revealed,"map_id":t.expedition.map_id,"position":position.duplicate(),"expires_day":int(t.day)+maxi(1,retention_days),"search_seconds":0.01}
   preload("res://scripts/world/exploration/last_hit.gd").settle(t,t.world.exploration.death_bags[id])
+ else:
+  Cases.register_carried(t,inventory.definitions)
  if t.player.has("max_hp"): t.player.hp = t.player.max_hp
  if t.player.has("vitals"): t.player.vitals.hp = t.player.vitals.max_hp
  var period: String = t.expedition.period

@@ -485,6 +485,42 @@
         6,
         4
       ]
+    },
+    {
+      "id": "garage_case",
+      "position": [
+        2256,
+        1536
+      ],
+      "loot": [
+        {
+          "definition_id": "quick_sight",
+          "quantity": 1
+        }
+      ],
+      "search_seconds": 0.6,
+      "grid_size": [
+        6,
+        4
+      ]
+    },
+    {
+      "id": "clinic_locker",
+      "position": [
+        744,
+        418
+      ],
+      "loot": [
+        {
+          "definition_id": "light_stick",
+          "quantity": 1
+        }
+      ],
+      "search_seconds": 0.6,
+      "grid_size": [
+        6,
+        4
+      ]
     }
   ],
   "doors": {

@@ -92,18 +92,23 @@ func refocus() -> void:
 
 const FieldTools=preload("res://scripts/world/maps/field_tools.gd")
 var throw_map:=""
+var throw_kind:="rattle"
 
-func prepare_throw():
+func prepare_throw(kind:="rattle"):
 	var a=actor.arena
 	if not a.state.expedition.get("active",false):
 		hint("出门后才能投掷",true)
 		return
-	if a.inventory.count(a.state,"rattle","bag")<1:
-		hint("背包里没有诱响罐",true)
+	if kind not in FieldTools.Types:return
+	var title:String=a.inventory.definitions[kind].name
+	if a.inventory.count(a.state,kind,"bag")<1:
+		throw_map=""
+		hint("背包里没有"+title,true)
 		return
-	throw_map=a.loaded_map if throw_map.is_empty() else ""
+	throw_map=a.loaded_map if throw_map.is_empty() or throw_kind!=kind else ""
+	throw_kind=kind
 	held=pointer_down()
-	if not throw_map.is_empty():hint("左键投出  ·  右键取消",false,1.8)
+	if not throw_map.is_empty():hint(title+"  ·  左键投出  ·  右键取消",false,1.8)
 	else:notice_left=0.
 
 func _input(event: InputEvent) -> void:
@@ -111,7 +116,7 @@ func _input(event: InputEvent) -> void:
 		if focus_lost or session.interface_open() or actor.arena.loaded_map!=throw_map:
 			throw_map=""
 		elif event.is_action_pressed("fire") or event.is_action_pressed("aim"):
-			if event.is_action_pressed("fire") and not FieldTools.toss(actor.arena,actor.get_global_mouse_position()):
+			if event.is_action_pressed("fire") and not FieldTools.toss(actor.arena,actor.get_global_mouse_position(),throw_kind):
 				hint("落点太远或被挡住了",true)
 			else:
 				throw_map=""
@@ -185,23 +190,27 @@ func reset_lens():
 	duration=0.
 	pan=Vector2.ZERO
 
-func update_lens(dt:float,aiming:bool,ratio:float):
-	var target:=Vector2(1.,ratio) if aiming else Vector2(0.,1.)
+func update_lens(dt:float,aiming:bool,ratio:float,quick_sight:=false):
+	# Include the sight's reach in the transition, so a swap never jumps the camera.
+	var reach:=.75 if quick_sight else 1.
+	var target:=Vector2(reach,ratio) if aiming else Vector2(0.,1.)
 	if not lens_to.is_equal_approx(target):
 		lens_from=lens
 		lens_to=target
 		elapsed=0.
-		var distance:=maxf(absf(target.x-lens.x),absf(target.y-lens.y)*4.)
-		duration=(IN_SECONDS if aiming else OUT_SECONDS)*clampf(sqrt(distance),.38,1.)
+		var full:=reach if aiming else 1.
+		var distance:=maxf(absf(target.x-lens.x)/full,absf(target.y-lens.y)*4.)
+		var enter:=IN_SECONDS*(.7 if quick_sight else 1.)
+		duration=(enter if aiming else OUT_SECONDS)*clampf(sqrt(distance),.38,1.)
 	elapsed+=dt
 	if elapsed>=duration:lens=lens_to
 	else:lens=lens_from.lerp(lens_to,smoothstep(0.,duration,elapsed))
 	amount=lens.x
 
-func frame(dt: float, aiming: bool, target_zoom: float, blocked: bool) -> void:
+func frame(dt: float, aiming: bool, target_zoom: float, blocked: bool, quick_sight:=false) -> void:
 	var normal:=Layout.world_scale()
 	if blocked:reset_lens()
-	else:update_lens(dt,aiming,target_zoom/normal)
+	else:update_lens(dt,aiming,target_zoom/normal,quick_sight)
 	var zoom:=normal*lens.y
 	var view:=get_viewport()
 	actor.camera.zoom=Vector2.ONE*zoom
@@ -437,6 +446,7 @@ func _draw() -> void:
 	if not throw_map.is_empty():
 		var valid:=FieldTools.valid(actor.arena,actor.get_global_mouse_position())
 		var mark:=Screen.ICE if valid else ALERT
+		draw_texture_rect(preload("res://scripts/relay/supplies.gd").icon(throw_kind),Rect2(cursor+Vector2(13,-31),Vector2(24,24)),false)
 		for side in [-1,1]:
 			if valid:tick_mark(cursor,Vector2(side,0),5.,9.,mark,2.)
 			else:tick_mark(cursor,Vector2(1,side).normalized(),-8.,16.,mark,2.)

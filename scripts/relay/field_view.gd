@@ -3,7 +3,8 @@ extends Node2D
 const Area=preload("res://scripts/relay/field.gd")
 const Anchor=preload("res://scripts/art/hd_rig_actor.gd")
 const Icons={"spawn":"Camp","extraction":"Evac","travel":"Relay","exit":"Sign",
-	"objective":"Record","event":"Distress","cache":"Strongbox","prototype_rack":"Salvage","crate":"Salvage","satchel":"Satchel","loot":"Satchel"}
+	"objective":"Record","event":"Distress","cache":"Strongbox","prototype_rack":"Salvage",
+	"calibration_case":"Strongbox","garage_case":"Strongbox","clinic_locker":"Strongbox","crate":"Salvage","satchel":"Satchel","loot":"Satchel"}
 var geometry
 var arena
 var layer:=CanvasLayer.new()
@@ -104,6 +105,7 @@ func add_prop(id:String,point:Vector2)->Node2D:
 	anchor.position=point
 	var pt:=stage.flat(point)
 	var obj:=stage.unique(Icons[id],pt.x,pt.z)
+	if id in ["calibration_case","garage_case","clinic_locker"]:kit_lid(obj,id)
 	if id=="prototype_rack":sample_gun=preload("res://scripts/relay/armory_models.gd").display_rack(obj)
 	if id=="event" and geometry.content.id=="suburbs":
 		road_sign=Details.stop(obj)
@@ -115,6 +117,33 @@ func add_prop(id:String,point:Vector2)->Node2D:
 	props[anchor]=obj
 	anchor.tree_exiting.connect(release.bind(anchor),CONNECT_ONE_SHOT)
 	return anchor
+
+func kit_lid(obj:MeshInstance3D,id:String):
+	var bounds:=obj.mesh.get_aabb()
+	var top:=bounds.get_center()
+	top.y=bounds.end.y
+	var trim:=Color("d48739") if id=="calibration_case" else Color("68b9ae")
+	var width:=bounds.size.x
+	var depth:=bounds.size.z
+	var iron:=Color("283439")
+	var ivory:=Color("f1e2ba")
+	var bars:Array[MeshInstance3D]=[]
+	for side in [-1,1]:
+		var offset:=Vector3(width*.36*side,0.,0.)
+		bars.append(Details.block(obj,top+offset,Vector3(.094,.05,depth+.02),trim))
+		bars.append(Details.block(obj,top+offset+Vector3(0,-.13,depth*.5),Vector3(.094,.29,.035),trim))
+	bars.append(Details.block(obj,top+Vector3.UP*.045,Vector3(width*.57,.084,depth*.76),iron))
+	if id=="clinic_locker":
+		bars.append(Details.block(obj,top+Vector3.UP*.1,Vector3(.42,.04,.13),ivory))
+		bars.append(Details.block(obj,top+Vector3.UP*.1,Vector3(.13,.041,.42),ivory))
+	else:
+		# Spring-loaded gauge for the ring, an upright aperture for the sight.
+		var h:=.08 if id=="calibration_case" else .19
+		for side in [-1,1]:
+			bars.append(Details.block(obj,top+Vector3(.19*side,h,0),Vector3(.085,h*1.7,.29),trim))
+		bars.append(Details.block(obj,top+Vector3(0,h*1.85,-.1),Vector3(.46,.08,.09),ivory))
+		bars.append(Details.block(obj,top+Vector3(0,.105,.1),Vector3(.32,.04,.1),trim))
+	obj.set_meta("kit_lid",bars)
 
 func release(anchor:Node2D):
 	if props.has(anchor):
@@ -170,6 +199,8 @@ func _process(dt:float):
 			var delta:Vector2=anchor.position-arena.player.position
 			obj.transparency=.91 if absf(delta.x)<34. and delta.y>=-8. and delta.y<obj.mesh.get_aabb().size.y*60. else 0.
 
+		if obj.has_meta("kit_lid"):
+			for part in obj.get_meta("kit_lid"):part.transparency=obj.transparency
 	if is_instance_valid(sample_gun):sample_gun.transparency=sample_gun.get_parent().transparency
 
 func _exit_tree():

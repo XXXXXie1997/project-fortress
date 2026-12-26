@@ -95,6 +95,13 @@ func mount_current() -> void:
 		if arrival.is_empty() and coordinator.state.day==1 and coordinator.state.phase=="morning" and coordinator.state.world.has("handover"):
 			arrival = "按 J 看交接条，按 F3 查看遗物与地面箱。"
 		if arrival.is_empty():arrival=city_opening(coordinator.state)
+		if arrival.is_empty() and coordinator.state.phase in ["morning","dusk"]:
+			var trip:Dictionary=coordinator.state.expedition
+			var expected:="dusk" if trip.get("period","")=="day" else "morning"
+			if expected==coordinator.state.phase and trip.has("new_recipes"):
+				var names:=PackedStringArray()
+				for code:String in trip.new_recipes:names.append(coordinator.services.inventory.definitions[code].name)
+				arrival="工作站已学会制作"+"、".join(names)
 		if not arrival.is_empty():
 			phase_note.text = arrival
 			note_time = 6.

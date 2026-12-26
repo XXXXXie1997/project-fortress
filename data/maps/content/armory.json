@@ -388,6 +388,24 @@
         6,
         4
       ]
+    },
+    {
+      "id": "calibration_case",
+      "position": [
+        1088,
+        1048
+      ],
+      "loot": [
+        {
+          "definition_id": "focus_ring",
+          "quantity": 1
+        }
+      ],
+      "search_seconds": 0.6,
+      "grid_size": [
+        6,
+        4
+      ]
     }
   ],
   "doors": {

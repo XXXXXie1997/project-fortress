@@ -1,9 +1,18 @@
 class_name WeaponRules
 extends RefCounted
 
-static func spread(weapon: Dictionary, bloom: float, moving: bool, aiming: bool, precision_factor: float = 1.0) -> float:
+# Only a part attached to this gun affects it. Loose copies in the bag do not.
+static func fitted(items: Dictionary, gun: Dictionary, slot: String, definition: String) -> bool:
+	var part: Dictionary = items.get(gun.get("plugins",{}).get(slot,""),{})
+	return part.get("container_id","") == "plugin" and part.definition_id == definition
+
+static func spread(weapon: Dictionary, bloom: float, moving: bool, aiming: bool, precision_factor: float = 1.0, ring: bool = false) -> float:
 	var base: float = weapon.base_spread * maxf(0.0, precision_factor)
-	return base * (weapon.aim_factor if aiming else 1.0) + (weapon.move_spread if moving else 0.0) + bloom
+	var extra: float = weapon.move_spread if moving else 0.0
+	if ring:
+		if moving: extra *= 1.35
+		else: base *= 0.75
+	return base * (weapon.aim_factor if aiming else 1.0) + extra + bloom
 
 static func recover_bloom(bloom: float, weapon: Dictionary, dt: float, paused: bool = false) -> float:
 	return bloom if paused else maxf(0.0, bloom - weapon.bloom_recovery * maxf(0.0, dt))

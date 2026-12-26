@@ -428,6 +428,11 @@ func details(item:Dictionary,tooltip:=false)->String:
 		text+="\n"
 		if item.capacity>0.:text+=("电量" if item.get("is_battery",false) else "电容")+" %d / %d    "%[item.energy,item.capacity]
 		if d.get("durability",0)>0:text+="耐久 %d"%item.durability
+	if d.has("benefit"):
+		text+="\n"+d.benefit
+		if d.has("on_return") and not p.state.base.get("technology",{}).has(d.on_return):
+			text+="\n带回基地就能制作"
+		elif d.get("throwable",false):text+="\n放进快捷栏，按对应键投掷"
 	if not selecting:
 		match item.definition_id:
 			"drive":text+="\n黄昏装到炮塔，提速一晚"

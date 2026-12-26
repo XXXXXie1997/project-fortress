@@ -610,6 +610,64 @@
       "warehouse_stack": 1,
       "learn": "lance",
       "no_trade": true
+    },
+    "focus_ring": {
+      "category": "plugin",
+      "slot": "muzzle",
+      "name": "聚束环",
+      "display_name": "聚束环",
+      "size": [
+        1,
+        1
+      ],
+      "weight": 0.1,
+      "price": 15,
+      "on_return": "focus_ring",
+      "benefit": "停步散布−25%　移动附加+35%",
+      "source": "带回武器库校准柜的聚束环"
+    },
+    "quick_sight": {
+      "category": "plugin",
+      "slot": "scope",
+      "name": "快瞄镜",
+      "display_name": "快瞄镜",
+      "size": [
+        1,
+        1
+      ],
+      "weight": 0.1,
+      "price": 15,
+      "on_return": "quick_sight",
+      "benefit": "开镜用时−30%　前移距离−25%",
+      "source": "带回城区车库的快瞄镜"
+    },
+    "light_stick": {
+      "category": "consumable",
+      "name": "照明棒",
+      "display_name": "照明棒",
+      "size": [
+        1,
+        1
+      ],
+      "weight": 0.1,
+      "backpack_stack": 4,
+      "warehouse_stack": 4,
+      "throwable": true,
+      "benefit": "照亮 18 秒　敌人也能看清你"
+    },
+    "glue_flask": {
+      "category": "consumable",
+      "name": "黏胶瓶",
+      "display_name": "黏胶瓶",
+      "size": [
+        1,
+        1
+      ],
+      "weight": 0.4,
+      "backpack_stack": 2,
+      "warehouse_stack": 2,
+      "throwable": true,
+      "benefit": "黏胶持续 4 秒　敌我减速 30%"
     }
   }
 }
