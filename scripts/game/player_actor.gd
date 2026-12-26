@@ -173,7 +173,7 @@ func _physics_process(dt):
      params.sfx_melee=true
      for target in arena.targets:
       var offset:Vector2=target.position-global_position
-      if offset.length()<spec.range and aim.dot(offset.normalized())>0.4 and arena.clear_line(global_position,target.position):arena.hit(target,params.damage,params,aim)
+      if offset.length()<spec.range and aim.dot(offset.normalized())>0.4 and arena.clear_line(global_position,target.position):arena.hit(target,params.damage,params,offset.normalized())
      cooldown=spec.interval
    else:
     weapon.energy-=params.energy_cost
@@ -181,6 +181,9 @@ func _physics_process(dt):
     var report:='shot_smg' if spec.interval<0.12 else 'shot_rifle'
     if spec.get('pellets',1)>1:report='shot_heavy'
     elif spec.interval>=0.5:report='shot_sniper' if handling!=null else 'shot_heavy'
+    if spec.has("through"):
+     report="shot_lance"
+     params.through=spec.through
     arena.emit_sfx(report,global_position)
     if arena.has_method('emit_player_noise'):arena.emit_player_noise('gunshot',global_position)
     params.source_position=[global_position.x,global_position.y]

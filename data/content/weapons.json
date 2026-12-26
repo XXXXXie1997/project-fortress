@@ -197,6 +197,30 @@
       "stamina_cost": 12.0,
       "aim_zoom": 1.0,
       "aim_zoom_provisional": true
+    },
+    "lance": {
+      "kind": "ranged",
+      "damage": 44.0,
+      "penetration": 5.0,
+      "knockback": 10.0,
+      "energy_cost": 8.0,
+      "base_spread": 0.024,
+      "aim_factor": 0.5,
+      "move_spread": 0.018,
+      "bloom_per_shot": 0.002,
+      "max_bloom": 0.012,
+      "bloom_recovery": 0.15,
+      "interval": 0.65,
+      "visual": 2,
+      "degrade_threshold": 20.0,
+      "degraded_factor": 0.65,
+      "aim_zoom": 0.88,
+      "aim_zoom_provisional": true,
+      "through": [
+        44.0,
+        34.0,
+        24.0
+      ]
     }
   }
 }

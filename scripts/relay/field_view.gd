@@ -3,7 +3,7 @@ extends Node2D
 const Area=preload("res://scripts/relay/field.gd")
 const Anchor=preload("res://scripts/art/hd_rig_actor.gd")
 const Icons={"spawn":"Camp","extraction":"Evac","travel":"Relay","exit":"Sign",
-	"objective":"Record","event":"Distress","cache":"Strongbox","crate":"Salvage","satchel":"Satchel","loot":"Satchel"}
+	"objective":"Record","event":"Distress","cache":"Strongbox","prototype_rack":"Salvage","crate":"Salvage","satchel":"Satchel","loot":"Satchel"}
 var geometry
 var arena
 var layer:=CanvasLayer.new()
@@ -11,6 +11,7 @@ var view:=SubViewport.new()
 var stage:Area
 var surface:=TextureRect.new()
 var props:={}
+var sample_gun:MeshInstance3D
 var landmarks:={}
 var anchors:={}
 var indicators
@@ -103,6 +104,7 @@ func add_prop(id:String,point:Vector2)->Node2D:
 	anchor.position=point
 	var pt:=stage.flat(point)
 	var obj:=stage.unique(Icons[id],pt.x,pt.z)
+	if id=="prototype_rack":sample_gun=preload("res://scripts/relay/armory_models.gd").display_rack(obj)
 	if id=="event" and geometry.content.id=="suburbs":
 		road_sign=Details.stop(obj)
 	obj.position.y=.047
@@ -156,6 +158,7 @@ func _process(dt:float):
 	surface.size=get_viewport_rect().size
 	stage.update_field(dt)
 	if not roadside.is_empty():update_board()
+	if is_instance_valid(sample_gun):sample_gun.visible=not arena.state.world.exploration.get("collected",{}).has("armory_sample")
 	if freight_clock: freight_clock.visible=not arena.state.world.get("clock_taken",false)
 	if not road_sign.is_empty():
 		signal_time += dt
@@ -166,6 +169,8 @@ func _process(dt:float):
 		if obj.material_override==null:
 			var delta:Vector2=anchor.position-arena.player.position
 			obj.transparency=.91 if absf(delta.x)<34. and delta.y>=-8. and delta.y<obj.mesh.get_aabb().size.y*60. else 0.
+
+	if is_instance_valid(sample_gun):sample_gun.transparency=sample_gun.get_parent().transparency
 
 func _exit_tree():
 	if is_instance_valid(arena) and is_instance_valid(arena.player) and is_instance_valid(arena.player.visual):

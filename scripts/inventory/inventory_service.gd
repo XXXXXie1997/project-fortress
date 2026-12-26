@@ -68,6 +68,14 @@ func spawn(state: Dictionary, definition_id: String, location: String, quantity:
 	return state.items.get(item.id, {"id": item.id, "merged": true})
 
 static func commit(state: Dictionary, trial: Dictionary) -> void:
+	# 一次性陈列品在真正进包或装备时登记。试放、取消、开箱不会消耗领取资格。
+	var pending:Dictionary=trial.get("expedition",{}).get("one_time",{})
+	for id in pending.keys():
+		if trial.items.get(id,{}).get("container_id","") in ["bag","equipment"]:
+			var world:Dictionary=trial.world.exploration
+			if not world.has("collected"):world.collected={}
+			world.collected[pending[id]]=true
+			pending.erase(id)
 	state.clear()
 	state.merge(trial, true)
 

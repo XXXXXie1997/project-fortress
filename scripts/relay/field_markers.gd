@@ -2,7 +2,7 @@ extends "res://scripts/relay/yard_markers.gd"
 const Names={"starter_cache":"路边物资箱","road_parts":"公路零件箱","cottage_box":"民宅储物箱",
 	"key_cache":"工具箱","supply_vault":"补给站保险箱","station_parts":"电站零件箱",
 	"garden_seeds":"花园种子箱","farm_shed":"农舍储物箱",
-	"rack":"兵营存放架","workbench":"工坊零件箱","locker_key":"后勤寄存柜","sealed_rack":"密封储物架","loading_crate":"装卸货箱",
+	"prototype_rack":"贯穿枪试用架","rack":"兵营存放架","workbench":"工坊零件箱","locker_key":"后勤寄存柜","sealed_rack":"密封储物架","loading_crate":"装卸货箱",
 	"clinic_supplies":"医疗物资箱","market_stock":"市场货箱","apartment_key":"公寓寄存柜","garage_stock":"车库零件箱",
 	"radio_vault":"通信站保险箱","botanical_lab":"实验样本箱","market_seeds":"市场种子箱"}
 

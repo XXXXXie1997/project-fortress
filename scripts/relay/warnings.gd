@@ -63,10 +63,11 @@ static func cue(actor,record:Dictionary)->int:
 	if record.call_left>0.:return Cue.CALL
 	if record.attack_left<=0.:return Cue.NONE
 	if actor.kind=="ranged":return Cue.SPORE
-	if actor.kind in ["boss","armored"]:return Cue.IMPACT
+	if actor.kind in ["boss","armored","pavise"]:return Cue.IMPACT
 	return Cue.RAKE
 
 static func facing(actor,record:Dictionary)->Vector2:
+	if actor.kind=="pavise":return preload("res://scripts/combat/front_guard.gd").facing(record)
 	if record.attack_left>0.:
 		if "base_target" in actor:
 			if is_instance_valid(actor.base_target):return actor.position.direction_to(actor.base_target.position)

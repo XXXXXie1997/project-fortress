@@ -6,14 +6,14 @@ static func install(actor:Node2D,layer:int,center:Vector2,size:Vector2):
  var shape:=CollisionShape2D.new();var capsule:=CapsuleShape2D.new()
  capsule.radius=size.x*0.5;capsule.height=maxf(size.y,size.x);shape.shape=capsule;shape.position=center
  area.add_child(shape);actor.add_child(area)
-static func ray(node:Node2D,start:Vector2,end:Vector2,mask:int)->Dictionary:
+static func ray(node:Node2D,start:Vector2,end:Vector2,mask:int,passed:Array=[])->Dictionary:
  var query:=PhysicsRayQueryParameters2D.create(start,end,mask);query.collide_with_areas=true;query.hit_from_inside=true
  while true:
   var result:=node.get_world_2d().direct_space_state.intersect_ray(query)
   if result.is_empty():return result
   if not result.collider.has_meta('damage_owner'):return result
   var actor:Node2D=result.collider.get_meta('damage_owner')
-  if actor.collision_layer!=0:
+  if actor.collision_layer!=0 and (passed.is_empty() or not str(actor.get("enemy_id")) in passed):
    result.collider=actor
    return result
   var excluded:=query.exclude;excluded.append(result.collider.get_rid());query.exclude=excluded
@@ -26,13 +26,13 @@ static func center(actor:Node2D)->Vector2:
 # polygons are footprints. Offset only the latter by the standard body center,
 # otherwise the upper rim of the base entrance appears to block an open lane.
 const TO_FLOOR:=Vector2(0,36)
-static func player_ray(node:Node2D,start:Vector2,end:Vector2)->Dictionary:
+static func player_ray(node:Node2D,start:Vector2,end:Vector2,passed:Array=[])->Dictionary:
  var wall:=ray(node,start+TO_FLOOR,end+TO_FLOOR,1+8)
  if not wall.is_empty():
   wall.position-=TO_FLOOR
   end=wall.position
   if start.is_equal_approx(end):return wall
- var target:=ray(node,start,end,256)
+ var target:=ray(node,start,end,256,passed)
  return wall if target.is_empty() else target
 
 static func safe_muzzle(actor:Node2D,muzzle:Vector2,floor_offset:=Vector2.ZERO)->Vector2:

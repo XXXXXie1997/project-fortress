@@ -1,4 +1,5 @@
 extends CharacterBody2D
+const Guard=preload("res://scripts/combat/front_guard.gd")
 var arena:Node2D
 var enemy_id:String
 var kind:String
@@ -20,7 +21,8 @@ func _process(_dt):
  if art_visual==null:return
  var r:Dictionary=record()
  art_visual.visible=visible_to_player()
- if velocity.length_squared()>1:art_visual.facing=velocity.normalized()
+ if spec.has("front_arc"):art_visual.facing=Guard.facing(r)
+ elif velocity.length_squared()>1:art_visual.facing=velocity.normalized()
  if r.vitals.hp<=0:art_visual.action='dead'
  elif r.attack_left>0 or r.call_left>0:art_visual.action='windup'
  elif r.cooldown>maxf(0.0,float(spec.interval)-0.12):art_visual.action='strike'
@@ -81,14 +83,23 @@ func _physics_process(dt):
    r.called=true;arena.broadcast_call(self,Vector2(r.call_position[0],r.call_position[1]))
  elif r.alerted and sees and spec.get('call',false) and not r.called and r.call_retry<=0:
   r.call_left=arena.ai_config.call_windup;r.call_position=r.last_known.duplicate()
+ var lined_up:=true
+ if spec.has("front_arc"):
+  if r.mode!="idle":
+   var goal:=Vector2(r.last_known[0],r.last_known[1])
+   lined_up=Guard.turn(arena.projection,spec,r,goal-position,dt)
+  else:lined_up=false
  if r.attack_left>0:
   r.attack_left-=dt
   if r.attack_left<=0:
    resolve_attack(Vector2(r.attack_position[0],r.attack_position[1]));r.cooldown=spec.interval
- elif r.alerted and sees and global_position.distance_to(player_position)<=spec.range and r.cooldown<=0 and r.call_left<=0:
+ elif lined_up and r.alerted and sees and global_position.distance_to(player_position)<=spec.range and r.cooldown<=0 and r.call_left<=0:
   r.attack_left=spec.windup;r.attack_position=[player_position.x,player_position.y]
+  if spec.has("front_arc"):
+   var stamp:=position.direction_to(player_position)
+   r.guard=[stamp.x,stamp.y]
  var direction:=Vector2.ZERO
- if r.mode!='idle' and r.attack_left<=0 and r.call_left<=0:
+ if r.mode!='idle' and r.attack_left<=0 and r.call_left<=0 and not Guard.recovering(spec,r):
   var goal:=Vector2(r.last_known[0],r.last_known[1])
   if global_position.distance_to(goal)>spec.range*0.75 or not sees:
    path_timer-=dt

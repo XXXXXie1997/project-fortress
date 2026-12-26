@@ -12,6 +12,9 @@ const ROOMS = {
 }
 # 重用随包音效。按真实受击结果选声部，保留玩家受击独立的优先级与音乐衰减。
 const CONTACTS = {
+	"shot_lance":["shot_sniper",1.29,.91],
+	"pierce_1":["hit_enemy",1.21,.72],
+	"pierce_2":["hit_enemy",1.51,.61],
 	"hit_plate":["hit_armor",1.23,.78],
 	"break_plate":["hit_armor",.72,.94],
 	"hit_mixed":["hit_armor",1.14,.54],
@@ -169,7 +172,7 @@ func receive_event(event: String, point: Vector2, spatial: bool, source_id: Stri
 	if not FOLEY.has(mix[0]): return
 	# A single swing or volley may damage a crowd on one physics tick.
 	# Collapse duplicate reports only after the first audible contact.
-	var impact := CONTACTS.has(event) or event in ["melee_hit", "hit_enemy", "explosion"]
+	var impact := (CONTACTS.has(event) and not event.begins_with("shot_")) or event in ["melee_hit", "hit_enemy", "explosion"]
 	var tick := Engine.get_physics_frames()
 	if impact and impact_frames.get(event, -1) == tick: return
 	var clips: Array = FOLEY[mix[0]]

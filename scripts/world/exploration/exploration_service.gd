@@ -37,7 +37,13 @@ func ensure_map(s: Dictionary, id: String) -> void:
    if not loot_allowed(s,entry): continue
    var quantity:=int(entry.get("quantity",1))
    var charge:=float(entry.get("energy_each",0.0))
-   if charge>0 and is_finite(charge) and inventory.definitions.get(entry.definition_id,{}).get("category")=="battery":
+   if entry.has("once"):
+    var sample:=inventory.spawn(s,entry.definition_id,cid)
+    if sample.is_empty():continue
+    sample.energy=clampf(charge,0.,sample.capacity)
+    if not s.expedition.has("one_time"):s.expedition.one_time={}
+    s.expedition.one_time[sample.id]=entry.once
+   elif charge>0 and is_finite(charge) and inventory.definitions.get(entry.definition_id,{}).get("category")=="battery":
     # 每块电池都有独立电量。只在本次探索首次生成该地图时赋值。
     for index in quantity:
      var cell:=inventory.spawn(s,entry.definition_id,cid)
@@ -45,6 +51,7 @@ func ensure_map(s: Dictionary, id: String) -> void:
    else:
     inventory.spawn(s,entry.definition_id,cid,quantity)
 func loot_allowed(s: Dictionary, entry: Dictionary) -> bool:
+ if entry.has("once") and s.world.exploration.get("collected",{}).has(entry.once):return false
  var door_key: String = entry.get("door_key","")
  return door_key.is_empty() or not s.world.exploration.doors.has(door_key)
 func active(s: Dictionary) -> bool:

@@ -348,6 +348,10 @@ func reticle(center:Vector2,aiming:bool,spec:Dictionary,gap:float):
 			tick_mark(center,axis,gap,12.,color,weight)
 		for axis in [Vector2.LEFT,Vector2.RIGHT]:
 			tick_mark(center,axis,gap,18. if kind==2 else 12.,color,weight)
+			if spec.has("through"):
+				for step in [6.,11.,16.]:
+					tick_mark(center+axis*(gap+step),Vector2.DOWN,-4.,2.5,color,1.5)
+				continue
 			match kind:
 				1:
 					# Square ends distinguish the wider pattern without side arcs.

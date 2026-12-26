@@ -10,9 +10,11 @@ func track(projectile,tip:Vector2,kind:int,first:bool):
 	var start:Vector2=projectile.position
 	var item:String=projectile.arena.player.item().id
 	var shot:={"origin":start,"end":start,"age":0.,"fresh":true,"contact":false,
+		"breaks":[],"piercing":projectile.attack.has("through"),
 		"clipped":start.distance_squared_to(tip)>.01,"kind":kind,"first":first,"item":item}
 	active.append(shot)
 	projectile.swept.connect(advance.bind(shot))
+	if shot.piercing:projectile.pierced.connect(func(p):shot.breaks.append(p))
 
 func advance(point:Vector2,contact:bool,shot:Dictionary):
 	shot.end=point
@@ -42,8 +44,18 @@ func draw(surface:Control,canvas:Transform2D,scale:float,stage):
 		var width:=1.1 if scatter else (2.1 if shot.kind==2 else 1.5)
 		var alpha:=life*life*(.58 if scatter else .94)*(.56 if dim else 1.)
 		if start.distance_squared_to(finish)>1.:
-			surface.draw_line(start,finish,Color(WARM,alpha*.32),width+3.,true)
-			surface.draw_line(start,finish,Color(WHITE,alpha),width,true)
+			if shot.piercing:
+				var a:=start
+				for i in shot.breaks.size()+1:
+					var b:Vector2=canvas*shot.breaks[i]/scale if i<shot.breaks.size() else finish
+					if a.distance_squared_to(b)>1.:
+						var core:float=3.1-.95*i
+						surface.draw_line(a,b,Color("53b4bc",alpha*.54),core+3.,true)
+						surface.draw_line(a,b,Color("ddffef",alpha),core,true)
+					a=b
+			else:
+				surface.draw_line(start,finish,Color(WARM,alpha*.32),width+3.,true)
+				surface.draw_line(start,finish,Color(WHITE,alpha),width,true)
 			if shot.first and not dim and not shot.clipped and life>.64:
 				var length:=minf(16.*life,start.distance_to(finish))
 				surface.draw_line(start,start+direction*length,Color(WARM,alpha*.8),6.*life,true)

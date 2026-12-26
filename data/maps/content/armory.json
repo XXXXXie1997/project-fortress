@@ -215,6 +215,14 @@
         500,
         1240
       ]
+    },
+    {
+      "id": "a_shield",
+      "type": "pavise",
+      "position": [
+        800,
+        1340
+      ]
     }
   ],
   "night_enemies": [
@@ -326,6 +334,22 @@
         6,
         4
       ]
+    },
+    {
+      "id": "prototype_rack",
+      "position": [
+        460,
+        1510
+      ],
+      "loot": [
+        {
+          "definition_id": "lance",
+          "quantity": 1,
+          "energy_each": 60,
+          "once": "armory_sample"
+        }
+      ],
+      "search_seconds": 0.6
     },
     {
       "id": "loading_crate",

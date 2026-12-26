@@ -6,10 +6,11 @@ const Figure=preload("res://scripts/relay/hiker.gd")
 # The same rear face on all three carry meshes meets the jacket in chest space.
 const SHOULDER_CONTACT:=Vector3(.126,1.055,.135)
 const GRIPS:Array[Vector3]=[Vector3(-.038,-.045,.153),Vector3(.018,-.057,-.019)]
-const Roles={"basic":"Drifter","fast":"Runner","armored":"Bulwark","ranged":"Spore","boss":"Hulk"}
-const Builds={"basic":Vector3(.87,.91,.89),"fast":Vector3(.71,.85,.8),"armored":Vector3(1.14,1.02,1.08),
+const Equipment=preload("res://scripts/relay/armory_models.gd")
+const Roles={"pavise":"Drifter","basic":"Drifter","fast":"Runner","armored":"Bulwark","ranged":"Spore","boss":"Hulk"}
+const Builds={"pavise":Vector3(1.,1.03,1.),"basic":Vector3(.87,.91,.89),"fast":Vector3(.71,.85,.8),"armored":Vector3(1.14,1.02,1.08),
 	"ranged":Vector3(.94,.9,.93),"boss":Vector3(1.47,1.26,1.37)}
-const Gear={"rifle_basic":0,"rifle_advanced":0,"scatter_basic":1,"scatter_advanced":1,"sniper_basic":2,
+const Gear={"lance":2,"rifle_basic":0,"rifle_advanced":0,"scatter_basic":1,"scatter_advanced":1,"sniper_basic":2,
 	"sniper_advanced":2,"knife_basic":3,"knife_advanced":3,"energy_blade":4,"energy_blade_advanced":4,"trade_blade":5}
 var shots=preload("res://scripts/relay/shot_trails.gd").new()
 var traces=preload("res://scripts/relay/traces.gd").new()
@@ -108,11 +109,14 @@ func flash_point()->Vector3:
 
 # Use the current input heading and physics position, even if the last
 # rendered pose is still looking the other way. No camera or zoom dependency.
+func gear_mesh(definition:String,slot:int)->Mesh:
+	return Equipment.mesh("lance") if definition=="lance" else stage.parts["Carry"+str(slot)]
+
 func shot_origin(aim:Vector2)->Vector2:
 	var player=stage.arena.player
 	var gear:int=Gear.get(player.item().get("definition_id",""),-1)
 	if gear<0 or gear>=3:return player.aim_origin()
-	var mesh:Mesh=stage.parts["Carry"+str(gear)]
+	var mesh:Mesh=gear_mesh(player.item().definition_id,gear)
 	var hero=stage.hero
 	var local:Vector3=hero.upper.transform*carried.transform*tip(mesh)
 	if not carried.visible or carried.mesh!=mesh:
@@ -189,7 +193,7 @@ func update_hero(dt:float):
 	cell.visible=carried.visible and not close and visual.charging
 	socket.visible=carried.visible and not close and visual.attachment.visible
 	if not carried.visible:return
-	carried.mesh=stage.parts["Carry"+str(gear)]
+	carried.mesh=gear_mesh(item.definition_id,gear)
 	var kick:=0. if close else recoil*.139
 	pose_gear(hero,carried,close,kick,roll,visual.charging)
 	if cell.visible:
@@ -313,7 +317,7 @@ func sync_actor(actor,infected:bool,dt:float,alive:Dictionary):
 		fig.aim(face,speed,dt,Vector2(-face.cross(walk),face.dot(walk)))
 		v.prop.visible=index>=0 and not dead
 		if index>=0:
-			v.prop.mesh=stage.parts["Carry"+str(index)]
+			v.prop.mesh=gear_mesh(gear.definition_id,index)
 			pose_gear(fig,v.prop,index>=3,clampf((actor.cooldown-.22)/.13,0.,1.)*.13)
 		fig.react(-v.hurt*.14)
 		return
@@ -337,6 +341,8 @@ func sync_actor(actor,infected:bool,dt:float,alive:Dictionary):
 			var weight:float=(1.-smoothstep(.016,.17,impulse.age))*(1.-v.dead)
 			var kick:=.31 if impulse.broken else (.14 if impulse.material=="plate" else .24)
 			thrust=Vector2(-face.cross(force),face.dot(force))*weight*kick
+	if actor.kind=="pavise" and not v.has("plate"):
+		v.plate=fig.piece(Equipment.mesh("pavise"),Vector3.ZERO)
 	if not v.has("plate") and data.armor.get("durability",0.)>0.:
 		var guard:=BoxMesh.new()
 		guard.size=Vector3(.235,.126,.29)
@@ -346,7 +352,7 @@ func sync_actor(actor,infected:bool,dt:float,alive:Dictionary):
 		material.roughness=.64
 		guard.material=material
 		v.plate=fig.piece(guard,Vector3(.046,.016,0),fig.arms[1])
-	if v.has("plate"):v.plate.visible=data.armor.get("durability",0.)>0.
+	if v.has("plate"):v.plate.visible=data.armor.get("durability",0.)>0. and v.dead<.5
 	var pitch:float=.11+.13*v.alert+.34*impact+thrust.y
 	var reach:float=.74+.53*v.alert
 	var raise:=.85
@@ -385,6 +391,11 @@ func sync_actor(actor,infected:bool,dt:float,alive:Dictionary):
 		arm.position.z=sin(pitch)*.44
 		arm.rotation.z=spread*(1. if i else -1.)
 		arm.rotation.x-=lerpf(reach if i==0 else reach*.54,1.62,impact)+lift*raise
+	if actor.kind=="pavise" and v.plate.visible:
+		var drop:float=v.wind*(.16+.14*progress)
+		v.plate.position=Vector3(thrust.x*.42,.77-drop,.467+.15*impact+thrust.y*.45)
+		v.plate.rotation=Vector3(-.08-.26*lift+.44*impact,-.06,-.07-thrust.x)
+		for arm in fig.arms:arm.rotation.x=-.69+drop*.74-impact*.46
 	if v.dead>0. or fig.rotation.x!=0.:
 		if not v.has("rest_yaw"):v.rest_yaw=rest_yaw(actor.enemy_id,data)
 		fallen(v,actor.kind)

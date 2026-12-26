@@ -7,7 +7,7 @@ var sprite:=Sprite2D.new()
 var time:=0.0
 func _ready()->void:
  texture_filter=CanvasItem.TEXTURE_FILTER_NEAREST
- sprite.texture=load("res://assets/runtime/enemies/"+kind+".png")
+ sprite.texture=load("res://assets/runtime/enemies/"+("armored" if kind=="pavise" else kind)+".png")
  sprite.hframes=6;sprite.vframes=4
  sprite.offset=Vector2(0,-20 if kind=="boss" else -16)
  sprite.scale=Vector2(3,3)

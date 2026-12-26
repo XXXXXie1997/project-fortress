@@ -186,7 +186,9 @@ func fire_base(from:Vector2,to:Vector2,damage:float,hostile:bool):
 func hit(target:Node2D,damage:float,attack:Dictionary={},direction:Vector2=Vector2.ZERO):
  if not target.has_method('record'):return
  var r:Dictionary=target.record();var packet:=attack.duplicate();packet.damage=damage
- var result:Dictionary=DamageRules.hit(r.vitals,r.action,r.armor,packet,config,'enemy');target.set_meta('hp',r.vitals.hp)
+ var armor:Dictionary=r.armor
+ if target.kind=="pavise" and not preload("res://scripts/combat/front_guard.gd").protects(grid,target.spec,r,direction):armor={}
+ var result:Dictionary=DamageRules.hit(r.vitals,r.action,armor,packet,config,'enemy');target.set_meta('hp',r.vitals.hp)
  if player.handling!=null:player.handling.impacts.contact(self,target,result,packet,direction)
  else:
   show_blood(result.hp_loss,target.position,direction)

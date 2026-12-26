@@ -250,6 +250,14 @@
       "requires": [
         "storage"
       ]
+    },
+    "lance": {
+      "family": "lance",
+      "level": 1,
+      "materials": {
+        "scrap": 12
+      },
+      "energy": 24
     }
   },
   "recipes": {

@@ -1,5 +1,5 @@
 extends "res://tests/test_relay_poses.gd"
-## Freeze the wave and align all five silhouettes for a live / restored pose comparison.
+## Freeze the wave and align all six silhouettes for a live / restored pose comparison.
 var actors:=[]
 var roster:={}
 func run():
@@ -15,7 +15,7 @@ func run():
 	for e in a.targets:e.set_physics_process(false)
 	for i in crew.Roles.size():
 		var kind=crew.Roles.keys()[i]
-		var point=actor.position+Vector2((i-2)*112,-102)
+		var point=actor.position+Vector2((i-2.5)*106,-102)
 		var d={"id":"roster:"+kind,"position":[point.x,point.y],"type":kind,"cost":1.}
 		state.expedition.maps.base.enemies[d.id]=d.duplicate(true)
 		a.spawn_enemy(d)
@@ -58,8 +58,8 @@ func run():
 		var v=crew.views[e.get_instance_id()]
 		assert(v.dead==1. and v.fig.visible)
 		roster[e.enemy_id]=[v.fig.scale,v.fig.arms[0].transform,v.fig.head.transform,v.fig.body.transform,v.fig.transform]
-	assert(a.blood_visual.stains.size()==5)
-	print("FIVE_DOWN_PASS")
+	assert(actors.size()==6 and a.blood_visual.stains.size()==actors.size())
+	print("SIX_DOWN_PASS")
 	assert(c.shutdown().ok and c.restore().ok)
 	await mounted()
 	bind()
@@ -69,7 +69,7 @@ func run():
 	await frames(7)
 	var effects=a.blood_visual
 	print("RELOADED ",effects.corpses.size()," ",effects.stains.size())
-	assert(effects.corpses.size()==5 and effects.stains.size()==5)
+	assert(effects.corpses.size()==actors.size() and effects.stains.size()==actors.size())
 	for id in roster:
 		var r=roster[id]
 		var src=effects.corpses[id]

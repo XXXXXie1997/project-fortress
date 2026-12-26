@@ -31,6 +31,7 @@ func tick(dt:float,arena):
 			elif e.material=="plate":sound="hit_mixed" if e.hp>e.armor else "hit_plate"
 			elif e.dead:sound="hit_final"
 			else:sound="melee_hit" if e.melee else "hit_enemy"
+			if e.segment>0 and sound=="hit_enemy":sound="pierce_"+str(e.segment)
 		else:sound="wall_"+sound
 		arena.emit_sfx(sound,e.foot,true,e.source)
 	pending.clear()
@@ -59,7 +60,7 @@ func contact(packet:Dictionary,body:Node2D,point:Vector2,axis:Vector2,material:S
 		"source":body.enemy_id if enemy else str(key),"volley":volley,"tips":[point],
 		"point":point,"foot":body.global_position if enemy else point+FLOOR+axis*3.,
 		"axis":axis,"material":material,"hp":0.,"armor":0.,"dead":false,"broken":false,
-		"melee":bool(packet.get("sfx_melee",false))}
+		"segment":int(packet.get("segment",0)),"melee":bool(packet.get("sfx_melee",false))}
 	if contacts.size()>=MAX_CONTACTS:
 		var old:Dictionary=contacts.pop_front()
 		if impulses.get(old.victim,{}).get("stamp",-1)==old.stamp:impulses.erase(old.victim)

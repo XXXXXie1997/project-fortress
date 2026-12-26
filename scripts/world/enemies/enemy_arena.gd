@@ -167,7 +167,10 @@ func hit(target:Node2D,damage:float,attack:Dictionary={},direction:Vector2=Vecto
  var record:Dictionary=target.record()
  if record.vitals.hp<=0:return
  var packet:Dictionary=attack.duplicate();packet.damage=damage
- var result:Dictionary=DamageRules.hit(record.vitals,record.action,record.armor,packet,config,'enemy')
+ var armor:Dictionary=record.armor
+ if target.spec.has("front_arc") and not preload("res://scripts/combat/front_guard.gd").protects(get("projection"),target.spec,record,direction):
+  armor={}
+ var result:Dictionary=DamageRules.hit(record.vitals,record.action,armor,packet,config,'enemy')
  if player.handling!=null:player.handling.impacts.contact(self,target,result,packet,direction)
  else:
   show_blood(result.hp_loss,target.position,direction)
@@ -180,7 +183,9 @@ func hit(target:Node2D,damage:float,attack:Dictionary={},direction:Vector2=Vecto
   target.collision_layer=0;target.collision_mask=0
   var runtime:Dictionary=state.expedition.maps[state.expedition.map_id].enemies[target.enemy_id]
   runtime.position=[target.position.x,target.position.y]
-  if exploration.kill(state,target.enemy_id):exploration.enemy_loot(state,target.enemy_id,[{'definition_id':'scrap','quantity':2}])
+  if exploration.kill(state,target.enemy_id):
+   var salvage:=3 if target.kind=="pavise" and record.armor.durability<=0. else 2
+   exploration.enemy_loot(state,target.enemy_id,[{'definition_id':'scrap','quantity':salvage}])
 
 func perceived_brightness(point:Vector2)->float:
  var brightness:float=illumination_at(point)

@@ -20,6 +20,9 @@ static var images:Dictionary={}
 
 static func icon(id:String)->Texture2D:
 	if id.is_empty():return null
+	if id=="lance":
+		if not images.has(id):images[id]=preload("res://scripts/relay/armory_models.gd").icon()
+		return images[id]
 	if not Cells.has(id) and not Guides.has(id):return preload("res://scripts/art/fortress_art.gd").item_icon(id)
 	if not images.has(id):
 		var tex:=AtlasTexture.new()

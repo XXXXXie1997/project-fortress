@@ -27,6 +27,10 @@ a['enemies']=[enemy('a_guard','armored',900,720),enemy('a_guard2','ranged',960,1
 a['night_enemies']=[enemy('a_night1','armored',1060,1400),enemy('a_night2','ranged',1760,580)]
 a['containers']=[box('rack',400,380,[('rifle_basic',1),('battery_basic',1)]),box('workbench',900,1040,[('scrap',8),('scatter_basic',1)]),box('locker_key',1080,1330,[('armory_key',1)]),box('sealed_rack',1450,300,[('sniper_basic',1),('energy_blade',1),('battery_basic',2)]),box('loading_crate',1500,1560,[('scrap',12)])]
 a['containers'][2]['loot'][0]['door_key']='armory:vault';a['doors']={'vault':'armory_key'}
+a['enemies'].append(enemy('a_shield','pavise',800,1340))
+rack=box('prototype_rack',460,1510,[('lance',1)])
+rack['loot'][0].update(energy_each=60,once='armory_sample')
+a['containers'].insert(-1,rack)
 c=common('city','废弃城区：最后信号',[2880,2400],'west')
 c['points']={'west':point('spawn',180,2100,label='西侧街口'),'east':point('spawn',2580,2000,label='东侧广场'),'escape':point('extraction',100,2240,label='城区撤离'),'relay':point('travel',1600,1920,label='市政传送器'),'road':point('exit',100,1940,label='返回城郊',target_map='suburbs',target_point='city_road')}
 c['rooms']=[room('clinic',288,288,576,480),room('market',1152,384,576,528),room('radio',2160,144,528,528,True),room('apartments',480,1344,624,480),room('garage',1824,1248,576,480)]

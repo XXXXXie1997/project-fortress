@@ -42,7 +42,7 @@ func run():
   if item.definition_id=='boss_core':core=true
  verify(core,'首领专属材料来源')
  arena.player.position=arena.projection.logical_to_world(Vector2(2260,1200));await press('interact');await frames()
- verify(arena.state.expedition.map_id=='armory' and arena.targets.size()==7,'F跨图加载武器库实体')
+ verify(arena.state.expedition.map_id=='armory' and arena.targets.size()==8 and arena.targets.any(func(e):return e.kind=="pavise"),'F跨图加载武器库实体')
  arena.player.position=arena.projection.logical_to_world(Vector2(110,1500));await press('interact');await frames()
  verify(arena.state.expedition.maps.suburbs.enemies[dead_id].dead,'跨图返回击杀未刷新')
  verify(arena.state.expedition.maps.suburbs.containers.key_cache.revealed.size()==1,'跨图搜刮进度未刷新')

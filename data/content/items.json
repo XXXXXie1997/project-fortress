@@ -559,6 +559,18 @@
       "price": 10,
       "name": "报站钟样机",
       "display_name": "报站钟样机"
+    },
+    "lance": {
+      "category": "ranged",
+      "size": [
+        3,
+        1
+      ],
+      "weight": 3,
+      "capacity": 60,
+      "durability": 100,
+      "name": "贯穿枪",
+      "display_name": "贯穿枪"
     }
   }
 }
