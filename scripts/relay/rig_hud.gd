@@ -105,7 +105,7 @@ func reservoir(h,pos:Vector2,left:int,cap:int,low:bool,charging:bool,small:=fals
 		h.draw_rect(Rect2(x,pos.y+24-height,6,height),color if i<filled else Color("34423e"))
 		if low and i==0:h.draw_rect(Rect2(x-2,pos.y+26,10,2),Alert)
 	if charging:h.draw_line(pos+Vector2(46,27),pos+Vector2(45+width,27),Copper,2.)
-	h.hover(body,("充电中" if charging else "枪上电容")+"  %d / %d"%[left,cap])
+	h.hover(body,("充电中" if charging else "武器电容")+"  %d / %d"%[left,cap])
 
 func equipment(h):
 	var actor=h.arena.player
@@ -143,7 +143,8 @@ func equipment(h):
 		reservoir(h,at,left,cap,low,charging,true)
 	elif cap>0:
 		reservoir(h,Vector2(88,636),left,cap,low,charging)
-		if low and not charging:
+		# 没电仍可出刀。近战只在左下显示电量，以免插头挡住受击侧。
+		if low and not charging and h.arena.weapons.get(id,{}).get("kind","")=="ranged":
 			var p:=feet+Vector2(23,-57)
 			plate(h,Rect2(p,Vector2(29,27)),Edge,4)
 			h.hover(Rect2(p,Vector2(29,27)),"电量低，按 R 充电")

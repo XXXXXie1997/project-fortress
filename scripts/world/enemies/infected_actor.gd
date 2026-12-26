@@ -21,8 +21,7 @@ func _process(_dt):
  if art_visual==null:return
  var r:Dictionary=record()
  art_visual.visible=visible_to_player()
- if spec.has("front_arc"):art_visual.facing=Guard.facing(r)
- elif velocity.length_squared()>1:art_visual.facing=velocity.normalized()
+ art_visual.facing=Guard.heading(self,r)
  if r.vitals.hp<=0:art_visual.action='dead'
  elif r.attack_left>0 or r.call_left>0:art_visual.action='windup'
  elif r.cooldown>maxf(0.0,float(spec.interval)-0.12):art_visual.action='strike'
@@ -95,9 +94,7 @@ func _physics_process(dt):
    resolve_attack(Vector2(r.attack_position[0],r.attack_position[1]));r.cooldown=spec.interval
  elif lined_up and r.alerted and sees and global_position.distance_to(player_position)<=spec.range and r.cooldown<=0 and r.call_left<=0:
   r.attack_left=spec.windup;r.attack_position=[player_position.x,player_position.y]
-  if spec.has("front_arc"):
-   var stamp:=position.direction_to(player_position)
-   r.guard=[stamp.x,stamp.y]
+  Guard.remember(r,player_position-position)
  var direction:=Vector2.ZERO
  if r.mode!='idle' and r.attack_left<=0 and r.call_left<=0 and not Guard.recovering(spec,r):
   var goal:=Vector2(r.last_known[0],r.last_known[1])
@@ -106,6 +103,7 @@ func _physics_process(dt):
    if path_timer<=0:path=arena.find_path(global_position,goal);path_timer=0.35+float(get_instance_id()%10)*0.02
    while not path.is_empty() and global_position.distance_to(path[0])<14:path.remove_at(0)
    if not path.is_empty():direction=global_position.direction_to(path[0])
+ if not spec.has("front_arc"):Guard.remember(r,direction)
  var separation:Vector2=arena.separation(self)
  var pace:=preload("res://scripts/world/maps/field_tools.gd").pace(arena,global_position)
  velocity=(direction*spec.speed+separation*40)*pace+push

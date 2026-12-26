@@ -123,7 +123,9 @@
       "degraded_factor": 0.65,
       "range": 100.0,
       "stamina_cost": 12.0,
-      "passive": "pending_design_D001",
+      "passive": "D001",
+      "rear_energy_bonus": 30.0,
+      "rear_arc": 120.0,
       "aim_zoom": 1.0,
       "aim_zoom_provisional": true
     },

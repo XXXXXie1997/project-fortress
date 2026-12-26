@@ -123,6 +123,8 @@ func add_lot(stack:Control, offer:Dictionary):
 	var marker:Label = layout.line(second, "", Screen.ICE, 15)
 	if not stats.is_empty():
 		layout.line(text, "  ".join(stats), Dim, 15).autowrap_mode = TextServer.AUTOWRAP_WORD_SMART
+	if def.has("passive") and def.has("benefit"):
+		layout.line(text, def.benefit, Screen.ICE, 15).autowrap_mode = TextServer.AUTOWRAP_WORD_SMART
 	if not offer.plugins.is_empty():
 		layout.line(text, "含以下插件", Dim, 15)
 	for part in offer.plugins:
@@ -134,6 +136,7 @@ func add_lot(stack:Control, offer:Dictionary):
 		name_label.vertical_alignment = VERTICAL_ALIGNMENT_CENTER
 	inset.minimum_size_changed.connect(fit_row.bind(button, inset))
 	button.accessibility_name = "%s  %s  %d 储能" % [label, details, offer.cost]
+	if def.has("passive") and def.has("benefit"): button.accessibility_name += "  " + def.benefit
 	button.tooltip_text = button.accessibility_name + ("\n含插件价格" if not offer.plugins.is_empty() else "")
 	rows[item.id] = {"button":button, "marker":marker}
 

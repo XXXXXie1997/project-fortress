@@ -83,7 +83,10 @@ func stale_and_gear(mine:String):
 	state.items[mine].quality = 2
 	await visit()
 	var high:String = inv.items_in(state, "shop").filter(func(i):return i.definition_id == "trade_blade")[0].id
+	var passive:String=inv.definitions.trade_blade.benefit
+	assert(visible_text(passive) and page().rows[high].button.accessibility_name.contains(passive))
 	await lot(high)
+	await audit("blade")
 	assert(page().submit.disabled and visible_text("储能还差"))
 	await lot(high)
 	assert(ui.buy_basket.is_empty())

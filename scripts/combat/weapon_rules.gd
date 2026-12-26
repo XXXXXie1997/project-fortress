@@ -40,7 +40,11 @@ static func attack_parameters(item: Dictionary, weapon: Dictionary) -> Dictionar
 	var damage: float = weapon.damage
 	if weapon.kind == "melee" and powered:
 		damage += weapon.get("energy_bonus", 0.0)
-	return {"damage": damage * durability_factor(item, weapon), "energy_cost": cost if powered else 0.0, "penetration": weapon.penetration, "knockback": weapon.knockback}
+	var factor:=durability_factor(item, weapon)
+	var params:={"damage": damage * factor, "energy_cost": cost if powered else 0.0, "penetration": weapon.penetration, "knockback": weapon.knockback}
+	if powered and cost>0. and weapon.has("rear_energy_bonus"):
+		params.rear_damage=(weapon.damage+weapon.rear_energy_bonus)*factor
+	return params
 
 # Read-only projection. ChargingService owns passive energy drain.
 static func extra_effects(items: Array, cfg: Dictionary) -> Dictionary:

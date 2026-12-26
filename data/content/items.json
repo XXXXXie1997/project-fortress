@@ -209,7 +209,8 @@
       "price": 200,
       "passive": "D001",
       "name": "独特能量刀",
-      "display_name": "独特能量刀"
+      "display_name": "独特能量刀",
+      "benefit": "有 3 点电时，背击伤害更高"
     },
     "scatter_basic": {
       "category": "ranged",

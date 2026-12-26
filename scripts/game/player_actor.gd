@@ -1,6 +1,7 @@
 extends CharacterBody2D
 signal damage_taken(hp_loss:float,armor_loss:float,source:String,direction:Vector2)
 const DODGE_SPEED:=500.
+const Guard=preload("res://scripts/combat/front_guard.gd")
 const BodyGeometry=preload('res://scripts/combat/body_geometry.gd')
 var growth_bridge:=preload('res://scripts/progression/effect_bridge.gd').new()
 var progression_panel:CanvasLayer
@@ -181,7 +182,17 @@ func _physics_process(dt):
      params.sfx_melee=true
      for target in arena.targets:
       var offset:Vector2=target.position-global_position
-      if offset.length()<spec.range and aim.dot(offset.normalized())>0.4 and arena.clear_line(global_position,target.position):arena.hit(target,params.damage,params,offset.normalized())
+      var axis:=offset.normalized()
+      if offset.length()>=spec.range or aim.dot(axis)<=0.4 or not arena.clear_line(global_position,target.position):continue
+      var packet:Dictionary=params
+      if params.has("rear_damage") and target.has_method("record"):
+       var grid:GridProjection=arena.get("projection") if "projection" in arena else arena.get("grid")
+       if grid!=null and Guard.behind(grid,Guard.heading(target,target.record()),axis,spec.rear_arc):
+        packet=params.duplicate()
+        packet.rear=true
+        packet.damage=params.rear_damage
+        packet.contact_point=BodyGeometry.center(target)-axis*minf(14.,target.spec.radius)
+      arena.hit(target,packet.damage,packet,axis)
      cooldown=spec.interval
    else:
     weapon.energy-=params.energy_cost

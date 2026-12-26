@@ -34,6 +34,7 @@ func tick(dt:float,arena):
 			if e.segment>0 and sound=="hit_enemy":sound="pierce_"+str(e.segment)
 		else:sound="wall_"+sound
 		arena.emit_sfx(sound,e.foot,true,e.source)
+		if e.rear:arena.emit_sfx("blade_rear",e.foot,true,e.source)
 	pending.clear()
 	for i in range(contacts.size()-1,-1,-1):
 		var e:=contacts[i]
@@ -60,7 +61,8 @@ func contact(packet:Dictionary,body:Node2D,point:Vector2,axis:Vector2,material:S
 		"source":body.enemy_id if enemy else str(key),"volley":volley,"tips":[point],
 		"point":point,"foot":body.global_position if enemy else point+FLOOR+axis*3.,
 		"axis":axis,"material":material,"hp":0.,"armor":0.,"dead":false,"broken":false,
-		"segment":int(packet.get("segment",0)),"melee":bool(packet.get("sfx_melee",false))}
+		"segment":int(packet.get("segment",0)),"melee":bool(packet.get("sfx_melee",false)),
+		"rear":bool(packet.get("rear",false))}
 	if contacts.size()>=MAX_CONTACTS:
 		var old:Dictionary=contacts.pop_front()
 		if impulses.get(old.victim,{}).get("stamp",-1)==old.stamp:impulses.erase(old.victim)
@@ -99,6 +101,14 @@ func draw(surface:Control,canvas:Transform2D,factor:float,stage):
 			var metal:bool=e.material in ["plate","steel"]
 			if e.hp>0 and t<.62:
 				surface.draw_line(pos-2.*axis,pos+axis*6.,Color("641d1f",opacity),5.)
+			if e.rear:
+				# 只在实际命中的近侧留下短弧，无屏幕闪光。
+				var sweep:=axis.orthogonal()
+				var reach:=8.+smoothstep(0.,.6,t)*12.
+				var arc:=PackedVector2Array([pos-sweep*reach+axis*5.,pos-sweep*reach*.42+axis,
+					pos,pos+sweep*reach*.57+axis*2.,pos+sweep*reach*.86+axis*6.])
+				surface.draw_polyline(arc,Color("1f6568",opacity),4.)
+				surface.draw_polyline(arc,Color("bcfff2",opacity),1.8)
 			if e.broken:
 				var center:=pos+axis*(4.+t*19.)+Vector2.DOWN*(36.*t*t-14.*t)
 				var edge:=Vector2.from_angle(3.9*t)*5.

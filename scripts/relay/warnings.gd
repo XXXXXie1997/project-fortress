@@ -67,14 +67,7 @@ static func cue(actor,record:Dictionary)->int:
 	return Cue.RAKE
 
 static func facing(actor,record:Dictionary)->Vector2:
-	if actor.kind=="pavise":return preload("res://scripts/combat/front_guard.gd").facing(record)
-	if record.attack_left>0.:
-		if "base_target" in actor:
-			if is_instance_valid(actor.base_target):return actor.position.direction_to(actor.base_target.position)
-		elif record.has("attack_position"):
-			var point:Array=record.attack_position
-			if point.size()>=2:return actor.position.direction_to(Vector2(point[0],point[1]))
-	return actor.art_visual.facing
+	return preload("res://scripts/combat/front_guard.gd").heading(actor,record)
 
 # A few pixels over another label can conceal a timer completely. Exhaust the
 # nearby free positions before allowing any overlap, even around a doorway.

@@ -54,7 +54,7 @@ func dismiss():
 
 func catalog():
 	var images:={}
-	var drawn:=["lance","drive","rattle","lance_plan"]
+	var drawn:=["lance","drive","rattle","lance_plan","focus_ring","quick_sight","light_stick","glue_flask"]
 	assert(inv.definitions.size()==Art.Cells.size()+1+drawn.size() and inv.definitions.has("freight_clock"))
 	for key in drawn:assert(inv.definitions.has(key))
 	for code in inv.definitions:
