@@ -235,6 +235,11 @@ func setup(session, action:String, map_id:String, point:String, receive:=false, 
 		caption(right,"夜探期间由基地自动防守。" if plan.collapse else "基地自动防守。带回的物资明早能用。",Screen.PAPER)
 	elif mode=="manual":
 		caption(right,"耗电看实战。要是你倒下，基地会接手防守。",Screen.PAPER)
+		if not drive.is_empty():
+			var board=preload("res://scripts/relay/drive_board.gd")
+			var cap:=board.capacitor_view(shell.coordinator.state.base.buildings[drive.tower],plan.usable)
+			var id:=preload("res://scripts/relay/yard_markers.gd").facility_name("turret",drive.tower)
+			caption(right,id+"  "+board.charge_note(cap,plan.turrets>1),Danger if cap.short>0. else Screen.PAPER,18)
 	else:
 		caption(right,"你休息一晚，基地自动防守。",Screen.PAPER)
 	var will_fall:bool=plan.collapse and mode!="manual"

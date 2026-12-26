@@ -173,13 +173,15 @@ func station_active()->bool:
  for f in fixtures:
   if f.kind=='warehouse':return f.data().durability>0
  return false
+# Same occluders for target acquisition and the dusk firing diagram.
+func targeting_obstacle(point:Vector2,toward:Vector2)->Dictionary:
+ return get_world_2d().direct_space_state.intersect_ray(PhysicsRayQueryParameters2D.create(point,toward,33))
 func nearest_enemy(point:Vector2,distance:float)->Node2D:
  var best:Node2D=null
  for enemy in targets:
   if enemy.record().vitals.hp<=0:continue
   var length:=point.distance_to(enemy.position)
-  var ray:=PhysicsRayQueryParameters2D.create(point,enemy.position,33)
-  if length<distance and get_world_2d().direct_space_state.intersect_ray(ray).is_empty():best=enemy;distance=length
+  if length<distance and targeting_obstacle(point,enemy.position).is_empty():best=enemy;distance=length
  return best
 func fire_base(from:Vector2,to:Vector2,damage:float,hostile:bool):
  var shot=load('res://scripts/base/actors/base_projectile.gd').new();shot.arena=self;shot.position=from;shot.direction=from.direction_to(to);shot.damage=damage;shot.hostile=hostile;add_child(shot)
