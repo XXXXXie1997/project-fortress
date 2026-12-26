@@ -156,7 +156,10 @@ func restore_blood_corpse(definition:Dictionary):
  var p:Array=definition.position if definition.get('dead',false) else definition.get('ai',{}).get('position',definition.position)
  blood_layer().restore_dead(str(definition.id),Vector2(p[0],p[1]),definition.type)
 func clear_map_effects():
- if is_instance_valid(player) and player.handling!=null:player.handling.impacts.clear()
+ if is_instance_valid(player):player.burst.clear()
+ if is_instance_valid(player) and player.handling!=null:
+  player.handling.impacts.clear()
+  if is_instance_valid(player.handling.stage):player.handling.stage.people.shots.active.clear()
  if is_instance_valid(blood_visual):blood_visual.clear_effects()
  # Projectiles from either team have map-local lifetimes, not exploration data.
  for effect in get_tree().get_nodes_in_group('combat_map_transients'):

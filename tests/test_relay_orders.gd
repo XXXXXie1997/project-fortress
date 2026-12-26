@@ -53,7 +53,9 @@ func pick(key:String):
 	assert(view.quantity.value==1)
 	for code in recipe.cost:
 		assert(view.inputs[code].text.begins_with("需 %d "%recipe.cost[code]))
-	var unmet:bool=not recipe.get("requires",[]).is_empty() or not ui.missing_materials(recipe.cost).is_empty()
+	var unmet:bool=not ui.missing_materials(recipe.cost).is_empty() or state.base.energy_store.energy<recipe.energy
+	for tech in recipe.get("requires",[]):
+		if not state.base.get("technology",{}).has(tech):unmet=true
 	assert(view.submit.disabled==unmet,key)
 
 func check_calendar():
@@ -77,7 +79,7 @@ func run():
 	await choose("制作与订单")
 	await review("idle")
 	var all:Dictionary=page().choices
-	assert(all.size()==39 and all.has_all(["lance","rattle","focus_ring","quick_sight","light_stick","glue_flask"]) and all.medical.text!=all.medical_needle.text)
+	assert(all.size()==41 and all.has_all(["arc","pulse","lance","rattle","focus_ring","quick_sight","light_stick","glue_flask"]) and all.medical.text!=all.medical_needle.text)
 	for key:String in all:await pick(key)
 	assert(scrap()==90 and state.base.energy_store.energy==200)
 	await review("last")
@@ -158,5 +160,5 @@ func run():
 	assert(state.base.buildings[Station].order.recipe=="medical_needle" and scrap()==73 and state.base.energy_store.energy==217)
 	await choose("取消订单")
 	assert(scrap()==76 and state.base.energy_store.energy==220)
-	print("RELAY_ORDERS_PASS 39 recipes, payment, save, capacity, ruin, rebuild, refund, pickup ",root.size)
+	print("RELAY_ORDERS_PASS 41 recipes, payment, save, capacity, ruin, rebuild, refund, pickup ",root.size)
 	shell.request_exit()

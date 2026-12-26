@@ -84,7 +84,7 @@ func verify_origin():
 	assert(stage.flash.position.distance_to(crew.flash_point())<.0001)
 
 func check_equipment():
-	for kind in ["rifle_basic","scatter_basic","sniper_basic","rifle_advanced","scatter_advanced","sniper_advanced"]:
+	for kind in ["rifle_basic","scatter_basic","sniper_basic","rifle_advanced","scatter_advanced","sniper_advanced","arc","pulse"]:
 		equip(kind)
 		for aim in [true,false]:
 			toggle_aim(aim)
@@ -114,8 +114,8 @@ func check_equipment():
 			point(Vector2(190,-120))
 			await frames(2)
 			assert(first.origin==saved)
-			await frames(8)
-			assert(crew.shots.active.is_empty())
+			await frames(17 if kind=="pulse" else 8)
+			assert(actor.burst.is_empty() and crew.shots.active.is_empty())
 	print("MESH_ORIGIN_PASS samples=",samples," max_px=",worst)
 
 func check_range():

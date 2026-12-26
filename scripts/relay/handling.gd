@@ -78,6 +78,7 @@ func _ready() -> void:
 	actor.camera.force_update_scroll()
 
 func blur() -> void:
+	actor.burst.clear()
 	throw_map=""
 	focus_lost = true
 	held = true
@@ -105,6 +106,7 @@ func prepare_throw(kind:="rattle"):
 		throw_map=""
 		hint("背包里没有"+title,true)
 		return
+	actor.burst.clear()
 	throw_map=a.loaded_map if throw_map.is_empty() or throw_kind!=kind else ""
 	throw_kind=kind
 	held=pointer_down()
@@ -261,6 +263,7 @@ func command(event: InputEvent) -> void:
 
 var incoming:=Vector2.ZERO
 var volley_serial:=0
+var last_shot:=0
 
 func next_volley()->int:
 	volley_serial+=1
@@ -339,8 +342,9 @@ func sync_actions(dt: float, blocked: bool) -> void:
 	last_enabled = actor.tactical.enabled
 	last_charge = state.charging
 	var down := Input.is_action_pressed("fire") and not blocked
-	if actor.cooldown > last_cooldown:
+	if actor.cooldown > last_cooldown or actor.shot_serial!=last_shot:
 		recoil = 1.0
+		last_shot=actor.shot_serial
 	elif down and not was_down:
 		if current.is_empty(): hint("空槽位   Q / E 切换",true)
 		elif state.charging: hint("充电中   R 停止",true)
@@ -394,7 +398,14 @@ func reticle(center:Vector2,aiming:bool,spec:Dictionary,gap:float):
 		for axis in [Vector2.UP,Vector2.DOWN]:
 			tick_mark(center,axis,gap,12.,color,weight)
 		for axis in [Vector2.LEFT,Vector2.RIGHT]:
+			if spec.get("pattern","")=="pulse":
+				for k in 3:tick_mark(center,axis,gap+6.*k,4.,color,weight)
+				continue
 			tick_mark(center,axis,gap,18. if kind==2 else 12.,color,weight)
+			if spec.get("pattern","")=="arc":
+				for sign_y in [-1.,1.]:
+					tick_mark(center+axis*(gap+9.),Vector2(axis.x,sign_y).normalized(),0.,7.,color,weight)
+				continue
 			if spec.has("through"):
 				for step in [6.,11.,16.]:
 					tick_mark(center+axis*(gap+step),Vector2.DOWN,-4.,2.5,color,1.5)

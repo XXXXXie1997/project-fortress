@@ -681,6 +681,62 @@
       "warehouse_stack": 2,
       "throwable": true,
       "benefit": "黏胶持续 4 秒　敌我减速 30%"
+    },
+    "arc": {
+      "category": "ranged",
+      "size": [
+        3,
+        1
+      ],
+      "weight": 3,
+      "capacity": 60,
+      "durability": 100,
+      "name": "跳弧枪",
+      "display_name": "跳弧枪",
+      "source": "净水厂检修间取图纸，带回工坊研究",
+      "benefit": "近距离命中后，电弧再跳两次"
+    },
+    "arc_plan": {
+      "category": "blueprint",
+      "name": "跳弧枪图纸",
+      "display_name": "跳弧枪图纸",
+      "size": [
+        1,
+        1
+      ],
+      "weight": 0.1,
+      "backpack_stack": 1,
+      "warehouse_stack": 1,
+      "learn": "arc",
+      "no_trade": true
+    },
+    "pulse": {
+      "category": "ranged",
+      "size": [
+        3,
+        1
+      ],
+      "weight": 3,
+      "capacity": 60,
+      "durability": 100,
+      "name": "三连脉冲枪",
+      "display_name": "三连脉冲枪",
+      "source": "编组场调度室取图纸，带回工坊研究",
+      "benefit": "按一下连射三束，移动准星能跟枪"
+    },
+    "pulse_plan": {
+      "category": "blueprint",
+      "name": "三连脉冲枪图纸",
+      "display_name": "三连脉冲枪图纸",
+      "size": [
+        1,
+        1
+      ],
+      "weight": 0.1,
+      "backpack_stack": 1,
+      "warehouse_stack": 1,
+      "learn": "pulse",
+      "no_trade": true
     }
   }
 }

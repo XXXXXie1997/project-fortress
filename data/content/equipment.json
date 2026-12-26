@@ -274,6 +274,23 @@
         "scrap": 8
       },
       "energy": 16
+    },
+    "arc": {
+      "family": "arc",
+      "level": 1,
+      "materials": {
+        "scrap": 14,
+        "catalyst": 1
+      },
+      "energy": 24
+    },
+    "pulse": {
+      "family": "pulse",
+      "level": 1,
+      "materials": {
+        "scrap": 12
+      },
+      "energy": 22
     }
   },
   "recipes": {
@@ -765,6 +782,35 @@
       "output": {
         "glue_flask": 1
       }
+    },
+    "arc": {
+      "facility": "workstation",
+      "cost": {
+        "scrap": 14,
+        "catalyst": 1
+      },
+      "energy": 24,
+      "capacity": 1,
+      "output": {
+        "arc": 1
+      },
+      "requires": [
+        "arc"
+      ]
+    },
+    "pulse": {
+      "facility": "workstation",
+      "cost": {
+        "scrap": 12
+      },
+      "energy": 22,
+      "capacity": 1,
+      "output": {
+        "pulse": 1
+      },
+      "requires": [
+        "pulse"
+      ]
     }
   }
 }

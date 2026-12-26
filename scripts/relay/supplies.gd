@@ -20,11 +20,11 @@ static var images:Dictionary={}
 
 static func icon(id:String)->Texture2D:
 	if id.is_empty():return null
-	if id in ["drive","rattle","lance_plan","shutter"]:
+	if id in ["drive","rattle","lance_plan","arc_plan","pulse_plan","shutter"]:
 		if not images.has(id):images[id]=preload("res://scripts/relay/utility_icons.gd").make(id)
 		return images[id]
-	if id=="lance":
-		if not images.has(id):images[id]=preload("res://scripts/relay/armory_models.gd").icon()
+	if id in ["lance","arc","pulse"]:
+		if not images.has(id):images[id]=preload("res://scripts/relay/armory_models.gd").icon(id)
 		return images[id]
 	if not Cells.has(id) and not Guides.has(id):return preload("res://scripts/art/fortress_art.gd").item_icon(id)
 	if not images.has(id):

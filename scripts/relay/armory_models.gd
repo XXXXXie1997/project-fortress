@@ -23,6 +23,25 @@ static func beam():
 		blocks.append([0.,.042,z,.134,.067,.031,Enamel])
 	return blocks
 
+# 共用肩托、两处握点和机匣。短脉冲看三道散热窗，跳弧看外伸电极。
+static func repeater(arc:bool):
+	var blocks:Array=beam().slice(0,9)
+	blocks.append_array([[0.,.012,.236,.124,.118,.194,Iron],[0.,-.044,.167,.089,.041,.118,"48504d"]])
+	if arc:
+		blocks.append_array([[0.,.016,.249,.145,.093,.121,"436772"],[0.,.01,.322,.13,.143,.045,Enamel]])
+		for side in [-1.,1.]:
+			blocks.append([side*.059,.015,.403,.034,.052,.151,Iron])
+			blocks.append([side*.059,.015,.465,.041,.063,.036,"a5f5ed"])
+			blocks.append([side*.074,.016,.245,.007,.038,.099,Cell])
+			blocks.append([side*.062,.044,.364,.041,.019,.073,Edge])
+	else:
+		blocks.append_array([[0.,.035,.232,.135,.084,.185,"93452a"],[0.,.013,.355,.064,.065,.124,Iron],
+			[0.,.013,.405,.095,.089,.032,Edge],[0.,.013,.424,.034,.035,.009,"ffe9a9"]])
+		for z in [.176,.232,.288]:
+			blocks.append([0.,.036,z,.138,.092,.031,Iron])
+			blocks.append([0.,.045,z,.141,.061,.016,"ffb055"])
+	return blocks
+
 static func shield():
 	var blocks:=[[0.,0.,0.,.755,.862,.11,"333c3b"],[-.012,.062,.05,.704,.682,.045,"556061"],
 		[0.,-.391,.051,.75,.095,.06,Rust],[0.,.42,.01,.69,.069,.114,Edge],
@@ -51,6 +70,7 @@ static func mesh(id:String)->Mesh:
 	var blocks:Array
 	match id:
 		"lance":blocks=beam()
+		"arc","pulse":blocks=repeater(id=="arc")
 		"pavise":blocks=shield()
 		"stand":blocks=stand()
 	var tool:=SurfaceTool.new()
@@ -80,20 +100,32 @@ static func display_rack(stand_node:MeshInstance3D)->MeshInstance3D:
 	gun.scale=Vector3.ONE*1.51
 	return gun
 
-static func icon()->Texture2D:
+static func icon(id:String="lance")->Texture2D:
 	# 40 像素斜视物品图。先绘制局部坐标，再逐像素压实轮廓以免斜线出现孔洞。
 	var rects:=[
 		[0,-2,10,3,"35414c"],[0,-2,9,-2,"81949c"],[1,1,3,2,"596a70"],[0,-3,1,4,"485567"],
 		[10,2,12,7,"32444d"],[10,4,10,7,"758489"],[16,3,18,6,"5c686d"],
 		[9,-3,23,3,"313e50"],[10,-3,23,-2,"6b818b"],[11,-3,19,-3,"b3c9ce"],
 		[11,0,18,1,"192d3e"],[12,0,15,0,"82e8d8"],[15,-5,20,-4,"4b5c6b"],
-		[14,-5,15,-4,"a8ece7"],[22,-2,37,2,"334757"],[22,-2,36,-2,"adc0c7"],
+		[14,-5,15,-4,"a8ece7"]]
+	if id=="arc":
+		rects.append_array([[20,-4,28,4,"41717d"],[21,-4,28,-3,"b4dfd6"],[21,-1,27,1,"184151"],
+			[22,0,26,0,"7ff6ee"],[28,-4,30,4,"b96732"],[28,-4,29,2,"ffbe61"]])
+		for y in [-3,2]:
+			rects.append_array([[31,y,37,y+1,"536a77"],[31,y,36,y,"aac7cb"],[36,y,38,y+1,"99fff3"]])
+	elif id=="pulse":
+		rects.append_array([[19,-4,30,3,"813e2b"],[20,-4,30,-4,"ffa657"],[31,-1,35,1,"4c5e66"],
+			[31,-1,34,-1,"a1b5b7"],[34,-2,36,2,"84979f"],[36,-1,36,1,"ffe9a9"]])
+		for x in [20,24,28]:
+			rects.append_array([[x,-3,x+2,3,"24303c"],[x,-2,x+1,1,"ff9b42"],[x,-2,x,0,"ffe49d"]])
+	else:
+		rects.append_array([[22,-2,37,2,"334757"],[22,-2,36,-2,"adc0c7"],
 		[22,0,36,0,"64bdbf"],[35,-3,38,3,"475565"],[35,-3,37,-3,"b3c9cc"],
-		[38,-1,38,1,"ccfff3"]]
-	for x in [21,25,29]:
-		rects.append([x,-3,x+1,3,"ad532e"])
-		rects.append([x,-3,x+1,0,"ed9947"])
-		rects.append([x,-3,x,-2,"ffe3a1"])
+		[38,-1,38,1,"ccfff3"]])
+		for x in [21,25,29]:
+			rects.append([x,-3,x+1,3,"ad532e"])
+			rects.append([x,-3,x+1,0,"ed9947"])
+			rects.append([x,-3,x,-2,"ffe3a1"])
 	var img:=Image.create(40,40,false,Image.FORMAT_RGBA8)
 	for y in 40:
 		for x in 40:

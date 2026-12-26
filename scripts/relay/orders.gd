@@ -107,6 +107,7 @@ func select_recipe(key:String):
 	layout.line(text,ui.definition_name(output),Screen.PAPER,21,true)
 	var tech:=requirement(r) if needs_tech(r) else ("已学会制作" if r.has("requires") and not r.requires.is_empty() else "基础配方")
 	var definition:Dictionary=ui.services.inventory.definitions[output]
+	if definition.get("category")=="ranged" and definition.has("source") and needs_tech(r):tech="待研究图纸"
 	if definition.has("on_return"):
 		tech=("枪口" if definition.slot=="muzzle" else "瞄具")+("  ·  待解锁" if needs_tech(r) else "  ·  已学会制作")
 	layout.line(text,tech,Screen.AMBER if needs_tech(r) else Dim)

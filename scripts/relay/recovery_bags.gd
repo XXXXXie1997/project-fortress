@@ -1,7 +1,7 @@
 extends RefCounted
 ## 遗物袋没有独立物品副本。出发和野外都从原容器读，不查本次探索的新物资。
 const Catalog=preload("res://scripts/content/catalog.gd")
-const Important=["freight_clock","lance_plan","drive","lance","boss_core"]
+const Important=["freight_clock","lance_plan","pulse_plan","arc_plan","drive","lance","pulse","arc","boss_core"]
 
 const Directions=["右侧","右下方","下方","左下方","左侧","左上方","上方","右上方"]
 

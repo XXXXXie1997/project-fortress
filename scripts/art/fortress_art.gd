@@ -46,6 +46,10 @@ static func item_icon(id:String)->Texture2D:
  const Kit=preload("res://scripts/relay/field_kit_icons.gd")
  if id in Kit.Parts:return Kit.icon(id)
  if id=="freight_clock":return clock_icon()
+ if id in ["lance","pulse","arc","lance_plan","pulse_plan","arc_plan"]:
+  if not cache.has(id):
+   cache[id]=preload("res://scripts/relay/utility_icons.gd").make(id) if id.ends_with("_plan") else preload("res://scripts/relay/armory_models.gd").icon(id)
+  return cache[id]
  if ALIASES.has(id):id=ALIASES[id]
  if id in ['muzzle_basic','muzzle_advanced','capacitor_basic','capacitor_advanced']:
   return region('res://assets/runtime/items/hd/items_hd.png',28 if id.begins_with('muzzle_') else 29,8,Vector2i(30,30))

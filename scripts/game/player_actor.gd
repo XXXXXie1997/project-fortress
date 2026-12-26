@@ -1,4 +1,5 @@
 extends CharacterBody2D
+signal weapon_contact(result:Dictionary)
 signal damage_taken(hp_loss:float,armor_loss:float,source:String,direction:Vector2)
 const DODGE_SPEED:=500.
 const Guard=preload("res://scripts/combat/front_guard.gd")
@@ -14,6 +15,9 @@ var visual:Node2D
 var slot:=1
 var cooldown:=0.0
 var bloom:=0.0
+# Only the cooldown persists. A loaded game never fires from an old key press.
+var burst:Dictionary={}
+var shot_serial:=0
 var heals:Array=[]
 var tactical:Node2D
 var sprint_latched:=false
@@ -64,11 +68,15 @@ func _unhandled_input(event):
  if event.is_action_pressed('weapon_next') or event.is_action_pressed('weapon_previous'):
   cycle_weapon(1 if event.is_action_pressed('weapon_next') else -1)
  if event.is_action_pressed('sprint') and arena.hud.sprint_toggle:sprint_latched=not sprint_latched
- if event.is_action_pressed('tactical'):tactical.toggle()
+ if event.is_action_pressed('tactical'):
+  tactical.toggle()
+  if tactical.enabled and tactical.mode==2:burst.clear()
  if event.is_action_pressed('interact') and tactical.fixture_shortcuts_allowed() and global_position.distance_to(arena.station)<80:tactical.install_next_fixture()
  if event.is_action_pressed('charge'):toggle_weapon_charge()
  if event.is_action_pressed('dodge'):
-  if ActionRules.dodge(s,movement_input(),get_global_mouse_position()-global_position,effective_config(),action_stamina_factor()):arena.emit_sfx('dodge',global_position)
+  if ActionRules.dodge(s,movement_input(),get_global_mouse_position()-global_position,effective_config(),action_stamina_factor()):
+   burst.clear()
+   arena.emit_sfx('dodge',global_position)
  use_quick_slot(event)
 func use_quick_slot(event:InputEvent):
  for i in range(6):
@@ -140,22 +148,32 @@ func _physics_process(dt):
   var before_heal:float=arena.state.player.vitals.hp
   DamageRules.tick_heals(arena.state.player.vitals,heals,dt)
   if handling!=null:handling.impacts.restored(global_position,arena.state.player.vitals.hp-before_heal)
- var attacking:=Input.is_action_pressed('fire') and not ui_open and ActionRules.can_attack(s) and not weapon.is_empty()
+ var allowed:bool=not ui_open and ActionRules.can_attack(s) and not weapon.is_empty() and arena.state.player.vitals.hp>0.
+ var attacking:bool=Input.is_action_pressed('fire') and allowed
  var spec:Dictionary=arena.weapons.get(weapon.get('definition_id',''),{})
  cooldown=maxf(0.,cooldown-dt)
  if handling!=null and is_zero_approx(cooldown):cooldown=0.
  var ranged:bool=spec.get('kind','')=='ranged'
+ var launcher:bool=tactical.enabled and tactical.mode==2
+ var repeat:=false
+ if not burst.is_empty():
+  if not allowed or not ranged or launcher or weapon.id!=burst.id or burst.map!=burst_context() or weapon.energy<spec.energy_cost or weapon.durability<=0.:
+   burst.clear()
+  else:
+   # Absolute deadlines avoid accumulating a frame of rounding on every beam.
+   burst.elapsed+=dt
+   repeat=burst.elapsed+.000001>=burst.index*spec.burst_gap
  # A load or equipment change can carry a larger value into the first sample.
  if ranged:bloom=minf(bloom,spec.max_bloom)
  # Keep accumulated spread between shots while a usable attack is held.
- var sustained:bool=attacking and ranged and weapon.durability>0. and weapon.energy>=spec.energy_cost and not (tactical.enabled and tactical.mode==2)
+ var sustained:bool=(attacking or not burst.is_empty()) and ranged and weapon.durability>0. and weapon.energy>=spec.energy_cost and not launcher
  if handling==null or not sustained:
   var recovery:Dictionary=spec if ranged and handling!=null else effective_config().weapons.rifle
   bloom=WeaponRules.recover_bloom(bloom,recovery,dt)
  # One pre-shot sample for both the HUD and every pellet in this volley.
  var spread:=0.
  var tip:=aim_origin()
- if ranged and (handling!=null or (attacking and cooldown<=0)):
+ if ranged and (handling!=null or repeat or (attacking and cooldown<=0)):
   var precision:float=growth_bridge.spread_factor(arena.state)*effects.precision_factor
   if tactical.enabled and tactical.mode==1 and tactical.battery().get('energy',0)>0:precision*=.8
   precision*=WeaponRules.fitted_precision(arena.state.items,arena.inventory.definitions,weapon,s.aiming)
@@ -165,12 +183,12 @@ func _physics_process(dt):
  if handling!=null:
   handling.spread_angle=spread
   handling.spread_origin=tip
- if attacking and cooldown<=0:
+ if repeat or (attacking and cooldown<=0):
   sync_visual_state()
   if spec.is_empty():return
   var melee:bool=spec.kind=='melee'
-  var params=WeaponRules.attack_parameters(weapon,spec)
-  if tactical.enabled and tactical.mode==2:
+  var params:Dictionary=burst.packet.duplicate() if repeat else WeaponRules.attack_parameters(weapon,spec)
+  if launcher:
    if tactical.fire():cooldown=0.5
    return
   if not params.is_empty():
@@ -197,36 +215,58 @@ func _physics_process(dt):
      cooldown=spec.interval
    else:
     weapon.energy-=params.energy_cost
-    WeaponRules.wear_after_attack(weapon,spec,effective_config())
-    var report:='shot_smg' if spec.interval<0.12 else 'shot_rifle'
-    if spec.get('pellets',1)>1:report='shot_heavy'
-    elif spec.interval>=0.5:report='shot_sniper' if handling!=null else 'shot_heavy'
-    if spec.has("through"):
-     report="shot_lance"
-     params.through=spec.through
-    arena.emit_sfx(report,global_position)
-    if arena.has_method('emit_player_noise'):arena.emit_player_noise('gunshot',global_position)
-    params.source_position=[global_position.x,global_position.y]
-    if visual.has_meta("hd_actor"):visual.get_meta("hd_actor").fired()
-    if handling==null:tip=shot_origin(aim)
-    var origin:=BodyGeometry.safe_muzzle(self,tip,BodyGeometry.TO_FLOOR if handling!=null else Vector2.ZERO)
-    var forward:=shot_direction(origin,aim)
-    if handling!=null:handling.spread_origin=origin
-    for pellet in range(spec.get('pellets',1)):
-     var bullet=preload('res://scripts/game/projectile.gd').new()
-     bullet.arena=arena
-     bullet.position=origin
-     bullet.damage=params.damage
-     bullet.attack=params.duplicate()
-     bullet.direction=forward.rotated(randf_range(-1,1)*spread)
-     arena.add_child(bullet)
-     if handling!=null:
-      if is_instance_valid(handling.stage):
-       handling.stage.people.shots.track(bullet,tip,spec.visual,pellet==0)
-      bullet.launch_fast(dt)
-    bloom=WeaponRules.after_shot(bloom,spec);cooldown=spec.interval
+    if not repeat:
+     params.series=shot_serial+1
+     params.beam=0
+     WeaponRules.wear_after_attack(weapon,spec,effective_config())
+     cooldown=spec.interval
+     if spec.get('burst',1)>1:
+      burst={"map":burst_context(),"id":weapon.id,"elapsed":0.,"index":1,"packet":params.duplicate()}
+    else:
+     params.beam=burst.index
+     burst.index+=1
+     if burst.index>=spec.burst:burst.clear()
+    discharge(dt,spec,params,tip,aim,spread)
+    bloom=WeaponRules.after_shot(bloom,spec)
  sync_visual_state()
  queue_redraw()
+
+func burst_context()->String:
+ return tactical.canonical_context(arena.combat_context()) if arena.has_method("combat_context") else ""
+
+func discharge(dt:float,spec:Dictionary,params:Dictionary,tip:Vector2,aim:Vector2,spread:float):
+ shot_serial+=1
+ var report:String=spec.get("report","shot_heavy" if spec.get("visual",0) in [1,2] else "shot_rifle")
+ params.pattern=spec.get("pattern","auto")
+ if params.pattern=="pierce":params.through=spec.through
+ if params.pattern=="arc":
+  params.jump_radius=spec.jump_radius
+  params.jump_hits=spec.jump_hits
+  params.initial_damage=spec.damage
+ if params.beam>0:report="shot_echo"
+ if handling==null:report="shot_heavy" if spec.get("visual",0) in [1,2] else "shot_rifle"
+ arena.emit_sfx(report,global_position)
+ if arena.has_method('emit_player_noise'):arena.emit_player_noise('gunshot',global_position)
+ params.source_position=[global_position.x,global_position.y]
+ if visual.has_meta("hd_actor"):visual.get_meta("hd_actor").fired()
+ if handling==null:tip=shot_origin(aim)
+ var origin:=BodyGeometry.safe_muzzle(self,tip,BodyGeometry.TO_FLOOR if handling!=null else Vector2.ZERO)
+ var forward:=shot_direction(origin,aim)
+ if handling!=null:handling.spread_origin=origin
+ for pellet in range(spec.get('pellets',1)):
+  var bullet=preload('res://scripts/game/projectile.gd').new()
+  bullet.arena=arena
+  bullet.position=origin
+  bullet.damage=params.damage
+  bullet.attack=params.duplicate()
+  bullet.attack.pellet=pellet
+  if spec.has("range"):bullet.lifetime=spec.range/bullet.speed
+  bullet.direction=forward.rotated(randf_range(-1,1)*spread)
+  arena.add_child(bullet)
+  if handling!=null:
+   if is_instance_valid(handling.stage):
+    handling.stage.people.shots.track(bullet,tip,spec.visual,pellet==0)
+   bullet.launch_fast(dt)
 
 func _process(_dt):
  sync_visual_state()
@@ -304,6 +344,7 @@ func receive_attack(attack:Dictionary,direction:Vector2=Vector2.ZERO,self_hit:bo
 
 
 func cycle_weapon(offset:int):
+ burst.clear()
  clear_charge_selection()
  var previous_id:String=item().get('id','')
  slot=posmod(slot-1+offset,3)+1
@@ -316,6 +357,7 @@ func toggle_weapon_charge():
  if not combat.charging and item().is_empty():return
  clear_charge_selection()
  combat.charging=not combat.charging
+ if combat.charging:burst.clear()
 
 func clear_charge_selection():
  selected_charge_target="";selected_charge_battery="";selected_charge_parent=""

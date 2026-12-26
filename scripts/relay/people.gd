@@ -10,7 +10,7 @@ const Equipment=preload("res://scripts/relay/armory_models.gd")
 const Roles={"pavise":"Drifter","basic":"Drifter","fast":"Runner","armored":"Bulwark","ranged":"Spore","boss":"Hulk"}
 const Builds={"pavise":Vector3(1.,1.03,1.),"basic":Vector3(.87,.91,.89),"fast":Vector3(.71,.85,.8),"armored":Vector3(1.14,1.02,1.08),
 	"ranged":Vector3(.94,.9,.93),"boss":Vector3(1.47,1.26,1.37)}
-const Gear={"lance":2,"rifle_basic":0,"rifle_advanced":0,"scatter_basic":1,"scatter_advanced":1,"sniper_basic":2,
+const Gear={"arc":0,"pulse":0,"lance":2,"rifle_basic":0,"rifle_advanced":0,"scatter_basic":1,"scatter_advanced":1,"sniper_basic":2,
 	"sniper_advanced":2,"knife_basic":3,"knife_advanced":3,"energy_blade":4,"energy_blade_advanced":4,"trade_blade":5}
 var shots=preload("res://scripts/relay/shot_trails.gd").new()
 var traces=preload("res://scripts/relay/traces.gd").new()
@@ -24,6 +24,7 @@ var stride:=0.
 var roll:=0.
 var hit:=0.
 var cooldown:=0.
+var last_shot:=0
 var recoil:=0.
 var charge_hand:=0.
 var strike_duration:=0.
@@ -101,7 +102,7 @@ func foot_marks(dodging:bool,motion:Vector2,dt:float):
 		mark.visible=print_time>0.
 		if mark.visible:mark.transparency=1.-print_time/.24
 
-# Local center of the front face on the three voxel meshes (one voxel = .025).
+# Local center of the front face on each voxel mesh (one voxel = .025).
 func tip(mesh:Mesh)->Vector3:
 	return Vector3(0.,.0125,mesh.get_aabb().end.z)
 
@@ -111,7 +112,7 @@ func flash_point()->Vector3:
 # Use the current input heading and physics position, even if the last
 # rendered pose is still looking the other way. No camera or zoom dependency.
 func gear_mesh(definition:String,slot:int)->Mesh:
-	return Equipment.mesh("lance") if definition=="lance" else stage.parts["Carry"+str(slot)]
+	return Equipment.mesh(definition) if definition in ["lance","arc","pulse"] else stage.parts["Carry"+str(slot)]
 
 func shot_origin(aim:Vector2)->Vector2:
 	var player=stage.arena.player
@@ -168,9 +169,10 @@ func update_hero(dt:float):
 		recoil=clampf(player.cooldown/strike_duration,0.,1.) if strike_duration>0. else 0.
 	else:
 		if changed:recoil=0.
-		if player.cooldown>cooldown:recoil=1.
+		if player.cooldown>cooldown or player.shot_serial!=last_shot:recoil=1.
 		recoil=move_toward(recoil,0.,dt*7.)
 	hero.gait.strike(1.-recoil if close else 1.)
+	last_shot=player.shot_serial
 	cooldown=player.cooldown
 	hit=move_toward(hit,0.,dt*5.)
 	fall=move_toward(fall,1. if hp<=0. else 0.,dt*3.8)

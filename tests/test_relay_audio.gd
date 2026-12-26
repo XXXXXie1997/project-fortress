@@ -69,6 +69,16 @@ func run():
 	score.set_charge(true,false,true)
 	assert(fx.loop.playing and not fx.last.has("charge_in:player"))
 	score.shutdown_audio()
+	score.resume_audio()
+	for event in ["shot_arc","arc_contact","shot_pulse","shot_echo"]:
+		var mix:Array=Score.CONTACTS[event]
+		var free:int=fx.voices.filter(func(v):return v.playing).size()
+		score.receive_event(event,Vector2.ZERO,false,"fixture")
+		assert(fx.voices[free].playing and fx.voices[free].stream==Score.FOLEY[mix[0]].front())
+		assert(is_equal_approx(fx.voices[free].pitch_scale,mix[1]*.975))
+		assert(is_equal_approx(fx.voices[free].volume_linear,fx.level*mix[2]))
+	print("ARSENAL_MIX_ROUTING_PASS")
+	score.shutdown_audio()
 	control.shutdown_audio()
 	score.queue_free()
 	await process_frame

@@ -41,7 +41,9 @@ func _ready():
 	smoke_mesh.material=smoke_material
 
 func pulse(event:String, _point:Vector2, _spatial:bool, source:String):
-	if source=="player" and event.begins_with("shot_"):flash_amount=1.
+	if source=="player" and event.begins_with("shot_"):
+		flash.light_color=Color("8ce9f0") if event=="shot_arc" else Color("ffd294")
+		flash_amount=.68 if event=="shot_echo" else 1.
 
 func exhaust(parent:MeshInstance3D):
 	for i in 7:

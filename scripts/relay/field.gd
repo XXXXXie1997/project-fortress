@@ -43,7 +43,9 @@ func _ready():
 	use_light(2 if arena.state.expedition.period=="night" else 1)
 
 func sound(event:String,_point:Vector2,_spatial:bool,source:String):
-	if source=="player" and event.begins_with("shot_"):pulse=1.
+	if source=="player" and event.begins_with("shot_"):
+		flash.light_color=Color("8ce9f0") if event=="shot_arc" else Color("ffcf8d")
+		pulse=.68 if event=="shot_echo" else 1.
 
 func site():
 	# 废弃城区夜探最多 15 名感染者，另留玩家位置。

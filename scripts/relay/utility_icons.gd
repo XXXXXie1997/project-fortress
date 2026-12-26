@@ -28,11 +28,21 @@ static func make(id:String)->Texture2D:
 				[12,29,17,2,"788892"],[11,17,19,9,"252e36"],[13,18,15,6,"455663"]]
 			for x in [14,18,22]:rects.append([x,19,2,4,DARK])
 			for x in [5,33]:rects.append_array([[x,13,2,10,"d5c995"],[x+(2 if x<20 else -2),11,2,2,"f7e7b1"]])
-		"lance_plan":
+		"lance_plan","arc_plan","pulse_plan":
 			rects=[[5,4,28,33,DARK],[7,3,22,3,DARK],[7,6,24,28,"31566b"],[7,5,22,2,"97c5c3"],
 				[28,6,3,4,"518792"],[7,30,24,4,"829497"],[6,30,24,2,"d8d5ac"],[9,9,1,19,"719aa4"],[11,26,18,1,"719aa4"]]
-			for i in 17:rects.append([11+i,21-int(i*.52),1,3,"c4e7db"])
-			for x in [19,22,25]:rects.append([x,19-int((x-11)*.52),1,6,"f0b565"])
-			rects.append([15,22,2,3,"c4e7db"])
+			if id=="arc_plan":
+				for i in 8:
+					rects.append([12+i,17,1,2,"adfff2"])
+					rects.append([19+i,17-i,2,2,"adfff2"])
+					rects.append([19+i,17+i,2,2,"adfff2"])
+				for y in [10,23]:rects.append([25,y,4,2,"ffe7a1"])
+			elif id=="pulse_plan":
+				for x in [12,18,24]:
+					rects.append_array([[x,13,3,9,"f4a14a"],[x,13,3,3,"ffe7a1"]])
+			else:
+				for i in 17:rects.append([11+i,21-int(i*.52),1,3,"c4e7db"])
+				for x in [19,22,25]:rects.append([x,19-int((x-11)*.52),1,6,"f0b565"])
+				rects.append([15,22,2,3,"c4e7db"])
 	for r in rects:img.fill_rect(Rect2i(r[0],r[1],r[2],r[3]),Color(r[4]))
 	return ImageTexture.create_from_image(img)

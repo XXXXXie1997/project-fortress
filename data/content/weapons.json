@@ -18,7 +18,9 @@
       "degrade_threshold": 20.0,
       "degraded_factor": 0.65,
       "aim_zoom": 1.0,
-      "aim_zoom_provisional": true
+      "aim_zoom_provisional": true,
+      "pattern": "auto",
+      "report": "shot_rifle"
     },
     "rifle_advanced": {
       "kind": "ranged",
@@ -37,7 +39,9 @@
       "degrade_threshold": 20.0,
       "degraded_factor": 0.65,
       "aim_zoom": 1.0,
-      "aim_zoom_provisional": true
+      "aim_zoom_provisional": true,
+      "pattern": "auto",
+      "report": "shot_rifle"
     },
     "scatter_basic": {
       "kind": "ranged",
@@ -57,7 +61,9 @@
       "degraded_factor": 0.65,
       "pellets": 6,
       "aim_zoom": 1.0,
-      "aim_zoom_provisional": true
+      "aim_zoom_provisional": true,
+      "pattern": "scatter",
+      "report": "shot_heavy"
     },
     "sniper_basic": {
       "kind": "ranged",
@@ -76,7 +82,9 @@
       "degrade_threshold": 20.0,
       "degraded_factor": 0.65,
       "aim_zoom": 0.75,
-      "aim_zoom_provisional": true
+      "aim_zoom_provisional": true,
+      "pattern": "precision",
+      "report": "shot_sniper"
     },
     "knife_basic": {
       "kind": "melee",
@@ -147,7 +155,9 @@
       "degraded_factor": 0.65,
       "pellets": 6,
       "aim_zoom": 1.0,
-      "aim_zoom_provisional": true
+      "aim_zoom_provisional": true,
+      "pattern": "scatter",
+      "report": "shot_heavy"
     },
     "sniper_advanced": {
       "kind": "ranged",
@@ -166,7 +176,9 @@
       "degrade_threshold": 20.0,
       "degraded_factor": 0.65,
       "aim_zoom": 0.75,
-      "aim_zoom_provisional": true
+      "aim_zoom_provisional": true,
+      "pattern": "precision",
+      "report": "shot_sniper"
     },
     "knife_advanced": {
       "kind": "melee",
@@ -222,7 +234,59 @@
         44.0,
         34.0,
         24.0
+      ],
+      "pattern": "pierce",
+      "report": "shot_lance"
+    },
+    "arc": {
+      "kind": "ranged",
+      "damage": 32.0,
+      "penetration": 3.0,
+      "knockback": 10.0,
+      "energy_cost": 9.0,
+      "base_spread": 0.04,
+      "aim_factor": 0.5,
+      "move_spread": 0.02,
+      "bloom_per_shot": 0.005,
+      "max_bloom": 0.04,
+      "bloom_recovery": 0.15,
+      "interval": 0.55,
+      "visual": 0,
+      "degrade_threshold": 20.0,
+      "degraded_factor": 0.65,
+      "aim_zoom": 1.0,
+      "aim_zoom_provisional": true,
+      "pattern": "arc",
+      "report": "shot_arc",
+      "range": 210.0,
+      "jump_radius": 90.0,
+      "jump_hits": [
+        23.0,
+        23.0
       ]
+    },
+    "pulse": {
+      "kind": "ranged",
+      "damage": 14.0,
+      "penetration": 4.0,
+      "knockback": 10.0,
+      "energy_cost": 2.0,
+      "base_spread": 0.04,
+      "aim_factor": 0.5,
+      "move_spread": 0.02,
+      "bloom_per_shot": 0.005,
+      "max_bloom": 0.04,
+      "bloom_recovery": 0.15,
+      "interval": 0.52,
+      "visual": 0,
+      "degrade_threshold": 20.0,
+      "degraded_factor": 0.65,
+      "aim_zoom": 0.93,
+      "aim_zoom_provisional": true,
+      "pattern": "pulse",
+      "report": "shot_pulse",
+      "burst": 3,
+      "burst_gap": 0.07
     }
   }
 }

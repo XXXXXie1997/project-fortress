@@ -439,7 +439,7 @@ func details(item:Dictionary,tooltip:=false)->String:
 		match item.definition_id:
 			"drive":text+="\n黄昏装到炮塔，提速一晚"
 			"rattle":text+="\n放进快捷栏，按对应键投掷"
-			"lance_plan":text+="\n带到装备工坊研究"
+			"lance_plan","arc_plan","pulse_plan":text+="\n带到装备工坊研究"
 	if selecting:text+="\n"+Sources.get(item.container_id,"")+"    #"+str(item.id).trim_prefix("item_")
 	return text
 

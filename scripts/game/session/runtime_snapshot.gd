@@ -63,6 +63,7 @@ static func depart(state: Dictionary) -> void:
 	state.session.erase("runtime")
 
 static func restore(arena: Node2D, state: Dictionary) -> void:
+	arena.player.burst.clear()
 	var runtime: Dictionary = state.session.get("runtime", {})
 	if runtime.is_empty():
 		if state.expedition.get("active",false):

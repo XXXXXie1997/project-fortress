@@ -153,11 +153,11 @@ func equipment_models():
 		assert(inv.move(state,id,"warehouse").ok)
 		await frames(3)
 		assert(crew.held_id==next.id and crew.carried.visible and not crew.socket.visible)
-		if kind=="lance":assert(crew.carried.mesh==crew.Equipment.mesh("lance") and crew.carried.mesh!=stage.parts.Carry2)
+		if kind in ["lance","pulse","arc"]:assert(crew.carried.mesh==crew.Equipment.mesh(kind) and crew.carried.mesh!=stage.parts["Carry"+str(crew.Gear[kind])])
 		else:assert(crew.carried.mesh==stage.parts["Carry"+str(crew.Gear[kind])])
 		await snapshot(kind)
 		count+=1
-	assert(count==12)
+	assert(count==14)
 	print("EQUIPMENT_MODELS_PASS ",count)
 
 func contacts():

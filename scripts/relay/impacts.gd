@@ -31,6 +31,7 @@ static func number(value:float)->String:
 
 func contact(arena,target,result:Dictionary,packet:Dictionary,direction:Vector2):
 	if not target.is_visible_in_tree() or not is_instance_valid(target.art_visual) or not target.art_visual.visible:return
+	if packet.get("pattern")=="arc" and not target.visible_to_player():return
 	if arena.get("geometry")!=null and not arena.geometry.scenery.visible_at(target.global_position):return
 	if result.hp_loss<=0. and result.armor_loss<=0.:
 		hit(target,result,false,packet.get("volley",0))
