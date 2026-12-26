@@ -150,6 +150,8 @@ func prepare_drop():
 	var active:bool=drop.id==marked
 	tag.text="取消指路" if active else "给我指路"
 	tag.tooltip_text="第 %d 天清晨消失\n%s"%[drop.expires,"、".join(drop.names)]
+	var recap:=Bags.recap(Bags.live(shell.coordinator.state,drop.id,area))
+	if not recap.is_empty():tag.tooltip_text+="\n"+recap
 	tag.accessibility_name=tag.text+"  遗物袋  "+tag.tooltip_text
 	Desk.button(tag,active)
 	cycle.text="换袋 %d/%d"%[cursor.get(area,0)+1,drops[area].size()]

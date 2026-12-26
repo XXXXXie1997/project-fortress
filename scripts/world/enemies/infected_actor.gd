@@ -124,7 +124,7 @@ func resolve_attack(aim_position:Vector2):
  if spec.get('ranged',false):
   var bullet=load('res://scripts/game/projectile.gd').new();bullet.arena=arena;bullet.hostile=true;bullet.speed=240;bullet.damage=spec.damage;bullet.position=preload("res://scripts/combat/body_geometry.gd").safe_muzzle(self,position+Vector2(0,-42));bullet.direction=bullet.position.direction_to(aim_position+Vector2(0,-33));arena.add_child(bullet)
  elif position.distance_to(arena.player.position)<=spec.range and position.direction_to(aim_position).dot(position.direction_to(arena.player.position))>0.3 and arena.clear_line(position,arena.player.position):
-  arena.player.receive_attack({'damage':spec.damage,'penetration':2.0,'knockback':45.0},position.direction_to(arena.player.position))
+  arena.player.receive_attack({'damage':spec.damage,'penetration':2.0,'knockback':45.0,'source':'melee'},position.direction_to(arena.player.position))
 func visible_to_player()->bool:
  var screen:Vector2=get_global_transform_with_canvas()*Vector2.ZERO
  return get_viewport_rect().has_point(screen) and arena.clear_line(arena.player.global_position,global_position,1) and arena.perceived_brightness(global_position)>0.12

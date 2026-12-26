@@ -34,6 +34,8 @@ const Dusk=preload("res://scripts/relay/dusk.gd")
 const Works=preload("res://scripts/relay/works.gd")
 const Watch=preload("res://scripts/relay/watch.gd")
 var lost_bag:=""
+var last_hit:=""
+var recap_left:=0.
 var watch:={}
 var defense:={}
 var assessment_left:=0.
@@ -48,6 +50,8 @@ func _ready():
 	strong=Screen.headline()
 	hud=arena.hud
 	lost_bag=return_notice(arena)
+	last_hit=Bags.recap(Bags.recent(arena.state))
+	if not last_hit.is_empty():recap_left=8.
 	hud.navigator=Overview.new()
 	hud.add_child(hud.navigator)
 	Watch.style_warning(hud.loss_warning)
@@ -62,13 +66,9 @@ func clear_overlay():
 
 static func return_notice(world) -> String:
 	var s:Dictionary=world.state
-	var id:="death_%s"%s.expedition.get("id","")
-	# Old saves decode numeric session IDs as floats while the bag key is a string.
-	if not s.world.exploration.death_bags.has(id) and typeof(s.expedition.get("id"))==TYPE_FLOAT:
-		id="death_%d"%s.expedition.id
-	var bag:Dictionary=s.world.exploration.death_bags.get(id,{})
-	if bag.is_empty() or s.phase=="night" or bag.expires_day<=s.day: return ""
-	var drop:=Bags.inspect(s,id,bag.map_id)
+	var bag:=Bags.recent(s)
+	if bag.is_empty():return ""
+	var drop:=Bags.inspect(s,bag.container_id,bag.map_id)
 	if drop.is_empty():return "探索失败    /    随身背包为空，未掉落物品"
 	var maps:Dictionary=world.session_context.coordinator.services.exploration.maps
 	var place:String=Guide.Areas.get(bag.map_id,maps.get(bag.map_id,{}).get("title","野外"))
@@ -171,6 +171,8 @@ func _process(_delta):
 	Watch.update_warning(hud,arena.running,factor)
 	visible=not arena.session_context.shell.interface_open()
 	if not visible:return
+	if recap_left>0. and not arena.running and not arena.session_context.shell.save_notice.visible:
+		recap_left=maxf(0.,recap_left-_delta)
 	rig.tick(_delta,arena.player.item())
 	read_bag()
 	refresh_tasks()
@@ -387,7 +389,9 @@ func _draw():
 	if arena.running:rig.mission(self)
 	else:tracker()
 	if not lost_bag.is_empty() and not arena.running and not arena.session_context.shell.save_notice.visible:
-		plate(307,23,666,46)
-		draw_texture(Works.icon("relics"),Vector2(316,30))
-		caption(Vector2(352,53),lost_bag,Gold,17,true,610,HORIZONTAL_ALIGNMENT_CENTER)
+		var detail:=not last_hit.is_empty() and (recap_left>0. or Rect2(307,23,666,46).has_point(pointer))
+		plate(307,23,666,72 if detail else 46)
+		draw_texture(Works.icon("relics"),Vector2(316,43 if detail else 30))
+		if detail:caption(Vector2(352,50),last_hit,Paper,17,true,610,HORIZONTAL_ALIGNMENT_CENTER)
+		caption(Vector2(352,80 if detail else 53),lost_bag,Gold,17,true,610,HORIZONTAL_ALIGNMENT_CENTER)
 	finish_strip()

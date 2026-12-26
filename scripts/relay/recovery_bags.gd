@@ -3,6 +3,36 @@ extends RefCounted
 const Catalog=preload("res://scripts/content/catalog.gd")
 const Important=["freight_clock","lance_plan","drive","lance","boss_core"]
 
+const Directions=["右侧","右下方","下方","左下方","左侧","左上方","上方","右上方"]
+
+static func recent(s:Dictionary)->Dictionary:
+	if s.phase=="night" or s.cycle.get("failed",false) or s.expedition.get("active",false):return {}
+	var trip=s.expedition.get("id","")
+	var bags:Dictionary=s.world.exploration.death_bags
+	var bag:Dictionary=bags.get("death_%s"%trip,{})
+	# JSON 解码后的探索编号可能是浮点数，旧袋键仍保留整数形式。
+	if bag.is_empty() and typeof(trip)==TYPE_FLOAT:bag=bags.get("death_%d"%trip,{})
+	if bag.is_empty() or bag.expires_day<=s.day:return {}
+	return bag
+
+static func recap(bag:Dictionary)->String:
+	var hit=bag.get("last_hit")
+	if not hit is Dictionary or hit.get("map_id","")!=bag.get("map_id",""):return ""
+	var loss:=float(hit.get("loss",0.))
+	if not is_finite(loss) or loss<=0.:return ""
+	var where:=""
+	var i:=int(hit.get("bearing",-1))
+	if i>=0 and i<Directions.size():where=Directions[i]
+	var why:="倒下了"
+	match hit.get("source",""):
+		"round":why="被"+("子弹" if where.is_empty() else where+"飞来的子弹")+"击倒"
+		"melee":why="被"+("敌人" if where.is_empty() else where+"的敌人")+"近身击倒"
+		"self_blast":why="被自己的榴弹炸倒"
+	var when:="搜刮时" if hit.get("searching",false) else ""
+	# 伤害规则按剩余生命封顶，不能将实际扣血当作武器伤害。
+	var before:="受击前生命不足 0.1" if loss<.1 else "受击前还剩 %s 点生命"%String.num(loss,1)
+	return "%s%s  /  %s"%[when,why,before]
+
 static func live(s:Dictionary,id:String,area:String)->Dictionary:
 	var data:Dictionary=s.world.exploration.death_bags.get(id,{})
 	if data.get("map_id","")!=area or data.get("expires_day",0)<=s.day:return {}

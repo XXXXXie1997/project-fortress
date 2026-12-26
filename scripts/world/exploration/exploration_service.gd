@@ -211,6 +211,7 @@ func finish(s: Dictionary, died: bool, position: Array = [0,0], retention_days: 
    item.container_id = id
    revealed.append(item.id)
   t.world.exploration.death_bags[id] = {"container_id":id,"revealed":revealed,"map_id":t.expedition.map_id,"position":position.duplicate(),"expires_day":int(t.day)+maxi(1,retention_days),"search_seconds":0.01}
+  preload("res://scripts/world/exploration/last_hit.gd").settle(t,t.world.exploration.death_bags[id])
  if t.player.has("max_hp"): t.player.hp = t.player.max_hp
  if t.player.has("vitals"): t.player.vitals.hp = t.player.vitals.max_hp
  var period: String = t.expedition.period

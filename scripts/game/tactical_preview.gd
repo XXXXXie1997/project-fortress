@@ -73,7 +73,7 @@ func explode(center:Vector2):
   if distance<=120 and actor.arena.clear_line(center,target.global_position):actor.arena.hit(target,(45 if distance<55 else 20)*flight_damage_factor,{'penetration':10.0,'knockback':20.0,'source_position':[center.x,center.y]},target.position-center)
  var distance:float=center.distance_to(actor.global_position)
  if distance<=120 and actor.arena.clear_line(center,actor.global_position):
-  actor.receive_attack({'damage':(45 if distance<55 else 20)*flight_damage_factor,'penetration':10},actor.global_position-center,true)
+  actor.receive_attack({'damage':(45 if distance<55 else 20)*flight_damage_factor,'penetration':10,'source':'self_blast'},actor.global_position-center,true)
 func polygon(center:Vector2,radius:float)->PackedVector2Array:
  var points:=PackedVector2Array()
  for i in range(64):

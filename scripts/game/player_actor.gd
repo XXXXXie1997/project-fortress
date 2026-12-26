@@ -252,14 +252,21 @@ func _draw():
 
 
 
-func receive_damage(amount:float,direction:Vector2):
- return receive_attack({'damage':amount,'penetration':2.0,'knockback':100.0},direction)
+func receive_damage(amount:float,direction:Vector2,source:=""):
+ return receive_attack({'damage':amount,'penetration':2.0,'knockback':100.0,'source':source},direction)
+
+func receive_hostile_round(amount:float,direction:Vector2):
+ return receive_damage(amount,direction,"round")
 
 # All real hit sources share the same aftermath, including explosion self-damage.
 func receive_attack(attack:Dictionary,direction:Vector2=Vector2.ZERO,self_hit:bool=false)->Dictionary:
  var state:Dictionary=arena.state
  var armor:Dictionary=state.items.get(state.player.equipment.armor,{})
  var result:Dictionary=DamageRules.hit(state.player.vitals,state.player.combat,armor,attack,effective_config(),'player',self_hit)
+ if result.hp_loss>0. and state.player.vitals.hp<=0. and state.get("expedition",{}).get("active",false):
+  var panel=arena.hud.inventory_panel if is_instance_valid(arena.get("hud")) else null
+  var box:String=panel.box_id if is_instance_valid(panel) and panel.visible else ""
+  preload("res://scripts/world/exploration/last_hit.gd").remember(state,result.hp_loss,attack.get("source",""),direction,box)
  if handling!=null:handling.impacts.hit(self,result,true)
  if arena.has_method('show_blood'):arena.show_blood(result.hp_loss,global_position,direction)
  if result.hp_loss>0:arena.emit_sfx('hit_health',global_position)
