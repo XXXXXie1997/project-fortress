@@ -22,6 +22,8 @@ var arena
 var factor:=1.
 var hud
 const Overview=preload("res://scripts/relay/compound_map.gd")
+const Tower=preload("res://scripts/relay/tower_status.gd")
+var drive_dot:=Vector2.INF
 const Catalog=preload("res://scripts/content/catalog.gd")
 var total:=0.
 var charging_item:Dictionary={}
@@ -217,6 +219,14 @@ func start_strip():
 	explanation=""
 	if markers!=null:
 		for kind in markers.pins:hover(markers.pins[kind],markers.Text[kind])
+		if arena.get("running")==true:
+			var id:String=markers.tower_hover.get("id","")
+			if markers.tower_pins.has(id):explanation=markers.tower_pins[id].label
+			else:
+				for pin in markers.tower_pins.values():
+					if pin.body or pin.rect.has_point(pointer):
+						explanation=pin.label
+						break
 
 func finish_strip():
 	if explanation.is_empty():return
@@ -351,13 +361,26 @@ func minimap():
 	var road:Vector2=origin+arena.grid.logical_to_world(Vector2(0,470))*zoom
 	var door:Vector2=origin+arena.grid.logical_to_world(Geometry.GATE)*zoom
 	draw_line(road,door,Color("9b8355"),6.5)
+	drive_dot=Vector2.INF
+	var tower_id:=Tower.assigned(arena.state) if arena.running else ""
 	for obj in arena.fixtures:
 		if obj.retired:continue
+		if not tower_id.is_empty() and obj.id==tower_id:drive_dot=(origin+obj.position*zoom).round()
 		var c:Color={"shield":Color("255759"),"quest":RoutePaper.Stamp,"warehouse":Color("275958"),"turret":RoutePaper.Ink}.get(obj.kind,RoutePaper.Faint)
 		if obj.data().get("durability",1.)<=0:c=RoutePaper.Stamp
 		var poly:=PackedVector2Array()
 		for p in arena.grid.rect_polygon(obj.logical_rect):poly.append(origin+p*zoom)
 		draw_colored_polygon(poly,c)
+	if drive_dot.is_finite():
+		var building:Dictionary=arena.state.base.buildings[tower_id]
+		var info:=Tower.read(building,true,watch.get("power",false))
+		var tone:=Red if info.blocked else RoutePaper.Gold
+		draw_circle(drive_dot,10.,RoutePaper.Ink)
+		draw_circle(drive_dot,9.,tone,false,2.)
+		for dy in [-2.,2.]:
+			draw_line(drive_dot+Vector2(-5,dy),drive_dot+Vector2(5,dy),tone,2.)
+		if info.blocked:draw_line(drive_dot+Vector2(-6,6),drive_dot+Vector2(6,-6),tone,2.)
+		hover(Rect2(drive_dot-Vector2(12,12),Vector2(24,24)),Overview.Markers.facility_name("turret",tower_id)+"  "+info.detail)
 	draw_circle(door,5.,RoutePaper.Ink)
 	draw_circle(door,3.,RoutePaper.Mint if arena.state.base.shield.energy>0 else RoutePaper.Gold)
 	var p:Vector2=origin+arena.player.global_position*zoom

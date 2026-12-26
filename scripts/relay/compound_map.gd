@@ -7,6 +7,8 @@ const Road=preload("res://scripts/game/session/road_story.gd")
 const People=preload("res://scripts/game/session/resident_memories.gd")
 const Geometry=preload("res://scripts/base/base_geometry.gd")
 const Markers=preload("res://scripts/relay/yard_markers.gd")
+const Tower=preload("res://scripts/relay/tower_status.gd")
+const DriveIcon=preload("res://scripts/relay/supplies.gd")
 const Names=Markers.Text
 const Symbols={"warehouse":"warehouse","technology":"upgrade","quest":"plans","workstation":"bench",
 	"trade":"trade","generator":"power","turret":"guard","farm":"plant","shield":"shield"}
@@ -67,6 +69,8 @@ func pinned_facility()->Dictionary:
 	if arena.state.phase!="morning" or arena.state.session.location!="base" or arena.running:return {}
 	var report:=Report.current(arena.state)
 	if report.get("id")!=report_id:return {}
+	if report.get("drive",{}).get("tower","")==pinned:
+		return Report.locate(arena.state,{"id":pinned,"type":"turret"})
 	for entry in report.damage:
 		if entry.id==pinned:return Report.locate(arena.state,entry)
 	return {}
@@ -178,6 +182,9 @@ func _process(_dt):
 	var b:Dictionary=arena.state.base.buildings.get(hovered_id,{})
 	if not b.is_empty():
 		facility_detail="%s　　耐久 %s / %d"%[Markers.facility_name(b.type,b.id),String.num(b.durability,1).trim_suffix(".0"),b.maximum]
+		if arena.running and b.type=="turret":
+			var powered:bool=arena.station_active() and arena.state.base.energy_store.energy>0.
+			facility_detail+="    "+Tower.read(b,Tower.assigned(arena.state)==hovered_id,powered).detail
 	queue_redraw()
 
 func resident_slot(index:int)->Rect2:
@@ -255,6 +262,10 @@ func terrain():
 		line(Vector2(22,597),"悬停居民头像或设施名称定位" if not residents.is_empty() else "悬停设施或右侧名称定位",Dim)
 
 func facilities():
+	var drive_id:=Tower.assigned(arena.state) if arena.running else ""
+	var marked:Dictionary=Report.current(arena.state) if not pinned.is_empty() else {}
+	if not report_id.is_empty() and marked.get("id","")==report_id and marked.get("drive",{}).get("tower","")==pinned:
+		drive_id=pinned
 	var index:=0
 	for key in Symbols:
 		if not groups.has(key):continue
@@ -279,7 +290,11 @@ func facilities():
 				draw_circle(center,25,Gold,false,3.)
 				draw_line(center+Vector2(0,-27),center+Vector2(0,-43),Gold,3.)
 				draw_circle(center+Vector2(0,-43),4,Gold)
-			draw_texture_rect(Works.icon(Symbols[key]),Rect2(center.round()-Vector2(12,12),Vector2(24,24)),false)
+			if key=="turret" and drive_id==unit.id:
+				draw_circle(center,16,Alert if down else Gold,false,2.)
+				draw_texture_rect(DriveIcon.icon("drive"),Rect2(center.round()-Vector2(14,14),Vector2(28,28)),false)
+				if down:draw_line(center+Vector2(-12,12),center+Vector2(12,-12),Alert,3.)
+			else:draw_texture_rect(Works.icon(Symbols[key]),Rect2(center.round()-Vector2(12,12),Vector2(24,24)),false)
 		var tone:=Gold if key==selected else Paper
 		draw_rect(area,Color("35444a") if key==selected else Color("1c3039"))
 		var base:=area.position+Vector2(12,30)
@@ -305,7 +320,10 @@ func draw_pin():
 	var cost:=BuildingService.repair_cost(b)
 	var repaired:bool=b.durability>=b.maximum
 	var info:String=Markers.facility_name(b.type,b.id)+"　/　"
-	if repaired:info+="已修复"
+	var recent:=Report.current(arena.state)
+	if repaired:
+		var damaged:bool=recent.damage.any(func(hit):return hit.id==pinned)
+		info+="已修复" if damaged else "昨夜装匣，塔身完好"
 	elif cost.size()==1 and cost.has("scrap"):
 		info+=("重建" if b.durability<=0 else "修复")+"要 %d 废料"%cost.scrap
 	else:info+="昨夜受损"

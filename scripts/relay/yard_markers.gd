@@ -11,6 +11,10 @@ const Works=preload("res://scripts/relay/works.gd")
 const Gate=preload("res://scripts/base/base_geometry.gd")
 var talk_boxes:Dictionary={}
 var pins:Dictionary={}
+var tower_pins:Dictionary={}
+var tower_hover:Dictionary={}
+const Tower=preload("res://scripts/relay/tower_status.gd")
+const Signals=preload("res://scripts/relay/signals.gd")
 const Pressure=Rect2(496,22,288,44)
 var ready_count:=0
 var near_gate:=0
@@ -85,14 +89,15 @@ func mark(unit):
 	var local:Vector2=arena.player.position-unit.position
 	var gate:=kind=="shield"
 	var is_quest:=kind=="quest"
-	if arena.running and (gate or is_quest or (not hovered(unit) and local.length()>175.)):return
+	var boosted:bool=arena.running and kind=="turret" and unit.id==Tower.assigned(arena.state)
+	if arena.running and (gate or is_quest or (not boosted and not hovered(unit) and local.length()>175.)):return
 	var primary:=is_quest or gate or kind=="warehouse"
 	var zoom:float=arena.player.camera.zoom.x/factor
 	var indicator:=pos-Vector2(0,Elevation[kind]*zoom)
 	var visible_here:=Rect2(0,0,1280,720).has_point(indicator)
 	if gate and not Rect2(48,32,1184,626).has_point(pos) and not arena.running:return
 	if not primary and not visible_here and local.length()>128.:return
-	if not primary and local.length()>350 and not hovered(unit):return
+	if not primary and not boosted and local.length()>350 and not hovered(unit):return
 	var caption:=facility_name(kind,unit.id)
 	var graphic:Texture2D
 	var nearby:bool=hovered(unit) or local.length()<225.
@@ -100,26 +105,22 @@ func mark(unit):
 	if local.length()<100. and kind in ["quest","technology"] and d.durability>0:caption="[ F ]  "+caption
 	if kind=="warehouse" and local.length()<80. and d.durability>0:
 		caption="无线充能范围内" if arena.state.base.energy_store.energy>0 else "仓库能源站  ·  储能耗尽"
+	var tower_info:Dictionary={}
 	var hue:=Screen.AMBER if is_quest else (Screen.ICE if gate or kind=="warehouse" else pale)
 	if gate:
 		caption+="  %d / %d"%[int(d.energy),int(d.capacity)]
 		if d.energy<=0:hue=Color("e1a471")
+	elif kind=="turret" and arena.running:
+		tower_info=Tower.read(d,boosted,stage.power_level>0)
+		hue=Color("ffa17f") if tower_info.blocked else (Screen.ICE if tower_info.charge else pale)
+		graphic=Art.icon("drive") if boosted else Signals.icon("emplacement")
+		caption=tower_info.short
 	elif d.durability<=0:
 		caption+="  ·  废墟"
 		hue=Color("ee8e6d")
 		if nearby:graphic=Works.icon("damage")
-	elif kind=="turret" and (arena.running or nearby):
-		var cap:Dictionary=d.get("capacitor",{})
-		if not arena.running:caption+="  ·  待命"
-		elif cap.get("charging",false):
-			caption+="  ·  补能" if stage.power_level>0 else "  ·  待电"
-			hue=Screen.ICE if stage.power_level>0 else Screen.AMBER
-		else:caption+="  ·  守卫"
-		if arena.running:
-			if hovered(unit):caption+=" %d"%int(cap.get("energy",0))
-			else:
-				graphic=preload("res://scripts/relay/signals.gd").icon("emplacement")
-				caption=str(int(cap.get("energy",0)))
+	elif kind=="turret" and nearby:
+		caption+="  ·  待命"
 	elif kind=="farm":
 		var plots:Array=d.get("batches",[])
 		var waiting:=0
@@ -156,6 +157,7 @@ func mark(unit):
 		var item:=keepsake_hint(unit)
 		if not item.is_empty():caption+="  ·  "+item
 	var extra:=32 if graphic!=null else 0
+	if tower_info.get("charge",false):extra+=26
 	var extent:=Vector2(ceilf(face.get_string_size(caption,HORIZONTAL_ALIGNMENT_LEFT,-1,text_size).x)+31.+extra,32.)
 	if caption.is_empty():extent.x=40.
 	var center:=indicator
@@ -181,7 +183,10 @@ func mark(unit):
 			break
 	if not slot.has_area():return
 	obstacles.append(slot)
-	if (primary and not nearby) or (arena.running and kind=="turret"):pins[kind]=slot
+	if primary and not nearby:pins[kind]=slot
+	if not tower_info.is_empty():
+		tower_pins[unit.id]={"rect":slot,"label":facility_name("turret",unit.id)+"  "+tower_info.detail,
+			"body":hovered(unit),"anchor":indicator}
 	if not visible_here or indicator.y<25 or absf(slot.position.x-start.x)>8.:
 		var direction:=(pos-slot.get_center()).normalized()
 		var mid:=slot.get_center()
@@ -196,6 +201,12 @@ func mark(unit):
 	draw_rect(Rect2(slot.position,Vector2(3,extent.y)),hue)
 	if graphic!=null and graphic.get_width()==24:draw_texture(graphic,slot.position+Vector2(10,4))
 	elif graphic!=null:draw_texture_rect(graphic,Rect2(slot.position+Vector2(5 if caption.is_empty() else 8,0),Vector2(32,32)),false)
+	if tower_info.get("charge",false):
+		var plug:=slot.position+Vector2(42,4)
+		draw_texture(Signals.icon("charge"),plug)
+		if tower_info.blocked:
+			draw_line(plug+Vector2(0,24),plug+Vector2(24,0),shade,5.)
+			draw_line(plug+Vector2(0,24),plug+Vector2(24,0),hue,3.)
 	if not caption.is_empty():draw_string(face,slot.position+Vector2(15+extra,22),caption,HORIZONTAL_ALIGNMENT_LEFT,-1,text_size,hue)
 	if not gate and d.durability>0 and d.durability<d.maximum:
 		draw_rect(Rect2(slot.position+Vector2(0,extent.y),Vector2(extent.x*d.durability/d.maximum,3)),Color("c98750"))
@@ -287,8 +298,25 @@ func combat_marks(protect_bodies:=false,separate_prompt:=false):
 		if handling.notice_left>0.:obstacles.append(handling.notice_rect(hero,factor))
 		if not handling.impacts.events.is_empty():handling.impacts.draw(self,zoom,bodies)
 
+# Labels yield to the crosshair. Preserve the actual hit rectangle while the
+# pointer stays on it, but drop it if the camera or the player moves away.
+func update_tower_hover():
+	var pointer:=get_local_mouse_position()
+	if not tower_hover.is_empty():
+		var current:Dictionary=tower_pins.get(tower_hover.id,{})
+		if current.is_empty() or not tower_hover.rect.has_point(pointer) or current.anchor.distance_to(tower_hover.anchor)>20.:
+			tower_hover.clear()
+	for id in tower_pins:
+		var pin:Dictionary=tower_pins[id]
+		if pin.rect.has_point(pointer):
+			tower_hover={"id":id,"rect":pin.rect,"anchor":pin.anchor}
+			break
+
 func _draw():
 	pins.clear()
+	if is_instance_valid(arena) and arena.running:update_tower_hover()
+	else:tower_hover.clear()
+	tower_pins.clear()
 	if not is_instance_valid(arena) or arena.session_context.shell.interface_open():return
 	if not arena.placing_type.is_empty():
 		preview.draw(self)

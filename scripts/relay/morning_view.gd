@@ -212,13 +212,26 @@ static func show_report(shell, report:Dictionary) -> void:
 		var part:Dictionary=report.drive
 		var name:=Map.Markers.facility_name("turret",part.tower)
 		var action:="驱动匣用尽"
-		if report.mode=="manual":action+="    %d 发 · 电容用电 %s"%[part.shots,Dusk.precise(part.spent)]
-		if report.mode!="manual" or report.converted:action+="    全线自动防守用电 "+Dusk.precise(report.automatic)
-		if part.destroyed:action+="    塔已毁"
+		if report.mode=="manual":
+			action+="  ·  %d 发，电容用电 %s"%[part.shots,Dusk.precise(part.spent)]
+			if report.converted:action+="  ·  接管用电 "+Dusk.precise(report.automatic)
+		else:action+="  ·  全线自动防守用电 "+Dusk.precise(report.automatic)
+		if part.destroyed:action+="  ·  塔已毁"
 		var row:=HBoxContainer.new()
+		row.add_theme_constant_override("separation",10)
 		shell.rows.add_child(row)
-		Works.badge(row,preload("res://scripts/relay/supplies.gd").icon("drive"),36)
-		Screen.line(row,name+"    "+action,Screen.AMBER,17).vertical_alignment=VERTICAL_ALIGNMENT_CENTER
+		var entry:={"id":part.tower,"type":"turret"}
+		var gone:=Report.locate(shell.coordinator.state,entry).is_empty()
+		var link:Button=shell.button(name+("  已拆" if gone else "  定位"),locate_drive.bind(shell,report.id,entry,weakref(row)))
+		link.name="DriveTower"
+		link.reparent(row,false)
+		link.disabled=gone
+		link.tooltip_text="这座炮塔已拆除" if gone else "在基地地图上查看这座炮塔的当前位置"
+		link.icon=preload("res://scripts/relay/supplies.gd").icon("drive")
+		link.add_theme_constant_override("icon_max_width",30)
+		link.custom_minimum_size.y=38
+		preload("res://scripts/relay/field_desk.gd").button(link,false,true)
+		Screen.line(row,action,Screen.AMBER,17).vertical_alignment=VERTICAL_ALIGNMENT_CENTER
 	power_strip(shell.rows,report)
 	var losses:=HBoxContainer.new()
 	losses.add_theme_constant_override("separation",24)
@@ -300,6 +313,13 @@ static func open_book(shell,id:String,key:String) -> void:
 	var journal = panel.presentation.journal
 	journal.section = key
 	journal.toggle_book(panel.presentation.serial)
+
+static func locate_drive(shell,id:String,entry:Dictionary,origin:WeakRef) -> void:
+	if not can_open(shell,id):return
+	var row=origin.get_ref()
+	if not is_instance_valid(row) or row.get_parent()!=shell.rows or not row.is_visible_in_tree():return
+	if Report.current(shell.coordinator.state).get("drive",{}).get("tower","")!=entry.id:return
+	locate(shell,id,entry)
 
 static func locate(shell,id:String,entry:Dictionary) -> void:
 	var s:Dictionary = shell.coordinator.state

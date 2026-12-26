@@ -12,6 +12,7 @@ const Soft=Color("837b62")
 const Sheet=Rect2(0,0,564,400)
 const Fixture=preload("res://scripts/base/actors/defense_fixture.gd")
 const Rays:=144
+const Tower=preload("res://scripts/relay/tower_status.gd")
 var positions:Dictionary={}
 var coverage:=PackedVector2Array()
 var charge:Dictionary={}
@@ -127,8 +128,7 @@ static func capacitor_view(building:Dictionary,reserve:float)->Dictionary:
 	var needed:=maxf(0.,maximum-energy) if wait else 0.
 	return {"energy":energy,"capacity":maximum,"needed":needed,
 		"short":maxf(0.,needed-maxf(0.,reserve)),
-		"shots":0 if wait and needed>0. else floori((energy+1e-8)/cost),
-		"normal":0 if energy<maximum and Fixture.needs_charge(cap,Fixture.BaseCost) else floori((energy+1e-8)/Fixture.BaseCost)}
+		"shots":Tower.rounds(cap,cost),"normal":Tower.rounds(cap,Fixture.BaseCost)}
 
 static func charge_note(view:Dictionary,multiple:bool)->String:
 	if view.shots>0:return "塔内余电够打 %d 发"%view.shots
