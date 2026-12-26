@@ -164,6 +164,7 @@ func _physics_process(dt):
    if tactical.fire():cooldown=0.5
    return
   if not params.is_empty():
+   if handling!=null:params.volley=handling.next_volley()
    if melee:
     if ActionRules.start_melee(s,spec.stamina_cost*stamina_factor,effective_config()):
      weapon.energy-=params.energy_cost
@@ -260,7 +261,7 @@ func receive_attack(attack:Dictionary,direction:Vector2=Vector2.ZERO,self_hit:bo
  if result.hp_loss>0 or result.armor_loss>0:
   var prior:=heals.size()
   DamageRules.interrupt_heals(heals)
-  if handling!=null:handling.struck(heals.size()<prior,result.hp_loss>0.)
+  if handling!=null:handling.struck(heals.size()<prior,result.hp_loss>0.,direction)
  if result.knockback>0:velocity+=direction*result.knockback;move_and_slide()
  return result
 

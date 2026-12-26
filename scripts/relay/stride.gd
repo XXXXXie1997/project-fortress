@@ -38,7 +38,7 @@ var shoulder_beat:=0.
 # 进度由本次动作的剩余时间给出，换装、闪避都能直接清零。
 func strike(phase:float):
 	# 命中即时结算，起手当帧就向前送肩。手臂先过中线，腰胯再刹住。
-	reach_weight=(.35+.65*smoothstep(0.,.13,phase))*(1.-smoothstep(.13,.48,phase))
+	reach_weight=(.62+.38*smoothstep(0.,.065,phase))*(1.-smoothstep(.08,.48,phase))
 	follow=smoothstep(.025,.33,phase)*(1.-smoothstep(.33,.82,phase))
 	recover=smoothstep(.35,.66,phase)*(1.-smoothstep(.66,1.,phase))
 

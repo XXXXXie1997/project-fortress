@@ -614,6 +614,17 @@ func add_settings_controls() -> void:
 		preferences.set_value("controls","sprint_toggle",enabled)
 		if is_instance_valid(arena): arena.hud.sprint_toggle=enabled
 		save_preferences())
+	var feedback:=HBoxContainer.new()
+	options.add_child(feedback)
+	var effects:={"low_flash":"低闪烁","low_particles":"少粒子"}
+	for option in effects:
+		var toggle:=CheckButton.new()
+		toggle.text=effects[option]
+		toggle.button_pressed=preferences.get_value("video",option,false)
+		feedback.add_child(toggle)
+		toggle.toggled.connect(func(enabled):
+			preferences.set_value("video",option,enabled)
+			save_preferences())
 	var channels := {"music":"背景音乐", "ambience":"环境声音", "effects":"动作音效"}
 	for key in channels:
 		var caption := Label.new()

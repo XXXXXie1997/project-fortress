@@ -294,8 +294,8 @@ func update_field(dt:float):
 	personal.position=hero.position+Vector3(.72,1.64,.63)
 	personal.light_energy=.86 if night else .71
 	flash.position=people.flash_point()
-	flash.light_energy=pulse*3.7
-	pulse=move_toward(pulse,0.,dt*16.)
+	flash.light_energy=pulse*(0. if arena.player.handling!=null and arena.player.handling.impacts.fx.dim else 3.7)
+	pulse=move_toward(pulse,0.,dt*32.)
 	if night:
 		var enhanced:bool=arena.darkness.color.r>.38
 		env.ambient_light_energy=.63 if enhanced else .24

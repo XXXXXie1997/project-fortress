@@ -10,6 +10,16 @@ const ROOMS = {
 	"base": preload("res://assets/runtime/relay/sound/yard.ogg"),
 	"field": preload("res://assets/runtime/relay/sound/wind.ogg"),
 }
+# 重用随包音效。按真实受击结果选声部，保留玩家受击独立的优先级与音乐衰减。
+const CONTACTS = {
+	"hit_plate":["hit_armor",1.23,.78],
+	"break_plate":["hit_armor",.72,.94],
+	"hit_mixed":["hit_armor",1.14,.54],
+	"hit_final":["hit_enemy",.84,.82],
+	"wall_steel":["hit_armor",1.52,.41],
+	"wall_concrete":["footstep",.73,.56],
+	"wall_wood":["melee_hit",.82,.37]
+}
 const FOLEY = {
 	"ui_confirm": [preload("res://assets/runtime/relay/sound/ui_confirm.wav")],
 	"blade_arc": [preload("res://assets/runtime/relay/sound/blade_arc.wav")],
@@ -155,16 +165,19 @@ func receive_event(event: String, point: Vector2, spatial: bool, source_id: Stri
 	if suspended: return
 	if event == "shot_heavy" and source_id == "player_launcher":
 		event = "shot_launcher"
-	if not FOLEY.has(event): return
+	var mix:Array=CONTACTS.get(event,[event,1.,1.])
+	if not FOLEY.has(mix[0]): return
 	# A single swing or volley may damage a crowd on one physics tick.
 	# Collapse duplicate reports only after the first audible contact.
-	var impact := event in ["melee_hit", "hit_enemy", "explosion"]
+	var impact := CONTACTS.has(event) or event in ["melee_hit", "hit_enemy", "explosion"]
 	var tick := Engine.get_physics_frames()
 	if impact and impact_frames.get(event, -1) == tick: return
-	var clips: Array = FOLEY[event]
+	var clips: Array = FOLEY[mix[0]]
 	var index: int = rotations.get(event,0)
 	sfx.cache[event] = clips[index]
-	if not sfx.emit_event(event,point,spatial,index,source_id): return
+	if not sfx.emit_event(event,point,spatial,index,source_id,mix[1],mix[2]): return
+	if event=="hit_mixed":
+		sfx.emit_event("hit_enemy",point,spatial,index,source_id,1.05,.39)
 	if impact: impact_frames[event] = tick
 	if clips.size() > 1:
 		rotations[event] = (index + 1) % clips.size()

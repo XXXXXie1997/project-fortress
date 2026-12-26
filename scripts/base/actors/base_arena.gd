@@ -187,9 +187,10 @@ func hit(target:Node2D,damage:float,attack:Dictionary={},direction:Vector2=Vecto
  if not target.has_method('record'):return
  var r:Dictionary=target.record();var packet:=attack.duplicate();packet.damage=damage
  var result:Dictionary=DamageRules.hit(r.vitals,r.action,r.armor,packet,config,'enemy');target.set_meta('hp',r.vitals.hp)
- if player.handling!=null:player.handling.impacts.hit(target,result)
- show_blood(result.hp_loss,target.position,direction)
- if result.hp_loss>0 or result.armor_loss>0:emit_sfx('melee_hit' if packet.get('sfx_melee',false) else 'hit_enemy',target.position,true,target.enemy_id)
+ if player.handling!=null:player.handling.impacts.contact(self,target,result,packet,direction)
+ else:
+  show_blood(result.hp_loss,target.position,direction)
+  if result.hp_loss>0 or result.armor_loss>0:emit_sfx('melee_hit' if packet.get('sfx_melee',false) else 'hit_enemy',target.position,true,target.enemy_id)
  if r.vitals.hp<=0:blood_layer().show_death(target.enemy_id,target.position)
  if r.vitals.hp<=0:target.collision_layer=0;target.collision_mask=0
 func combat_context()->String:return 'base'

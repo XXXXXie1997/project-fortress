@@ -35,6 +35,9 @@ func advance(dt:float):
  else:
   result=Body.ray(self,global_position,end,1+8+128 if hostile else 1+8+256)
  if not result.is_empty():
+  if speed==FAST_SPEED and not hostile and is_instance_valid(arena.player) and arena.player.handling!=null:
+   if result.collider.has_method("record"):attack.contact_point=result.position
+   else:arena.player.handling.impacts.fx.wall(arena,result,direction,attack)
   if hostile and result.collider.has_method('receive_damage'):result.collider.receive_damage(damage,direction)
   else:arena.hit(result.collider,damage,attack,direction)
   queue_free()

@@ -32,6 +32,7 @@ func tick(dt:float,tip:Vector2,held_id:String):
 			if shot.age>=FADE:active.remove_at(i)
 
 func draw(surface:Control,canvas:Transform2D,scale:float,stage):
+	var dim:bool=stage.arena.player.handling!=null and stage.arena.player.handling.impacts.fx.dim
 	for shot in active:
 		var start:Vector2=canvas*shot.origin/scale
 		var finish:Vector2=canvas*shot.end/scale
@@ -39,17 +40,11 @@ func draw(surface:Control,canvas:Transform2D,scale:float,stage):
 		var direction:=start.direction_to(finish)
 		var scatter:bool=shot.kind==1
 		var width:=1.1 if scatter else (2.1 if shot.kind==2 else 1.5)
-		var alpha:=life*life*(.58 if scatter else .94)
+		var alpha:=life*life*(.58 if scatter else .94)*(.56 if dim else 1.)
 		if start.distance_squared_to(finish)>1.:
 			surface.draw_line(start,finish,Color(WARM,alpha*.32),width+3.,true)
 			surface.draw_line(start,finish,Color(WHITE,alpha),width,true)
-			if shot.first and not shot.clipped and life>.48:
+			if shot.first and not dim and not shot.clipped and life>.64:
 				var length:=minf(16.*life,start.distance_to(finish))
 				surface.draw_line(start,start+direction*length,Color(WARM,alpha*.8),6.*life,true)
 				surface.draw_circle(start,3.6*life,Color(WHITE,life))
-		if shot.contact and (not "geometry" in stage or stage.geometry.scenery.visible_at(shot.end)):
-			surface.draw_circle(finish,2.7*life,Color(WHITE,life))
-			if not scatter:
-				for side in [-1.,1.]:
-					var v:Vector2=direction.rotated(side*2.3)
-					surface.draw_line(finish+v*3.,finish+v*(5.+9.*(1.-life)),Color(WARM,life),1.8,true)

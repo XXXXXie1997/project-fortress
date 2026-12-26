@@ -2,8 +2,8 @@ extends Control
 ## Display adapter installed only by the new entry. Combat state remains authoritative.
 const Layout = preload("res://scripts/ui/pixel_layout.gd")
 const Screen = preload("res://scripts/relay/screen.gd")
-const IN_SECONDS := .205
-const OUT_SECONDS := .17
+const IN_SECONDS := .14
+const OUT_SECONDS := .11
 # Leave room for both HUD columns and the actor's shoulders at full aim.
 const EDGE_START := .75
 const EDGE_LIMIT := Vector2(.47,.35)
@@ -217,13 +217,25 @@ func command(event: InputEvent) -> void:
 	elif event.is_action_pressed("sprint") and state.exhausted:
 		hint("力竭，等待体力恢复",true)
 
-func struck(interrupted:bool, hp_lost:bool) -> void:
+var incoming:=Vector2.ZERO
+var volley_serial:=0
+
+func next_volley()->int:
+	volley_serial+=1
+	return volley_serial
+
+func struck(interrupted:bool, hp_lost:bool, direction:=Vector2.ZERO) -> void:
+	incoming=-direction.normalized()
 	damage_color = ALERT if hp_lost else Screen.ICE
 	damage_flash = .2
 	if interrupted: hint("治疗中断",true)
 
 func _physics_process(dt: float) -> void:
 	if not impacts.events.is_empty():impacts.tick(dt)
+	var fx=impacts.fx
+	fx.dim=session.preferences.get_value("video","low_flash",false)
+	fx.reduced=session.preferences.get_value("video","low_particles",false)
+	if not fx.contacts.is_empty():fx.tick(dt,actor.arena)
 	sync_actions(dt,held or focus_lost or session.interface_open())
 
 # 在玩家移动结算后看本帧的真实接触。贴墙、沿敌人侧面滑过或视野外都不提示。
@@ -386,7 +398,8 @@ func _draw() -> void:
 		reticle(cursor,state.aiming,spec,reticle_gap(spread_radius(render_cursor)/factor))
 	draw_stamina(cursor,state.exhausted,split)
 	if damage_flash > 0:
-		draw_arc(foot+Vector2.UP*27,34,0.,TAU,32,Color(damage_color,damage_flash*3.),2.)
+		var arc:=PI if incoming.is_zero_approx() else .68
+		draw_arc(foot+Vector2.UP*27,34,incoming.angle()-arc,incoming.angle()+arc,32,Color(damage_color,damage_flash*(2. if impacts.fx.dim else 4.)),3.)
 	if notice_left <= 0: return
 	var font := Screen.headline()
 	var text_size := maxi(17,ceili(10./factor))

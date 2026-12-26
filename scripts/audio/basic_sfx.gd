@@ -52,13 +52,14 @@ func set_paused(value: bool) -> void:
 	for voice in voices: voice.stream_paused = value
 	loop.stream_paused = value
 
-func emit_event(event: String, world_pos := Vector2.ZERO, spatial := false, variant := 0, source_id := "player") -> bool:
+func emit_event(event: String, world_pos := Vector2.ZERO, spatial := false, variant := 0, source_id := "player", pitch := 1.0, volume := 1.0) -> bool:
 	if paused or level <= 0.0 or not cache.has(event): return false
 	var key: String = event + ":" + str(source_id)
 	var now := Time.get_ticks_msec()
 	var cooldown := 100 if event in ["ui_confirm", "footstep", "hit_enemy"] else 35
 	if now - int(last.get(key, -10000)) < cooldown: return false
 	var gain := maxf(0.0, 1.0 - listener.distance_to(world_pos) / 900.0) if spatial else 1.0
+	gain *= clampf(volume, 0., 1.)
 	if gain <= 0.0: return false
 	var selected: AudioStreamPlayer = null
 	# Reserve four slots for combat; low-priority feedback cannot steal voices.
@@ -78,7 +79,7 @@ func emit_event(event: String, world_pos := Vector2.ZERO, spatial := false, vari
 	last[key] = now
 	gains[selected.get_instance_id()] = gain
 	selected.stream = cache[event]
-	selected.pitch_scale = 1.0 + float(posmod(variant, 3) - 1) * 0.025
+	selected.pitch_scale = clampf(pitch, .5, 2.) * (1.0 + float(posmod(variant, 3) - 1) * 0.025)
 	selected.volume_linear = level * gain
 	if route_voice.is_valid(): route_voice.call(selected, world_pos, spatial)
 	selected.play()

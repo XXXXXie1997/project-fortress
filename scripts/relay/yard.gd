@@ -303,8 +303,8 @@ func update_yard(dt: float):
 	people.sync(dt)
 	elapsed+=dt
 	flash.position=people.flash_point()
-	flash.light_energy=flash_amount*3.7
-	flash_amount=move_toward(flash_amount,0.,dt*16.)
+	flash.light_energy=flash_amount*(0. if arena.player.handling!=null and arena.player.handling.impacts.fx.dim else 3.7)
+	flash_amount=move_toward(flash_amount,0.,dt*32.)
 	var gate_delta:=projection.logical_to_world(Perimeter.GATE)-pos
 	var near_gate:=absf(gate_delta.x)<103. and gate_delta.y> -39. and gate_delta.y<171.
 	gate.transparency=.78 if near_gate else 0.

@@ -12,8 +12,10 @@ var events:Array[Dictionary]=[]
 var bounds:Array[Rect2]=[]
 var occupied=preload("res://scripts/relay/coverage.gd").new()
 var crowded:=false
+var fx=preload("res://scripts/relay/impact_fx.gd").new()
 
 func clear():
+	fx.clear()
 	events.clear()
 	bounds.clear()
 
@@ -27,17 +29,42 @@ static func number(value:float)->String:
 	if value>0. and value<.1:return "<0.1"
 	return String.num(value,1).trim_suffix(".0")
 
-func add(point:Vector2,kind:String,amount:float,own:bool):
-	if events.size()>=LIMIT:events.pop_front()
-	events.append({"point":point,"age":0.,"kind":kind,"amount":amount,"own":own,"lane":-1})
+func contact(arena,target,result:Dictionary,packet:Dictionary,direction:Vector2):
+	if not target.is_visible_in_tree() or not is_instance_valid(target.art_visual) or not target.art_visual.visible:return
+	if arena.get("geometry")!=null and not arena.geometry.scenery.visible_at(target.global_position):return
+	if result.hp_loss<=0. and result.armor_loss<=0.:
+		hit(target,result,false,packet.get("volley",0))
+		return
+	var axis:=direction.normalized()
+	if axis.is_zero_approx():axis=arena.player.global_position.direction_to(target.global_position)
+	var point:Vector2=packet.get("contact_point",preload("res://scripts/combat/body_geometry.gd").center(target))
+	var e:Dictionary=fx.contact(packet,target,point,axis,"soft",true)
+	if e.hp==0. and result.hp_loss>0. and not fx.reduced:arena.show_blood(result.hp_loss,target.position,direction)
+	e.hp+=result.hp_loss
+	e.armor+=result.armor_loss
+	var record:Dictionary=target.record()
+	e.dead=record.vitals.hp<=0.
+	if result.armor_loss>0.:
+		e.material="plate"
+		e.broken=record.armor.durability<=0.
+	hit(target,result,false,e.volley)
 
-func hit(target,result:Dictionary,own:=false):
+func add(point:Vector2,kind:String,amount:float,own:bool,volley:=0,victim:=0):
+	if volley:
+		for prior in events:
+			if prior.volley==volley and prior.victim==victim and prior.kind==kind:
+				prior.amount+=amount
+				return
+	if events.size()>=LIMIT:events.pop_front()
+	events.append({"point":point,"age":0.,"kind":kind,"amount":amount,"own":own,"lane":-1,"volley":volley,"victim":victim})
+
+func hit(target,result:Dictionary,own:=false,volley:=0):
 	if not own and (not target.is_visible_in_tree() or not is_instance_valid(target.art_visual) or not target.art_visual.visible):return
 	var point:Vector2=target.global_position
-	if result.hp_loss>0.:add(point,"hp",result.hp_loss,own)
-	if result.armor_loss>0.:add(point,"armor",result.armor_loss,own)
+	if result.hp_loss>0.:add(point,"hp",result.hp_loss,own,volley,target.get_instance_id())
+	if result.armor_loss>0.:add(point,"armor",result.armor_loss,own,volley,target.get_instance_id())
 	if result.hp_loss==0. and result.armor_loss==0.:
-		add(point,"blocked" if result.blocked else "zero",0.,own)
+		add(point,"blocked" if result.blocked else "zero",0.,own,volley,target.get_instance_id())
 
 func restored(point:Vector2,amount:float):
 	if amount<=0.:return

@@ -24,14 +24,14 @@ func _ready():
  for r in [Rect2(0,0,w,24),Rect2(0,h-24,w,24),Rect2(0,0,24,h),Rect2(w-24,0,24,h)]:solid(r)
  for room in content.rooms:
   var r:=rect(room.rect);var d:=rect(room.door)
-  for edge in [Rect2(r.position,Vector2(r.size.x,24)),Rect2(r.position,Vector2(24,r.size.y)),Rect2(r.end-Vector2(24,r.size.y),Vector2(24,r.size.y)),Rect2(r.position.x,r.end.y-24,d.position.x-r.position.x,24),Rect2(d.end.x,r.end.y-24,r.end.x-d.end.x,24)]:solid(edge)
-  if room.locked and not arena.state.world.exploration.doors.has(content.id+':'+room.id):doors[room.id]=solid(d,false,Color('c7a865'))
+  for edge in [Rect2(r.position,Vector2(r.size.x,24)),Rect2(r.position,Vector2(24,r.size.y)),Rect2(r.end-Vector2(24,r.size.y),Vector2(24,r.size.y)),Rect2(r.position.x,r.end.y-24,d.position.x-r.position.x,24),Rect2(d.end.x,r.end.y-24,r.end.x-d.end.x,24)]:solid(edge,false,Color('68736f'),"steel" if content.id=="armory" else "concrete")
+  if room.locked and not arena.state.world.exploration.doors.has(content.id+':'+room.id):doors[room.id]=solid(d,false,Color('c7a865'),"steel")
   if presentation!=null or content.id=='suburbs':continue
   var roof:=StructureArt.roof(projection,r,content.id);add_child(roof)
   roofs.append({'rect':r,'node':roof})
  for r in content.barriers:solid(rect(r),true,Color('535f5b'))
  for p in content.trees:
-  var pos:=Vector2(p[0],p[1]);var body:=solid(Rect2(pos-Vector2(8,8),Vector2(16,16)),false,Color('685343'))
+  var pos:=Vector2(p[0],p[1]);var body:=solid(Rect2(pos-Vector2(8,8),Vector2(16,16)),false,Color('685343'),"wood")
   if presentation!=null or content.id=='suburbs':continue
   var tree:=Sprite2D.new();tree.texture=preload('res://scripts/art/art104_nature.gd').texture('tree',content.id,int(pos.x/48+pos.y/48)%4);tree.position=projection.logical_to_world(pos)-body.position;tree.offset=Vector2(0,-24);tree.scale=Vector2(3,3);tree.texture_filter=CanvasItem.TEXTURE_FILTER_NEAREST;body.add_child(tree)
  if presentation!=null:
@@ -48,9 +48,10 @@ func _ready():
 func texture_uv_pixels(tex:AtlasTexture)->PackedVector2Array:
  var r:=tex.region
  return PackedVector2Array([r.position,r.position+Vector2(r.size.x,0),r.end,r.position+Vector2(0,r.size.y)])
-func solid(r:Rect2,low:=false,color:=Color('68736f'))->StaticBody2D:
+func solid(r:Rect2,low:=false,color:=Color('68736f'),surface_kind:="concrete")->StaticBody2D:
  var points:=projection.rect_polygon(r)
  var body:=StaticBody2D.new();body.position=projection.logical_to_world(r.end);body.collision_layer=8 if low else 1;body.collision_mask=0
+ body.set_meta("impact_surface",surface_kind)
  var local:=PackedVector2Array()
  for point in points:local.append(point-body.position)
  var collision:=CollisionPolygon2D.new();collision.polygon=local;body.add_child(collision)

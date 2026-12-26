@@ -327,7 +327,27 @@ func sync_actor(actor,infected:bool,dt:float,alive:Dictionary):
 	var release:=clampf((actor.spec.interval-data.cooldown)/.21,0.,1.) if striking else 0.
 	var impact:=sin(release*PI)
 	var lift:float=v.wind*(.34+.66*progress)
-	var pitch:float=.11+.13*v.alert+.34*impact-v.hurt*.26
+	# 从入射方向转换到角色局部坐标。只改胸肩，不碰脚底、碰撞体或 AI。
+	var thrust:=Vector2(0,-v.hurt*.26)
+	var handler=stage.arena.player.handling
+	if handler!=null:
+		var impulse:Dictionary=handler.impacts.fx.impulses.get(key,{})
+		if not impulse.is_empty():
+			var force:=direction(impulse.axis).normalized()
+			var weight:float=(1.-smoothstep(.016,.17,impulse.age))*(1.-v.dead)
+			var kick:=.31 if impulse.broken else (.14 if impulse.material=="plate" else .24)
+			thrust=Vector2(-face.cross(force),face.dot(force))*weight*kick
+	if not v.has("plate") and data.armor.get("durability",0.)>0.:
+		var guard:=BoxMesh.new()
+		guard.size=Vector3(.235,.126,.29)
+		var material:=StandardMaterial3D.new()
+		material.albedo_color=Color("829596")
+		material.metallic=.48
+		material.roughness=.64
+		guard.material=material
+		v.plate=fig.piece(guard,Vector3(.046,.016,0),fig.arms[1])
+	if v.has("plate"):v.plate.visible=data.armor.get("durability",0.)>0.
+	var pitch:float=.11+.13*v.alert+.34*impact+thrust.y
 	var reach:float=.74+.53*v.alert
 	var raise:=.85
 	var spread:=0.
@@ -351,6 +371,9 @@ func sync_actor(actor,infected:bool,dt:float,alive:Dictionary):
 	else:
 		pitch-=lift*.25
 		spread=.23*lift
+	fig.body.rotation.z=-thrust.x
+	fig.body.position.x=-thrust.x*.64
+	fig.head.position.x=thrust.x*.61
 	fig.body.rotation.x=pitch
 	fig.body.position.z=-sin(pitch)*.63
 	fig.head.position.z=.16+sin(pitch)*.49
@@ -358,6 +381,7 @@ func sync_actor(actor,infected:bool,dt:float,alive:Dictionary):
 	fig.head.rotation=Vector3(pitch*.4,0.,-.13)
 	for i in 2:
 		var arm=fig.arms[i]
+		arm.position.x=(.237 if i else -.237)+thrust.x*.46
 		arm.position.z=sin(pitch)*.44
 		arm.rotation.z=spread*(1. if i else -1.)
 		arm.rotation.x-=lerpf(reach if i==0 else reach*.54,1.62,impact)+lift*raise
@@ -371,7 +395,7 @@ func rest_yaw(id:String,data:Dictionary)->float:
 	var point:Array=data.get("position",[])
 	var last:Array=data.get("last_known",[])
 	if point.size()==2 and last.size()==2:
-		var dir:=direction(Vector2(last[0]-point[0],last[1]-point[1]))
+		var dir:=direction(Vector2(point[0]-last[0],point[1]-last[1]))
 		if dir.length_squared()>.01:return atan2(dir.x,dir.y)
 	return float(id.hash()%16)*PI/8.
 
