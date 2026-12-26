@@ -7,8 +7,9 @@ const Figure=preload("res://scripts/relay/hiker.gd")
 const SHOULDER_CONTACT:=Vector3(.126,1.055,.135)
 const GRIPS:Array[Vector3]=[Vector3(-.038,-.045,.153),Vector3(.018,-.057,-.019)]
 const Equipment=preload("res://scripts/relay/armory_models.gd")
-const Roles={"pavise":"Drifter","basic":"Drifter","fast":"Runner","armored":"Bulwark","ranged":"Spore","boss":"Hulk"}
-const Builds={"pavise":Vector3(1.,1.03,1.),"basic":Vector3(.87,.91,.89),"fast":Vector3(.71,.85,.8),"armored":Vector3(1.14,1.02,1.08),
+const Parts=preload("res://scripts/relay/infected_parts.gd")
+const Roles={"spitter":"Spore","pavise":"Drifter","basic":"Drifter","fast":"Runner","armored":"Bulwark","ranged":"Spore","boss":"Hulk"}
+const Builds={"spitter":Vector3(1.02,.95,1.),"pavise":Vector3(1.,1.03,1.),"basic":Vector3(.87,.91,.89),"fast":Vector3(.71,.85,.8),"armored":Vector3(1.14,1.02,1.08),
 	"ranged":Vector3(.94,.9,.93),"boss":Vector3(1.47,1.26,1.37)}
 const Gear={"arc":0,"pulse":0,"lance":2,"rifle_basic":0,"rifle_advanced":0,"scatter_basic":1,"scatter_advanced":1,"sniper_basic":2,
 	"sniper_advanced":2,"knife_basic":3,"knife_advanced":3,"energy_blade":4,"energy_blade_advanced":4,"trade_blade":5}
@@ -285,7 +286,9 @@ func create(actor,infected:bool)->Dictionary:
 	var prop:MeshInstance3D
 	if not infected:
 		prop=fig.piece(stage.parts.Carry0,Vector3(.053,.98,.48))
-	return {"fig":fig,"shadow":shade,"prop":prop,"dead":0.,"wind":0.,"hurt":0.,"hp":0.,"alert":0.}
+	var view:={"fig":fig,"shadow":shade,"prop":prop,"dead":0.,"wind":0.,"hurt":0.,"hp":0.,"alert":0.}
+	if infected and actor.kind=="spitter":view.sac=fig.piece(Parts.throat(),Vector3(0.,1.,.17))
+	return view
 
 func overlaps_player(point:Vector2)->bool:
 	var relative:Vector2=point-stage.arena.player.global_position
@@ -385,6 +388,11 @@ func sync_actor(actor,infected:bool,dt:float,alive:Dictionary):
 		pitch-=.5*v.wind
 		raise=1.42
 		spread=.28*v.wind
+	elif actor.kind=="spitter":
+		pitch+=.16-.81*lift+.22*impact
+		raise=.37
+		reach=.45
+		spread=.24+.69*lift
 	elif actor.kind=="ranged":
 		pitch-=lift*.44
 		reach=.52
@@ -415,6 +423,9 @@ func sync_actor(actor,infected:bool,dt:float,alive:Dictionary):
 		arm.position.z=sin(pitch)*.44
 		arm.rotation.z=spread*(1. if i else -1.)
 		arm.rotation.x-=lerpf(reach if i==0 else reach*.54,1.62,impact)+lift*raise
+	if actor.kind=="spitter":
+		if winding:fig.head.rotation.x-=.22*lift
+		Parts.inflate(v,pitch,lift,impact)
 	if actor.kind=="pavise" and v.plate.visible:
 		var drop:float=v.wind*(.16+.14*progress)
 		v.plate.position=Vector3(thrust.x*.42,.77-drop,.467+.15*impact+thrust.y*.45)

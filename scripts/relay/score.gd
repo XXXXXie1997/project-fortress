@@ -12,6 +12,8 @@ const ROOMS = {
 }
 # 重用随包音效。按真实受击结果选声部，保留玩家受击独立的优先级与音乐衰减。
 const CONTACTS = {
+	"resin_draw":["dodge",.61,.63],
+	"resin_land":["hit_enemy",.77,.86],
 	"shutter_raise":["charge_in",.54,.94],
 	"shutter_unplug":["charge_out",1.16,.71],
 	"rattle":["hit_armor",1.71,.65],

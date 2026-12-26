@@ -17,7 +17,7 @@ func run():
  verify(not arena.state.trade.is_empty(),'初始真实贸易刷新')
  verify(await arena.depart('suburbs','south'),'实际昼间出发')
  await frames()
- verify(arena.targets.size()==8,'8个实体敌人')
+ verify(arena.targets.size()==9 and arena.targets.any(func(e):return e.kind=="spitter"),'城郊九名实体敌人含吐胶者')
  var start:Vector2=arena.player.position
  Input.action_press('move_right');await frames(40);Input.action_release('move_right')
  verify(arena.player.position.x>start.x+80,'WASD真实物理位移')
@@ -55,7 +55,7 @@ func run():
  arena.state.base.residents=[{'id':'test_guard','hp':100,'max_hp':100,'power':100}]
  verify(await arena.depart('suburbs','south',true,true),'确认后夜间出发')
  await frames()
- verify(arena.targets.size()==11 and arena.ambient_brightness<.2,'夜间额外实体与低照度')
+ verify(arena.targets.size()==12 and arena.ambient_brightness<.2,'夜间额外实体与低照度')
  verify(not arena.geometry.doors.has('supply'),'新会话永久门仍开')
  var key_box:Dictionary=arena.exploration.box(arena.state,'key_cache')
  verify(arena.inventory.items_in(arena.state,key_box.container_id).is_empty(),'永久门后钥匙不刷新')

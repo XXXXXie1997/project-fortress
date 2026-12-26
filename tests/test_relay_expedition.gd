@@ -30,6 +30,13 @@ func place(x:float,y:float):
 	await steps(9)
 	await process_frame
 
+func check_room_enemy(actor,locked:bool):
+	# Open doors now reveal the enemy through a local roof cutout.
+	var seen:bool=actor.visible_to_player()
+	assert(actor.visible==seen and (not locked or not seen))
+	var model:Dictionary=view.stage.people.views.get(actor.get_instance_id(),{})
+	assert((not model.is_empty() and model.fig.visible and model.shadow.visible)==seen)
+
 func pose_samples()->Array:
 	var samples:=[]
 	var player=arena.player
@@ -84,7 +91,8 @@ func run():
 	for obj in region.objectives+region.events:
 		assert(view.landmarks.has(obj.id))
 		assert(view.landmarks[obj.id].position==Vector2(obj.position[0],obj.position[1]))
-	assert(view.stage.hero.visible and view.anchors.size()==9)
+	assert(view.stage.hero.visible and view.anchors.size()==10)
+	assert(arena.targets.filter(func(e):return e.kind=="spitter" and view.anchors.has(e)).size()==1)
 	assert(not view.anchors[arena.player].is_visible_in_tree())
 	var start:Vector2=arena.player.position
 	Input.action_press("move_right")
@@ -107,9 +115,7 @@ func run():
 		await place(door.get_center().x,door.end.y+70.)
 		for enemy in arena.targets:
 			if rect.has_point(arena.projection.world_to_logical(enemy.position)):
-				assert(not enemy.visible)
-				if view.stage.people.views.has(enemy.get_instance_id()):
-					assert(not view.stage.people.views[enemy.get_instance_id()].fig.visible)
+				check_room_enemy(enemy,room.locked)
 		var entry=view.stage.structures[i]
 		assert(entry.cap.visible)
 		if room.locked:continue

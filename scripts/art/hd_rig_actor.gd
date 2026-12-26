@@ -30,7 +30,8 @@ func configure(owner_actor: CharacterBody2D, world: Node2D, type: String) -> voi
 	kind = type
 	hero = kind == "survivor"
 	size_factor = {"fast":0.53,"armored":0.68,"boss":0.91}.get(kind,0.60)
-	rig = load("res://assets/runtime/actors_hd/"+kind+".glb").instantiate()
+	var source:String={"spitter":"ranged","pavise":"armored"}.get(kind,kind)
+	rig = load("res://assets/runtime/actors_hd/"+source+".glb").instantiate()
 	add_child(rig)
 	rig.scale *= size_factor
 	body_shape = actor.get_node("ProjectileBody").get_child(0)

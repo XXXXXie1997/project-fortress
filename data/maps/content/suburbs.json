@@ -312,6 +312,14 @@
         2000,
         580
       ]
+    },
+    {
+      "id": "s_resin",
+      "type": "spitter",
+      "position": [
+        1050,
+        390
+      ]
     }
   ],
   "night_enemies": [

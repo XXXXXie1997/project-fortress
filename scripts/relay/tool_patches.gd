@@ -4,11 +4,80 @@ extends RefCounted
 const Tools=preload("res://scripts/world/maps/field_tools.gd")
 const Slices:=96
 var patches:={}
+const Strip=preload("res://scripts/world/enemies/resin_strip.gd")
+const ResinMaterial=preload("res://scripts/relay/resin_trail.gdshader")
+
+# Use a handful of tumbling voxel drops. Their trajectories converge on the exact
+# saved footprint just as the wind-up ends. They have no colliders or independent timers.
+func spray(stage,patch:MeshInstance3D,source,charge:float,reduced:bool):
+	var showing:bool=is_instance_valid(source) and charge>=.68 and source.visible_to_player()
+	var view:Dictionary=stage.people.views.get(source.get_instance_id(),{}) if showing else {}
+	if not view.has("sac") or not view.fig.visible or not stage.geometry.scenery.visible_at(source.position):
+		for drop in patch.get_children():drop.hide()
+		return
+	var mouth:Vector3=patch.to_local(view.sac.global_position+view.fig.global_basis.z*.26)
+	var count:=2 if reduced else 9
+	while patch.get_child_count()<count:
+		var blob:=MeshInstance3D.new()
+		blob.mesh=preload("res://scripts/relay/infected_parts.gd").drop()
+		blob.cast_shadow=GeometryInstance3D.SHADOW_CASTING_SETTING_OFF
+		patch.add_child(blob)
+	for i in patch.get_child_count():
+		var drop:=patch.get_child(i)
+		var t0:=.68+.022*float(i%4)
+		var t:=clampf((charge-t0)/(1.-t0),0.,1.)
+		drop.visible=i<count and t>0.
+		if not drop.visible:continue
+		var target:=Vector3((float(i*5%9)/8.-.5)*patch.mesh.size.x*.79,.04,sin(i*7.)*patch.mesh.size.y*.17)
+		drop.position=mouth.lerp(target,t)+Vector3.UP*t*(1.-t)*(2.1+.4*(i%3))
+		drop.rotation=Vector3(t*3.+i,t*6.,t*2.)
+		drop.scale=Vector3.ONE*(1.1 if i%3==0 else .64)
+
+func resin(stage,seen:Dictionary,zone:Dictionary,charge:float,source=null):
+	var center:=Strip.point(zone.at)
+	var arena=stage.arena
+	if not arena.clear_line(arena.player.position,center,1) or arena.perceived_brightness(center)<=.12:return
+	if not stage.geometry.scenery.visible_at(center):return
+	var a:=Strip.point(zone.strip_start)
+	var b:=Strip.point(zone.strip_end)
+	var key:=[zone.owner,a,b,zone.radius]
+	if not patches.has(key):
+		var plane:=PlaneMesh.new()
+		var diameter:float=2.*zone.radius
+		plane.size=Vector2(a.distance_to(b)+diameter,diameter)/stage.projection.logical_cell
+		var material:=ShaderMaterial.new()
+		material.shader=ResinMaterial
+		# Draw the warning above additive pools of stick light on the same floor.
+		material.render_priority=1
+		material.set_shader_parameter("span",a.distance_to(b)/diameter)
+		var node:=MeshInstance3D.new()
+		node.mesh=plane
+		node.material_override=material
+		node.cast_shadow=GeometryInstance3D.SHADOW_CASTING_SETTING_OFF
+		node.position=stage.flat(center)+Vector3.UP*.089
+		node.rotation.y=-a.direction_to(b).angle()
+		stage.add_child(node)
+		patches[key]=node
+	var mat:ShaderMaterial=patches[key].material_override
+	mat.set_shader_parameter("charge",charge)
+	mat.set_shader_parameter("life",float(zone.get("left",0.)))
+	var reduced:bool=arena.player.handling!=null and arena.player.handling.impacts.fx.reduced
+	mat.set_shader_parameter("reduced",reduced)
+	spray(stage,patches[key],source,charge,reduced)
+	seen[key]=true
 
 func sync(stage):
 	var seen:={}
 	var gates:int=stage.geometry.doors.size()*2+int(is_instance_valid(stage.geometry.shutter))
+	for enemy in stage.arena.targets:
+		if not is_instance_valid(enemy) or enemy.kind!="spitter" or enemy.is_queued_for_deletion():continue
+		var r:Dictionary=enemy.record()
+		if r.has("resin") and r.vitals.hp>0. and r.attack_left>0.:
+			resin(stage,seen,r.resin,1.-r.attack_left/enemy.spec.windup,enemy)
 	for zone:Dictionary in Tools.active_zones(stage.arena):
+		if zone.has("strip_start"):
+			resin(stage,seen,zone,1.)
+			continue
 		if zone.left>Tools.Lifetime[zone.kind]:continue
 		var at:=Vector2(zone.at[0],zone.at[1])
 		var key:=[zone.kind,at,gates]

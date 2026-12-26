@@ -47,8 +47,10 @@ func explore(city:bool):
 		assert(view.landmarks[entry.id].position==Vector2(entry.position[0],entry.position[1]))
 		extra.erase(entry.id)
 	assert(extra.is_empty())
-	assert(arena.targets.size()==(11 if city else 7))
-	assert(arena.geometry.box_visuals.size()==(7 if city else 5))
+	assert(arena.targets.size()==(11 if city else 8))
+	var special:="spitter" if city else "pavise"
+	assert(arena.targets.filter(func(e):return e.kind==special).size()==1)
+	assert(arena.geometry.box_visuals.size()==(9 if city else 8))
 	assert(view.anchors.is_empty() and stage.hero.is_visible_in_tree())
 	assert(arena.player.visual.modulate.a==0.)
 	for key in data.points:
@@ -69,7 +71,7 @@ func explore(city:bool):
 		assert(house.cap.visible and house.walls.visible)
 		for actor in arena.targets:
 			if rect.has_point(arena.projection.world_to_logical(actor.position)):
-				assert(not actor.visible)
+				check_room_enemy(actor,room.locked)
 		for box in arena.geometry.box_visuals.values():
 			if rect.has_point(arena.projection.world_to_logical(box.position)):
 				assert(not box.visible and not view.props[box].visible)

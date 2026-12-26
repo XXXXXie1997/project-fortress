@@ -1,5 +1,7 @@
 extends CharacterBody2D
 const Guard=preload("res://scripts/combat/front_guard.gd")
+const Resin=preload("res://scripts/world/enemies/resin_strip.gd")
+const Tools=preload("res://scripts/world/maps/field_tools.gd")
 var arena:Node2D
 var enemy_id:String
 var kind:String
@@ -90,11 +92,20 @@ func _physics_process(dt):
   else:lined_up=false
  if r.attack_left>0:
   r.attack_left-=dt
-  if r.attack_left<=0:
-   resolve_attack(Vector2(r.attack_position[0],r.attack_position[1]));r.cooldown=spec.interval
+  if r.attack_left<=0. or (kind=="spitter" and r.attack_left<=.000001):
+   r.attack_left=0.
+   if kind=="spitter":
+    var landed:=Resin.land(self,r,Tools.Lifetime.glue_flask,Tools.Radius.glue_flask)
+    r.cooldown=spec.interval if landed else spec.retry
+    if landed:arena.telemetry.attacks_total+=1
+   else:
+    resolve_attack(Vector2(r.attack_position[0],r.attack_position[1]));r.cooldown=spec.interval
  elif lined_up and r.alerted and sees and global_position.distance_to(player_position)<=spec.range and r.cooldown<=0 and r.call_left<=0:
-  r.attack_left=spec.windup;r.attack_position=[player_position.x,player_position.y]
-  Guard.remember(r,player_position-position)
+  if kind=="spitter" and not Resin.prepare(self,r,player_position,Tools.Radius.glue_flask):
+   r.cooldown=spec.retry
+  else:
+   r.attack_left=spec.windup;r.attack_position=[player_position.x,player_position.y]
+   Guard.remember(r,player_position-position)
  var direction:=Vector2.ZERO
  if r.mode!='idle' and r.attack_left<=0 and r.call_left<=0 and not Guard.recovering(spec,r):
   var goal:=Vector2(r.last_known[0],r.last_known[1])
@@ -105,7 +116,7 @@ func _physics_process(dt):
    if not path.is_empty():direction=global_position.direction_to(path[0])
  if not spec.has("front_arc"):Guard.remember(r,direction)
  var separation:Vector2=arena.separation(self)
- var pace:=preload("res://scripts/world/maps/field_tools.gd").pace(arena,global_position)
+ var pace:=Tools.pace(arena,global_position)
  velocity=(direction*spec.speed+separation*40)*pace+push
  push=push.move_toward(Vector2.ZERO,500*dt)
  if r.mode!='idle':arena.telemetry.engaged+=1

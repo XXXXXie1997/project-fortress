@@ -73,6 +73,10 @@ static func mesh(id:String)->Mesh:
 		"arc","pulse":blocks=repeater(id=="arc")
 		"pavise":blocks=shield()
 		"stand":blocks=stand()
+	meshes[id]=voxel_mesh(blocks)
+	return meshes[id]
+
+static func voxel_mesh(blocks:Array)->Mesh:
 	var tool:=SurfaceTool.new()
 	tool.begin(Mesh.PRIMITIVE_TRIANGLES)
 	var unit:=BoxMesh.new().surface_get_arrays(0)
@@ -86,8 +90,7 @@ static func mesh(id:String)->Mesh:
 	mat.vertex_color_use_as_albedo=true
 	mat.roughness=.84
 	tool.set_material(mat)
-	meshes[id]=tool.commit()
-	return meshes[id]
+	return tool.commit()
 
 static func display_rack(stand_node:MeshInstance3D)->MeshInstance3D:
 	stand_node.mesh=mesh("stand")

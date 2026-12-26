@@ -89,6 +89,10 @@ func sync_map_enemies():
    var departed:Dictionary=state.expedition.get('maps',{}).get(loaded_map,{}).get('enemies',{})
    for enemy in targets:
     var saved:Dictionary=departed.get(enemy.enemy_id,{})
+    if saved.get("ai",{}).has("resin"):
+     saved.ai.erase("resin")
+     saved.ai.attack_left=0.
+     saved.ai.cooldown=enemy.spec.retry
     if enemy.spec.get('boss',false) and not saved.get('dead',false) and saved.has('ai'):
      enemy.reset_boss(saved.ai)
   for enemy in targets:enemy.process_mode=Node.PROCESS_MODE_DISABLED;enemy.hide();enemy.queue_free()
@@ -183,6 +187,9 @@ func hit(target:Node2D,damage:float,attack:Dictionary={},direction:Vector2=Vecto
  target.struck(Vector2(source[0],source[1]));target.push+=direction.normalized()*result.knockback
  target.set_meta('hp',record.vitals.hp)
  if record.vitals.hp<=0:
+  if record.has("resin"):
+   record.erase("resin")
+   record.attack_left=0.
   blood_layer().show_death(target.enemy_id,target.position)
   target.collision_layer=0;target.collision_mask=0
   var runtime:Dictionary=state.expedition.maps[state.expedition.map_id].enemies[target.enemy_id]

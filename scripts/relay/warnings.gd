@@ -5,7 +5,7 @@ const Ink=Color("09141af4")
 const Ice=Color("80e0dd")
 const Gold=Color("ffbd61")
 const Coral=Color("ff7053")
-enum Cue {NONE=-1, RAKE, SPORE, CALL, IMPACT}
+enum Cue {NONE=-1, RAKE, SPORE, CALL, IMPACT, RESIN}
 const Screen=Rect2(6,8,1268,704)
 var panels:Dictionary={}
 var occupied=preload("res://scripts/relay/coverage.gd").new()
@@ -62,6 +62,7 @@ func compact(desired:Vector2,extent:Vector2,taken:Array[Rect2])->Rect2:
 static func cue(actor,record:Dictionary)->int:
 	if record.call_left>0.:return Cue.CALL
 	if record.attack_left<=0.:return Cue.NONE
+	if actor.kind=="spitter":return Cue.RESIN
 	if actor.kind=="ranged":return Cue.SPORE
 	if actor.kind in ["boss","armored","pavise"]:return Cue.IMPACT
 	return Cue.RAKE
@@ -141,7 +142,15 @@ func draw(canvas:Control,actor,record:Dictionary,at:Vector2,zoom:float,bodies:Ar
 	var duration:float=actor.arena.ai_config.call_windup if calling else actor.spec.windup
 	var left:float=record.call_left if calling else record.attack_left
 	var progress:=1.-clampf(left/maxf(.001,duration),0.,1.)
-	canvas.draw_texture_rect_region(Alerts,Rect2(area.position+Vector2.ONE,Vector2(22,22)),Rect2(kind*22,0,22,22))
+	if kind==Cue.RESIN:
+		var tip:=area.position+Vector2(11.,3.)
+		for i in 8:
+			var radius:=float([1,2,3,4,5,5,4,2][i])
+			canvas.draw_rect(Rect2(tip+Vector2(-radius,i*2),Vector2(radius*2,2)),Gold)
+		canvas.draw_rect(Rect2(tip+Vector2(-3,8),Vector2(2,4)),Ink)
+		canvas.draw_rect(Rect2(tip+Vector2(-8,17),Vector2(16,2)),Gold)
+	else:
+		canvas.draw_texture_rect_region(Alerts,Rect2(area.position+Vector2.ONE,Vector2(22,22)),Rect2(kind*22,0,22,22))
 	var meter_origin:=Vector2(origin.x,area.position.y+4.)
 	canvas.draw_rect(Rect2(meter_origin,Vector2(width,4)),Color(tone,.22))
 	canvas.draw_rect(Rect2(meter_origin,Vector2(ceilf(width*progress),4)),tone)
@@ -152,6 +161,7 @@ func draw(canvas:Control,actor,record:Dictionary,at:Vector2,zoom:float,bodies:Ar
 			var k:=fposmod(phase+progress*2.,1.)
 			canvas.draw_arc(at,radius*(1.+k),0.,TAU,32,Color(Ice,1.-k),2.5)
 		return
+	if kind==Cue.RESIN:return
 	var normal:=facing(actor,record)
 	var angle:=normal.angle()
 	var arc:=.58 if kind==Cue.SPORE else 1.19

@@ -1,5 +1,6 @@
 extends RefCounted
 ## 选择只是本地预览。实际落点及尚未播出的声音与本次地图一起保存。
+const Resin=preload("res://scripts/world/enemies/resin_strip.gd")
 const THROW_RANGE:=320.
 const Delay:=.85
 const Types:=["rattle","light_stick","glue_flask"]
@@ -17,8 +18,11 @@ static func active_zones(arena)->Array:
 static func covers(arena,point:Vector2,kind:String)->bool:
 	for zone:Dictionary in active_zones(arena):
 		if zone.kind!=kind or zone.left>Lifetime[kind] or zone.left<=0.:continue
-		var center:=Vector2(zone.at[0],zone.at[1])
 		var p:GridProjection=arena.projection
+		if zone.has("strip_start"):
+			if Resin.inside(zone,p.world_to_logical(point)):return true
+			continue
+		var center:=Vector2(zone.at[0],zone.at[1])
 		if p.world_to_logical(center).distance_squared_to(p.world_to_logical(point))<=Radius[kind]*Radius[kind] and arena.clear_line(center,point,1):return true
 	return false
 
