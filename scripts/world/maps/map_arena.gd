@@ -37,11 +37,7 @@ func depart(map_id:String,spawn_id:String,night:=false,confirmed:=false)->bool:
  var next_rng:String=state.rng_state
  exploration.maps=catalog.duplicate(true)
  if night:
-  var rng:=RandomNumberGenerator.new();rng.state=int(state.rng_state)
-  for m in exploration.maps.values():
-   m.enemies.append_array(m.night_enemies)
-   if rng.randf()<0.7:m.containers[-1].loot.append({'definition_id':'catalyst','quantity':1})
-  next_rng=str(rng.state)
+  next_rng=preload('res://scripts/world/maps/night_catalog.gd').prepare(exploration.maps,next_rng)
  var ok:bool=cycle.begin_night(state,'explore',confirmed,map_id,spawn_id).ok if night else cycle.depart_day(state,map_id,spawn_id)
  if ok:
   state.rng_state=next_rng;player.inventory_movement_locked=false

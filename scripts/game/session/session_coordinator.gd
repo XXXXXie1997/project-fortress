@@ -116,12 +116,7 @@ func begin_night(mode: String, confirmed := false, map_id := "", spawn_id := "",
 	var prepare := func(trial: Dictionary) -> Dictionary:
 		if mode == "explore":
 			services.exploration.maps = Bundle.projected_maps()
-			var rng := RandomNumberGenerator.new()
-			rng.state = int(trial.rng_state)
-			for map: Dictionary in services.exploration.maps.values():
-				map.enemies.append_array(map.night_enemies)
-				if not map.containers.is_empty() and rng.randf() < 0.7: map.containers[-1].loot.append({"definition_id": "catalyst", "quantity": 1})
-			trial.rng_state = str(rng.state)
+			trial.rng_state = preload("res://scripts/world/maps/night_catalog.gd").prepare(services.exploration.maps, trial.rng_state)
 		var result: Dictionary = services.cycle.begin_night(trial, mode, confirmed, map_id, spawn_id, order, drive)
 		if result.ok:
 			if mode == "explore": trial.expedition.catalog = services.exploration.maps.duplicate(true)

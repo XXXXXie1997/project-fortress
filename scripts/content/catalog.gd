@@ -67,7 +67,9 @@ static func validate_references()->Array:
   if not definitions.has(id):errors.append('starting_equipment:'+id)
  for item in starting_loadout().supplies:
   if not definitions.has(item.definition_id):errors.append('starting_supply:'+str(item.definition_id))
- for map:Dictionary in maps().values():
+ var regions:=maps()
+ errors.append_array(preload("res://scripts/world/maps/night_catalog.gd").validate(regions))
+ for map:Dictionary in regions.values():
   _scan_loot(map,definitions,errors)
   for id in map.get('doors',{}).values():
    if not definitions.has(id):errors.append('door:'+id)
