@@ -283,10 +283,9 @@ func combat_marks(protect_bodies:=false,separate_prompt:=false):
 		draw_string(face,box.position+Vector2(36,22),caption,HORIZONTAL_ALIGNMENT_CENTER,width-42,text_size,Screen.ICE)
 		obstacles.append(box)
 	var handling=arena.player.handling
-	if handling!=null and not handling.impacts.events.is_empty():
-		if handling.notice_left>0.:
-			obstacles.append(Rect2(handling.notice_position(hero,256.),Vector2(256,36)))
-		handling.impacts.draw(self,zoom,bodies)
+	if handling!=null:
+		if handling.notice_left>0.:obstacles.append(handling.notice_rect(hero,factor))
+		if not handling.impacts.events.is_empty():handling.impacts.draw(self,zoom,bodies)
 
 func _draw():
 	pins.clear()

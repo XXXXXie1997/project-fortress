@@ -15,6 +15,16 @@ static func can_fit(base:Dictionary,id:String)->bool:
 	var b:Dictionary=base.buildings.get(id,{})
 	return b.get("type","")=="turret" and b.durability>0
 
+## A night trip ends at dawn. It cannot change the defense snapshot already in use.
+static func usage(base:Dictionary,night:bool)->String:
+	var damaged:=false
+	for id:String in base.buildings:
+		if can_fit(base,id):
+			return "下个黄昏才能装到炮塔。" if night else "黄昏装到炮塔，打得快也更费电。"
+		if base.buildings[id].type=="turret":damaged=true
+	var need:="先修好炮塔" if damaged else "先建一座炮塔"
+	return need+("，下个黄昏再装。" if night else "，黄昏再装。")
+
 static func offer(s:Dictionary,id:String)->Dictionary:
 	if not can_fit(s.base,id):return {}
 	var part:=available(s)

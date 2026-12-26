@@ -17,7 +17,7 @@ func inspect_chart():
 			await frames(5)
 			assert(chart.area=="armory" and chart.start=="roof_camp" and chart.entry_position!=first)
 			assert(chart.exit_position==chart.at(region.points.escape.position))
-			assert(button.tooltip_text.contains("驱动匣"))
+			assert(button.tooltip_text.contains("驱动匣") and button.tooltip_text.contains("费电"))
 			await press(button)
 			await mounted()
 			return
@@ -91,5 +91,8 @@ func run():
 	await inspect_chart()
 	await inspect_hud()
 	await inspect_wiring()
+	shell.show_departures(true)
+	await frames(10)
+	assert(shell.rows.find_children("*","Button",true,false).any(func(b):return b.tooltip_text.contains("驱动匣") and b.tooltip_text.contains("下个黄昏")))
 	print("DISPATCH_PASS ",root.size)
 	shell.request_exit()

@@ -25,7 +25,7 @@ func graybox():
 const Winch=preload("res://scripts/world/maps/shutter.gd")
 const Tools=preload("res://scripts/world/maps/field_tools.gd")
 func press_choice(label:String):
-	for child in shell.rows.get_children():
+	for child in shell.rows.find_children("*","Button",true,false):
 		if child is Button and child.text.begins_with(label):
 			assert(child.visible)
 			child.pressed.emit()

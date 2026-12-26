@@ -354,6 +354,11 @@ static func notice_position(foot:Vector2,width:float) -> Vector2:
 	var x:=clampf(foot.x-width*.5,311.,969.-width)
 	return Vector2(x,foot.y-116. if foot.y>=252. else foot.y+27.).round()
 
+func notice_rect(foot:Vector2,factor:float)->Rect2:
+	var px:=maxi(17,ceili(10./factor))
+	var width:=ceilf(Screen.headline().get_string_size(feedback,HORIZONTAL_ALIGNMENT_LEFT,-1,px).x)+26.
+	return Rect2(notice_position(foot,width),Vector2(width,36))
+
 func tick_mark(center:Vector2,axis:Vector2,gap:float,length:float,color:Color,weight:=2.):
 	var start:=center+axis*gap
 	var end:=start+axis*length
@@ -447,8 +452,9 @@ func _draw() -> void:
 	if notice_left <= 0: return
 	var font := Screen.headline()
 	var text_size := maxi(17,ceili(10./factor))
-	var width := ceilf(font.get_string_size(feedback,HORIZONTAL_ALIGNMENT_LEFT,-1,text_size).x)+26.
-	var origin := notice_position(foot,width)
+	var notice:=notice_rect(foot,factor)
+	var origin:=notice.position
+	var width:=notice.size.x
 	var alpha := minf(1.,notice_left*9.)
-	draw_rect(Rect2(origin,Vector2(width,36)),Color(INK,alpha*.92))
+	draw_rect(notice,Color(INK,alpha*.92))
 	draw_string(font,origin+Vector2(0,24),feedback,HORIZONTAL_ALIGNMENT_CENTER,width,text_size,Color(ALERT if warning else Screen.PAPER,alpha))

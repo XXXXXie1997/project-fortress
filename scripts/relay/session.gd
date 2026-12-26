@@ -8,6 +8,7 @@ var new_button: Button
 var retry_button: Button
 var slot_info: Array[Dictionary] = []
 var pause_origin := false
+var winch_active := false
 var field_alert := preload("res://scripts/relay/field_alert.gd").new()
 var phase_note: Label
 var note_time := 0.0
@@ -151,6 +152,9 @@ func _process(delta: float) -> void:
 		var warned:bool = is_instance_valid(arena) and arena is BaseArena and arena.hud.loss_warning.visible
 		phase_note.position = Vector2(385,136 if warned else 92) * panel.scale.x
 	var anchor := Vector2(82,285) if overlay_mode == "start" else ((curtain.size-panel.size)*0.5).round()
+	if winch_active:
+		anchor.x+=79.
+		anchor.y=curtain.size.y-panel.size.y-25.
 	panel.position = anchor * panel.scale.x
 	field_alert.sync(self,delta)
 
@@ -400,7 +404,15 @@ func show_loading_error_menu() -> void:
 		arena = null
 	show_start()
 
+func fit_winch(up:Button,salvage:Button,leave:Button,room:String):
+	winch_active=true
+	# Keep the curtain as an input shield, without hiding the live encounter.
+	curtain.self_modulate.a=0.
+	preload("res://scripts/relay/winch_controls.gd").new().fit(self,up,salvage,leave,room)
+
 func clear(title: String, width := 540) -> void:
+	winch_active=false
+	curtain.self_modulate.a=1.
 	showing_contact = false
 	panel.theme = preload("res://scripts/ui/keeper_theme.gd").get_theme()
 	panel.texture_filter = CanvasItem.TEXTURE_FILTER_NEAREST
@@ -819,7 +831,7 @@ func show_departures(night: bool) -> void:
 				else: report({"reason":"此地点暂时不可用"}))
 			if id=="armory":
 				pick.icon=preload("res://scripts/relay/supplies.gd").icon("shutter")
-				pick.tooltip_text="工坊卷门还能用。拆下驱动匣，今晚能让一座炮塔打得更快。"
+				pick.tooltip_text="工坊卷门可拆驱动匣。"+preload("res://scripts/base/turret_drive.gd").usage(state.base,night)
 			if grouped:
 				pick.reparent(row,false)
 				chart.link(pick,id,point,not goals.is_empty())
