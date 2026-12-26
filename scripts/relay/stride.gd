@@ -5,6 +5,10 @@ const HIP_Y:=.625
 const ANKLE_Y:=.125
 const WAIST:=Vector3(0,.685,0)
 const TURN_START:=.66
+const Contacts=preload("res://scripts/relay/foot_contacts.gd")
+var feet:Contacts
+var evading:=false
+var fallen:=0.
 var initialized:=false
 var heading:=0.
 var hips_yaw:=0.
@@ -84,6 +88,7 @@ func orient(fig,face:Vector2,travel:Vector2,speed:float,dt:float,locked:bool):
 		hips_yaw=rotate_toward(hips_yaw,target,dt*(8.6 if moving else 10.))
 	# A hard turn may need a catch-up step even during a short attack.
 	var twist:=clampf(angle_difference(heading,hips_yaw),-1.34,1.34)
+	if ground_speed>=0. and not moving:twist=angle_difference(heading,hips_yaw)
 	hips_yaw=heading+twist
 	var local:=travel.rotated(hips_yaw-desired) if moving else Vector2.ZERO
 	drive=drive.lerp(local,1.-exp(-dt*(19. if moving else 12.)))
@@ -93,7 +98,7 @@ func orient(fig,face:Vector2,travel:Vector2,speed:float,dt:float,locked:bool):
 	run_lowering=move_toward(run_lowering,0. if braced else run,dt*9.)
 	breath=fmod(breath+dt*(2.22+1.65*run),TAU)
 
-func ankle(fig,i:int,t:float,twist:float)->float:
+func ankle(fig,i:int,t:float)->float:
 	var side:=1. if i else -1.
 	var forward:=drive.y
 	var back:=maxf(-forward,0.)
@@ -119,49 +124,59 @@ func ankle(fig,i:int,t:float,twist:float)->float:
 	var boot:MeshInstance3D=fig.boots[i]
 	boot.rotation=Vector3(toe,side*.075+drive.x*.19*amount+turn_step*arc*.37,0.)
 	boot.position=Vector3(x,ANKLE_Y+height,z)
-	# 骨盆摆动不应带着靴子在地面画弧。
-	if ground_speed>=0.:
-		boot.position=boot.position.rotated(Vector3.UP,-twist)
-		boot.rotation.y-=twist
 	var dx:=boot.position.x-side*.094
 	return boot.position.y+sqrt(maxf(0.,.25-dx*dx-boot.position.z*boot.position.z))-HIP_Y
 
 func animate(fig,face:Vector2,travel:Vector2,speed:float,dt:float,crouch:float,locked:bool):
 	orient(fig,face,travel,speed,dt,locked)
 	var amount:=minf(1.,pace)
-	# 慢走缩短步幅，跑动拉开步幅。起步和停步仍延续同一条步相。
-	var back:=maxf(-drive.y,0.)
-	reach=amount*(.279+.048*run-.033*back+.022*depth+.014*run*depth)
-	var cadence:=sqrt(amount)*(10.65+run*4.32+absf(drive.x)*1.18+back*.76+depth*1.84)
-	stance=.5
-	# 支撑段扫过两倍步幅，时长由地面速度决定。高速时缩短着地时间。
-	if ground_speed>0. and pace>.04:
-		var rate:=clampf(ground_speed/fig.scale.z,.01,10.)
-		stance=clampf(2.*reach*cadence/(TAU*rate),.25,.5)
-		cadence=clampf(stance*TAU*rate/(2.*reach),6.,22.)
-	fig.phase=fposmod(fig.phase+dt*maxf(cadence,pivot*16.),TAU)
-	var cycle:float=fig.phase/TAU
-	var cross_step:=cos(fig.phase)
+	var simulated:=ground_speed>=0.
 	var path_twist:=1.-.54*absf(drive.x)
-	var twist:=cross_step*amount*(.123+.063*run)*drive.y*path_twist
-	var left:=ankle(fig,0,cycle,twist)
-	var right:=ankle(fig,1,fposmod(cycle+.5,1.),twist)
-	var transfer:=sin(fig.phase)
-	var contact:=cross_step*cross_step
 	var shift:=amount+.58*pivot
-	var load:=sin(fig.phase*2.-.36)*.5+.5
-	var compression:float=minf(left,right)-crouch-.014-.018*shift*load-.035*reach_weight-.022*follow
-	var lift:=clampf(compression-.018*carry-.023*focus,-.31,0.)
+	var lift:=0.
+	var transfer:=0.
+	var twist:=0.
+	if simulated:
+		if not feet:feet=Contacts.new()
+		var path:=Vector3(travel.x,0.,travel.y).rotated(Vector3.UP,atan2(face.x,face.y))
+		twist=cos(fig.phase-.27)*amount*(.103+.052*run)*drive.y*path_twist
+		twist+=.123*reach_weight-.27*follow+.053*recover
+		feet.update(fig,self,path,dt,crouch,twist)
+		lift=feet.lift
+		transfer=feet.transfer
+	else:
+		# Residents without a ground speed feed retain their in-place cycle.
+		var back:=maxf(-drive.y,0.)
+		reach=amount*(.279+.048*run-.033*back+.022*depth+.014*run*depth)
+		var cadence:=sqrt(amount)*(10.65+run*4.32+absf(drive.x)*1.18+back*.76+depth*1.84)
+		stance=.5
+		fig.phase=fposmod(fig.phase+dt*maxf(cadence,pivot*16.),TAU)
+		var cycle:float=fig.phase/TAU
+		twist=cos(fig.phase)*amount*(.123+.063*run)*drive.y*path_twist
+		var left:=ankle(fig,0,cycle)
+		var right:=ankle(fig,1,fposmod(cycle+.5,1.))
+		transfer=sin(fig.phase)
+		var load:=sin(fig.phase*2.-.36)*.5+.5
+		var compression:float=minf(left,right)-crouch-.014-.018*shift*load-.035*reach_weight-.022*follow
+		lift=clampf(compression-.018*carry-.023*focus,-.31,0.)
+		fig.hips.position.y=.7+lift
+		fig.hips.rotation.z=transfer*shift*.083-.039*follow
+	var cross_step:=cos(fig.phase)
+	var contact:=cross_step*cross_step
 	fig.lower.rotation.y=angle_difference(heading,hips_yaw)+twist
-	fig.hips.position.y=.7+lift
-	fig.hips.rotation.z=transfer*shift*.083-.039*follow
 	for i in 2:
+		if fallen>0.:
+			# 失去支撑后，左膝先收起，右腿向外滑开。靴底不再锁定直立时的足印。
+			var boot:MeshInstance3D=fig.boots[i]
+			var rest:=Vector3(.215,.16,-.103) if i else Vector3(-.162,.338,-.079)
+			boot.position=boot.position.lerp(rest,fallen)
+			boot.rotation.y=lerp_angle(boot.rotation.y,.77 if i else -.29,fallen)
 		fig.bend_leg(i,lift)
 	# The spine pivots at the belt. Shoulder counter-rotation and load
 	# transfer remain visible even when both hands are on the carried prop.
 	var side_bend:float=drive.x*amount*(.12+.065*run)
 	var lean:float=drive.y*amount*(.076+.154*run)
-	var weight:=transfer*shift
+	var weight:=transfer if simulated else transfer*shift
 	# Fade the shoulder offset on a cross-body step so the spine does not
 	# twist through the belt. The planted feet still turn on their own clock.
 	var across:=smoothstep(-1.12,-.36,fig.lower.rotation.y)
@@ -176,12 +191,26 @@ func animate(fig,face:Vector2,travel:Vector2,speed:float,dt:float,crouch:float,l
 	pitch+=.13*reach_weight+.076*follow-.047*recover
 	yaw+=.12*reach_weight-.55*follow+.075*recover
 	bank+=.086*follow-.052*reach_weight
+	if simulated:
+		# 足部在下层稳住，腰带重心由胸廓承接。倒退时屈膝，不仰面走路。
+		pitch=.074+.068*carry+.082*focus+.17*run+.063*maxf(0.,drive.y)*amount
+		pitch+=.092*feet.push_off-.073*feet.braking+.018*inhale+.035*shoulder_beat*(1.-focus)
+		pitch+=.184*reach_weight+.092*follow-.065*recover
+		yaw+=.095*reach_weight-.086*follow-.084*run
+		bank=.044*carry-.071*weight-side_bend*.76-turn*.088+.112*follow-.068*reach_weight
 	var spine:Node3D=fig.upper
 	spine.rotation=Vector3(pitch,yaw,bank)
 	var center:=Vector3(-weight*.036-.028*follow,lift+.009*inhale,.036*reach_weight-.013*recover)
+	if simulated:
+		center=feet.shift.rotated(Vector3.UP,angle_difference(heading,hips_yaw))
+		center.y=lift+.009*inhale
 	spine.position=center+WAIST-spine.basis*WAIST
 	fig.head.basis=spine.basis.transposed()*Basis.from_euler(Vector3(pitch*.55,gaze+.2*(yaw-angle),bank*.38-.112*focus))
 	fig.head.position=Vector3(0,1.142,0)+spine.basis.transposed()*Vector3(.022*focus,-.026*focus,.044*focus)
+	if simulated:
+		var balance:=clampf(.045*amount+.029*run,0.,.08)
+		fig.head.position+=spine.basis.transposed()*Vector3(-.016*weight,balance-.015*focus,.022*amount)
+		fig.head.basis=spine.basis.transposed()*Basis.from_euler(Vector3(.061+.24*pitch,gaze+.13*(yaw-angle),.28*bank-.112*focus))
 	push=shoulder_beat*drive.y
 	sway=weight
 	for i in 2:
@@ -191,5 +220,17 @@ func animate(fig,face:Vector2,travel:Vector2,speed:float,dt:float,crouch:float,l
 		var pump:=push*side+.053*inhale
 		if i==0:pump+=.76*reach_weight-.76*follow+.19*recover
 		arm.rotation=Vector3(.12+pump*(.53+.38*run),0.,side*.078+drive.x*cross_step*amount*.17)
+		if simulated:
+			arm.rotation.x-=.24+.31*run
+			arm.rotation.z+=side*(.065+.14*run)
+			if i==0:
+				arm.rotation.x+=.43*reach_weight-.67*follow
+				arm.rotation.z-=.32*reach_weight+.19*follow
+		if fallen>0.:
+			var rest:=Vector3(.14,0.,1.) if i else Vector3(-.35,0.,-.48)
+			arm.rotation=arm.rotation.lerp(rest,fallen)
 		elbow.position=arm.transform*(Vector3.DOWN*.25)
 		elbow.rotation=Vector3(arm.rotation.x-.37-.65*run-.21*absf(pump)-.35*follow,0.,arm.rotation.z)
+		if fallen>0.:
+			var rest:=Vector3(.037,0.,1.46) if i else Vector3(-1.12,0.,.71)
+			elbow.rotation=elbow.rotation.lerp(rest,fallen)

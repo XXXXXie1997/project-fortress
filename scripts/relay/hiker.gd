@@ -98,7 +98,7 @@ func bend_leg(i:int,lift:float):
 	var side:=1. if i else -1.
 	var ankle:=boots[i].position
 	var thigh:=legs[i]
-	thigh.position.y=.625+lift
+	thigh.position=Vector3(side*.094+hips.position.x,.625+lift,hips.position.z)
 	# A planted dodge can lower the belt while the other boot is mid-swing.
 	# Limit the lifted foot before the knee folds past its minimum reach.
 	ankle.y=minf(ankle.y,thigh.position.y-.105)

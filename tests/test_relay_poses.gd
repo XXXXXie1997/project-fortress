@@ -108,6 +108,9 @@ func interruptions():
 	await pulse(KEY_R)
 	await frames(3)
 	assert(crew.roll==0. and crew.cell.visible and not crew.prints[0].visible)
+	var palm:Vector3=stage.hero.sleeves[0].global_transform*crew.Figure.PALM
+	var cell_grip:Vector3=crew.cell.global_transform*Vector3(-.019,-.054,0.)
+	assert(palm.distance_to(cell_grip)<.001)
 	await snapshot("charge")
 	await pulse(KEY_E)
 	assert(not crew.cell.visible and not state.player.combat.charging)
@@ -204,10 +207,14 @@ func reactions():
 	await snapshot("fall")
 	await frames(20)
 	assert(crew.fall==1. and not crew.carried.visible)
+	assert(absf(stage.hero.boots[0].position.y-stage.hero.boots[1].position.y)>.11)
+	assert(stage.shadow.scale.z>1.9)
+	assert(stage.shadow.position.distance_to(stage.hero.position)>.5)
 	await snapshot("down")
 	state.player.vitals.hp=original
 	await frames(22)
 	assert(crew.fall==0. and crew.carried.visible)
+	assert(stage.shadow.scale.is_equal_approx(Vector3.ONE) and stage.hero.gait.fallen==0.)
 	scene.process_mode=Node.PROCESS_MODE_INHERIT
 	a.process_mode=Node.PROCESS_MODE_INHERIT
 	await frames(4)

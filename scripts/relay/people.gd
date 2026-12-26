@@ -25,6 +25,7 @@ var roll:=0.
 var hit:=0.
 var cooldown:=0.
 var recoil:=0.
+var charge_hand:=0.
 var strike_duration:=0.
 var trail=preload("res://scripts/relay/swing_trail.gd").new()
 var health:=0.
@@ -176,29 +177,50 @@ func update_hero(dt:float):
 	roll=move_toward(roll,1. if visual.dodging and hp>0. else 0.,dt*12.)
 	# The diamond projection covers twice the ground along the screen Y axis.
 	var walk:=direction(velocity)
+	hero.gait.evading=visual.dodging
 	hero.gait.ground_speed=walk.length()/stage.projection.logical_cell if not visual.dodging else 0.
 	var depth:=walk.length()*sqrt(2.)/maxf(.001,velocity.length())-1.
 	hero.gait.depth=lerpf(hero.gait.depth,clampf(depth,0.,1.),1.-exp(-dt*17.))
 	var forward:=walk.normalized()
 	var travel:=Vector2(-face.cross(forward),face.dot(forward))
 	hero.gait.hold(gear>=0 and not close and hp>0.,arena.state.player.combat.aiming,visual.charging or visual.dodging,dt)
-	hero.aim(face if fall==0. else Vector2.ZERO,stride*(1.-fall),dt,travel,roll*.19,recoil>(.55 if close else 0.) or arena.state.player.combat.aiming)
-	hero.react(roll*.33-hit*.19)
-	if visual.charging:hero.head.rotation.x+=.23
-	var down:=smoothstep(0.,1.,fall)
+	# 握枪的肩先承受后坐，充能时视线跟随左手。换武器清掉上一把的动作。
+	if changed or close or hp<=0.:charge_hand=0.
+	else:charge_hand=move_toward(charge_hand,1. if visual.charging else 0.,dt*7.5)
+	var down:=smoothstep(.15,1.,fall)
+	hero.gait.fallen=down
+	var collapse:=sin(PI*fall)
+	var crouch:=maxf(roll*.19,collapse*.18)
+	hero.aim(face if fall==0. else Vector2.ZERO,stride*(1.-fall),dt,travel,crouch,recoil>(.55 if close else 0.) or arena.state.player.combat.aiming)
+	var shove:=0. if close else recoil*recoil*.053
+	hero.react(roll*.33-hit*.19-shove+.24*collapse)
+	hero.head.rotation.x+=.23*charge_hand+.14*collapse
 	hero.rotation.x=-1.51*down
 	# The stage sets the foot anchor on every frame, including during recovery.
-	hero.position.y+=down*.19
+	hero.position.y+=down*.218
+	# 地面投影从靴底移到背部，按身体朝向拉长。只调整此角色实例。
+	var shade:MeshInstance3D=stage.shadow
+	shade.position+=Vector3.FORWARD.rotated(Vector3.UP,hero.rotation.y)*(.58*down)
+	shade.rotation.y=hero.rotation.y if down>0. else 0.
+	shade.scale=Vector3(1.,1.,1.+down*1.12)
 	carried.visible=gear>=0 and hp>0.
 	cell.visible=carried.visible and not close and visual.charging
 	socket.visible=carried.visible and not close and visual.attachment.visible
 	if not carried.visible:return
 	carried.mesh=gear_mesh(item.definition_id,gear)
 	var kick:=0. if close else recoil*.139
-	pose_gear(hero,carried,close,kick,roll,visual.charging)
-	if cell.visible:
-		cell.position=Vector3(-.124,.879,.288)
-		hero.grasp(0,cell.position+Vector3(-.019,-.054,0))
+	pose_gear(hero,carried,close,kick,roll,charge_hand>0.)
+	if charge_hand>0.:
+		# 从护木下方撤手，经过腰侧，再托住电芯。松开时沿原路径回握。
+		var progress:=smoothstep(0.,1.,charge_hand)
+		var palm:Vector3=carried.transform*GRIPS[0]
+		var port:Vector3=carried.transform*Vector3(-.056,-.167,.055)
+		var goal:=palm.lerp(port,progress)+Vector3(-.125,-.114,-.104)*sin(PI*progress)
+		var shoulder:Vector3=hero.arms[0].position
+		goal=shoulder+(goal-shoulder).limit_length(.25+Figure.PALM.length()-.002)
+		hero.grasp(0,goal)
+		cell.basis=carried.basis
+		cell.position=goal+cell.basis*Vector3(.019,.054,0.)
 	if socket.visible:
 		socket.position=carried.transform*Vector3(0,.108,.166)
 		socket.basis=carried.basis
@@ -214,10 +236,10 @@ func pose_gear(fig,item:MeshInstance3D,close:bool,kick:=0.,dodge:=0.,charging:=f
 		var settle:float=fig.gait.recover
 		swing*=1.-maxf(extend,cross)
 		item.position=Vector3(.236,.894-.062*swing,.286-.128*swing)
-		item.position+=Vector3(-.061,.123,.16)*extend+Vector3(-.279,-.056,-.052)*cross
+		item.position+=Vector3(-.057,.13,.184)*extend+Vector3(-.324,-.076,-.006)*cross
 		item.position+=Vector3(.084,-.068,-.085)*settle+Vector3(-.21,.066,.06)*kick
 		item.rotation=Vector3(-.29+swing*.47,.21,.085+weight*.094)
-		item.rotation+=Vector3(-.28,-.32,-.15)*extend+Vector3(.48,-1.12,-.56)*cross
+		item.rotation+=Vector3(-.40,-.27,-.25)*extend+Vector3(.64,-1.27,-.71)*cross
 		item.rotation+=Vector3(.21,.37,.19)*settle-Vector3(.42,1.,0.)*kick
 		var shoulder:Vector3=fig.arms[1].position
 		item.position=shoulder+(item.position-shoulder).limit_length(.25+Figure.PALM.length()-.001)
@@ -229,10 +251,10 @@ func pose_gear(fig,item:MeshInstance3D,close:bool,kick:=0.,dodge:=0.,charging:=f
 		var rest:float=maxf(maxf(fig.gait.tuck,dodge),fig.gait.run_lowering*.65)
 		var inverse:Basis=fig.upper.basis.transposed()
 		# Recoil only animates the current pose. Only aim can raise it.
-		var offset:=Vector3(.121+.013*weight,-.201+.018*swing,.244-.016*swing)
-		offset+=Vector3(.012,-.03,-.024)*rest
+		var offset:=Vector3(.121+.014*weight,-.201+.014*swing,.244-.023*swing)
+		offset+=Vector3(.019,-.047,-.042)*rest
 		offset+=Vector3(0.,.04,-.29)*kick
-		var tilt:=Vector3(.022*(1.-focus)+.44*rest-kick-.03*swing,-.54*rest,weight*.048)
+		var tilt:=Vector3(.022*(1.-focus)+.64*rest-kick-.037*swing,-.74*rest,weight*.051)
 		item.basis=inverse*Basis.from_euler(tilt)
 		var low:=Vector3(0.,1.056,0.)+inverse*offset
 		var rear:=Vector3(0.,0.,item.mesh.get_aabb().position.z)
