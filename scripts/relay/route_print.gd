@@ -11,6 +11,7 @@ var area:String
 var number:int
 var compact:bool
 var jobs:bool
+var has_drop:=false
 var lit:=false
 var ink:Color
 var sky:Color
@@ -172,6 +173,8 @@ func _draw():
 	# The stamp shares its number with the paper map even when missions reorder the list.
 	draw_rect(Rect2(9,y,36,23),Paper.Stamp if lit else Charcoal)
 	draw_string(Screen.headline(),Vector2(15,y+18),"%02d"%number,HORIZONTAL_ALIGNMENT_LEFT,-1,17,Light)
+	if has_drop:
+		Paper.pin(self,Vector2(w+6,y+9),"death",true,1.2)
 	if jobs:
 		Paper.pin(self,Vector2(w+7,y+56),"objective",true,1.25)
 	if compact:return

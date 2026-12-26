@@ -1,5 +1,6 @@
 extends Control
 ## Live base readouts. They read the same inventory and HUD bindings as the session.
+const Bags=preload("res://scripts/relay/recovery_bags.gd")
 const Signals=preload("res://scripts/relay/signals.gd")
 var markers
 var rig=preload("res://scripts/relay/rig_hud.gd").new()
@@ -67,10 +68,13 @@ static func return_notice(world) -> String:
 		id="death_%d"%s.expedition.id
 	var bag:Dictionary=s.world.exploration.death_bags.get(id,{})
 	if bag.is_empty() or s.phase=="night" or bag.expires_day<=s.day: return ""
-	if world.inventory.items_in(s,id).is_empty():return "探索失败    /    随身背包为空，未掉落物品"
+	var drop:=Bags.inspect(s,id,bag.map_id)
+	if drop.is_empty():return "探索失败    /    随身背包为空，未掉落物品"
 	var maps:Dictionary=world.session_context.coordinator.services.exploration.maps
 	var place:String=Guide.Areas.get(bag.map_id,maps.get(bag.map_id,{}).get("title","野外"))
-	return "遗物袋留在%s    /    第 %d 天清晨消失    /    到达后按 M 定位"%[place,bag.expires_day]
+	var cargo:=" · "+Bags.summary(drop)
+	if cargo.length()>13:cargo=" · %d 种物品"%drop.types.size()
+	return "%s遗物袋%s / 第 %d 天清晨消失 / 进图按 M"%[place,cargo,bag.expires_day]
 
 # Quick bindings are definition IDs. Sum each bag stack once, including
 # duplicates, without reading back the previous frame's hidden label text.

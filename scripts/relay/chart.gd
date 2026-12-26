@@ -14,6 +14,7 @@ const Danger=Color("fa856c")
 const Tones={"spawn":Color("ddd6a7"),"extraction":Color("8ceaab"),"exit":Gold,"locked":Dim,
 	"travel":Ice,"objective":Color("ffd552"),"death":Danger}
 const Type={"spawn":"出发","extraction":"撤离","travel":"传送","exit":"出口","objective":"任务","death":"遗物"}
+const Bags=preload("res://scripts/relay/recovery_bags.gd")
 const Sample=preload("res://scripts/game/session/freight_sample.gd")
 const Names={"suburbs":"城郊","armory":"武器库","city":"废弃城区"}
 const MaxRows=9
@@ -168,10 +169,12 @@ func select_route(point:Vector2):
 		var hit_row:bool=row>=0 and row<label_rects.size() and label_rects[row].has_point(point)
 		if not hit_badge and not hit_row:continue
 		if entry.kind=="extraction":home_path.toggle(territory)
+		elif entry.kind=="death":home_path.toggle_drop(territory,arena.state,entry.id)
 		elif entry.has("objective"):home_path.toggle_job(territory,entry)
 		return
 
 func route_color()->Color:
+	if home_path.order==home_path.DROP:return Tones.death
 	return Tones.extraction if home_path.objective.is_empty() else Tones.objective
 
 func text_at(where:Vector2,content:String,color:=Paper,px:=16,bold:=false,width:=-1.,align:=HORIZONTAL_ALIGNMENT_LEFT):
@@ -227,13 +230,26 @@ func read_markers():
 		mark_story(driver.id,arena.projection.project_array(driver.logical_position),"维修坪·林秋","交谈")
 	for key in world.death_bags:
 		var bag:Dictionary=world.death_bags[key]
-		if bag.map_id!=id:continue
-		var days:=maxi(0,int(bag.expires_day)-int(arena.state.day))
-		var empty:bool=expanded and arena.inventory.items_in(arena.state,bag.container_id).is_empty()
+		if bag.map_id!=id or bag.expires_day<=arena.state.day:continue
+		var days:=int(bag.expires_day)-int(arena.state.day)
+		var empty:=not Bags.has_cargo(arena.state,key,id)
+		if empty and not expanded:continue
 		var title:="遗物袋已空" if empty else "遗物袋"
 		if expanded and Sample.in_drop(arena.state,key):title="遗物袋 · 报站钟"
 		mark(key,"death",bag.position,title,"剩 %d 天"%days)
-		if empty:labels.back().color=Dim
+		if empty:
+			labels.back().color=Dim
+		else:
+			var entry:Dictionary=labels.back()
+			entry.order=home_path.DROP
+			entry.active=home_path.follows(entry)
+			if expanded:
+				var data:=Bags.inspect(arena.state,key,id)
+				if not data.is_empty():
+					entry.text=Bags.summary(data)
+					var first_name:=Bags.Catalog.item_name(data.types[0])
+					if title=="遗物袋":
+						entry.summary="遗物袋 · "+first_name if first_name.length()<=3 else first_name
 	for kind in ["extraction","exit","spawn","travel"]:
 		for key in territory.points:
 			var p:Dictionary=territory.points[key]
@@ -315,7 +331,9 @@ func draw_mini():
 		text_at(Vector2(12,151),Names[territory.id],Paper,17,true)
 	else:
 		var returning:bool=home_path.objective.is_empty()
-		RoutePaper.pin(self,Vector2(19,145),"extraction" if returning else "objective",true)
+		var kind:="extraction" if returning else "objective"
+		if home_path.order==home_path.DROP:kind="death"
+		RoutePaper.pin(self,Vector2(19,145),kind,true)
 		var destination:String="撤离回基地" if returning else home_path.title
 		if home_path.objective.get("id")==Guide.Road.DRIVER:destination="找林秋"
 		text_at(Vector2(36,151),destination if not home_path.points.is_empty() else "暂时无法指路",route_color(),17,true,146)
@@ -365,7 +383,7 @@ func draw_index():
 	draw_rect(Rect2(863,76,66,3),Ice)
 	text_at(Vector2(880,115),"地点索引",Paper,21,true)
 	var n:=labels.size()
-	if labels.any(func(e):return e.has("objective")):
+	if labels.any(func(e):return e.has("objective") or e.get("order",-1)==home_path.DROP):
 		text_at(Vector2(992,115),"点击指路",Gold,16,true)
 	var visible_count:=mini(n,row_limit())
 	first=clampi(first,0,n-visible_count)
@@ -381,13 +399,13 @@ func draw_index():
 		var area:Rect2=label_rects[i]
 		var y:=area.position.y+20.
 		draw_rect(area,Color("2d4850") if rank==hover else Color("1a3039") if i%2==0 else Color("172a33"))
-		if entry.has("order") and entry.order==home_path.order:draw_rect(area,entry.color,false,2.)
+		if home_path.follows(entry):draw_rect(area,entry.color,false,2.)
 		if entry.get("active",false):
 			draw_rect(area,Color("f5bd5517"))
 			draw_rect(Rect2(area.position,Vector2(3,40)),entry.color)
 		text_at(Vector2(886,y+6),"%02d"%(rank+1),Dim,15,true)
 		glyph(Vector2(932,y),entry.icon)
-		text_at(Vector2(956,y+7),entry.title,Paper,17,true,169)
+		text_at(Vector2(956,y+7),entry.get("summary",entry.title),Paper,17,true,169)
 		text_at(Vector2(1124,y+7),entry.tag,entry.color,15,true,100,HORIZONTAL_ALIGNMENT_RIGHT)
 	if not recommended_regions.is_empty():
 		var top:=604-29*recommended_regions.size()
@@ -402,7 +420,7 @@ func draw_index():
 		else:
 			var mark_pos:Vector2=(labels[hover].point-chart_area.position)/chart_area.size
 			var address:="ABCDE"[clampi(int(mark_pos.x*5.),0,4)]+str(1+clampi(int(mark_pos.y*4.),0,3))
-			text_at(Vector2(881,576),address+"    /    "+labels[hover].text,Ice,16,true)
+			text_at(Vector2(881,576),address+"  /  "+labels[hover].text,Ice,16,true,348)
 		text_at(Vector2(881,604),"白色箭头表示你的位置和朝向",Dim)
 
 func place_badges():

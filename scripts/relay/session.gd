@@ -9,6 +9,7 @@ var retry_button: Button
 var slot_info: Array[Dictionary] = []
 var pause_origin := false
 var winch_active := false
+var marked_drop:=""
 var field_alert := preload("res://scripts/relay/field_alert.gd").new()
 var phase_note: Label
 var note_time := 0.0
@@ -69,6 +70,12 @@ func mount_current() -> void:
 	if not arena.is_inside_tree() or arena.is_queued_for_deletion(): return
 	if not arena.session_context.ready or not is_instance_valid(arena.player): return
 	var actor = arena.player
+	var route:=marked_drop
+	marked_drop=""
+	if coordinator.state.session.location=="exploration" and not route.is_empty():
+		var trip:Dictionary=coordinator.state.expedition
+		if trip.get("active",false) and is_instance_valid(arena.hud.navigator):
+			arena.hud.navigator.home_path.toggle_drop(arena.catalog[trip.map_id],coordinator.state,route)
 	if actor.handling != null: return
 	actor.progression_panel.presentation = preload("res://scripts/relay/progress.gd").new(actor.progression_panel)
 	var layer := CanvasLayer.new()
@@ -313,6 +320,7 @@ func show_failure() -> void:
 
 func cancel_overlay() -> void:
 	if writing or exiting: return
+	marked_drop=""
 	match overlay_mode:
 		"confirm": show_start()
 		"exit": show_pause()
@@ -754,6 +762,7 @@ func prepare_supplies(job:Dictionary,night:bool,page:int) -> void:
 	journal.open_delivery(quote,show_departures.bind(night))
 
 func show_departures(night: bool) -> void:
+	marked_drop=""
 	const LoadView=preload("res://scripts/relay/departure_load.gd")
 	overlay_mode = "stage"
 	clear("夜间探索" if night else "白天出发",1212)
@@ -826,9 +835,13 @@ func show_departures(night: bool) -> void:
 		for point: String in state.world.exploration.spawns[id]:
 			var start:String=map.points[point].get("label",point)
 			var pick := button(start if grouped else "%s   /   %s" % [map.title,start], func():
+				if not is_instance_valid(chart) or not chart.is_visible_in_tree() or mount_queued or mounting:return
+				marked_drop=chart.take_mark(id)
 				if night: confirm_night("explore", id, point)
 				elif coordinator.depart(id, point).ok: queue_mount()
-				else: report({"reason":"此地点暂时不可用"}))
+				else:
+					marked_drop=""
+					report({"reason":"此地点暂时不可用"}))
 			if id=="armory":
 				pick.icon=preload("res://scripts/relay/supplies.gd").icon("shutter")
 				pick.tooltip_text="工坊卷门可拆驱动匣。"+preload("res://scripts/base/turret_drive.gd").usage(state.base,night)
