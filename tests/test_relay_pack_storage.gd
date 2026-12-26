@@ -62,12 +62,14 @@ func overflow():
 	var old=state.items.duplicate(true)
 	await drag_between(item(small),slot("backpack"))
 	assert(p.dialog.visible and p.dialog.dialog_text.contains("地面箱"))
-	p.dialog.get_cancel_button().pressed.emit()
+	await frames()
+	await click_at(Vector2(p.dialog.position)+center(p.dialog.get_cancel_button()))
 	await frames()
 	assert(state.items==old and not p.dialog.visible and not p.pending.is_valid())
 	await drag_between(item(small),slot("backpack"))
 	assert(p.dialog.visible)
-	p.dialog.get_ok_button().pressed.emit()
+	await frames()
+	await click_at(Vector2(p.dialog.position)+center(p.dialog.get_ok_button()))
 	await frames()
 	assert(state.items[cargo].container_id=="ground" and state.player.equipment.backpack==small)
 	await dismiss()
@@ -87,6 +89,7 @@ func overflow():
 	print("RELAY_PACK_GROUND_OVERFLOW_PASS")
 
 func run():
+	root.gui_embed_subwindows=true
 	shell=load("res://scenes/relay/main.tscn").instantiate()
 	root.add_child(shell)
 	shell.tutorial_enabled=false

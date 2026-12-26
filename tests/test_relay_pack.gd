@@ -97,6 +97,9 @@ func sources():
 		var before:=WorldState.encode(state)
 		await click_at(item(target),true)
 		assert(p.selected==target and p.visible and WorldState.encode(state)==before)
+		if source=="bag":
+			await drag_between(item(target,Vector2(16,16)),tile(0,1,Vector2(16,16)))
+			assert(p.selected==target and p.gesture.is_empty() and WorldState.encode(state)==before)
 		await press(find_button(p,"确认选中物品"))
 		await frames(9)
 		assert(selected==target and not p.visible)

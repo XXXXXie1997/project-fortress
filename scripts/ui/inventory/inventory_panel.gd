@@ -633,7 +633,7 @@ func grid_input(event: InputEvent) -> void:
 	grid.accept_event()
 	var right: bool = not remote_location().is_empty() and Rect2(grid_origin(true),grid_surfaces[1].size).has_point(event.position)
 	var location: String = remote_location() if right else source
-	if selector_callback.is_valid() and presentation!=null:
+	if selector_callback.is_valid():
 		# Picking a stable ID must never drag or transfer its item.
 		if event.pressed and Rect2(grid_origin(right),grid_surfaces[int(right)].size).has_point(event.position):
 			for item:Dictionary in visible_items(location):
