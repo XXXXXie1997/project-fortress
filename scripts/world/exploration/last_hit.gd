@@ -1,5 +1,9 @@
 extends RefCounted
 ## 只在本次野外探索被击倒时留下事实。方向是屏幕上的伤害来向，不记录敌人位置。
+static func bearing(source:String,direction:Vector2)->int:
+	if source not in ["round","melee"] or not direction.is_finite() or direction.is_zero_approx():return -1
+	return posmod(roundi((-direction).angle()*4./PI),8)
+
 static func remember(s:Dictionary,loss:float,source:String,direction:Vector2,open_box:String):
 	var trip:Dictionary=s.get("expedition",{})
 	if not trip.get("active",false) or loss<=0. or s.player.vitals.hp>0.:return
@@ -8,8 +12,8 @@ static func remember(s:Dictionary,loss:float,source:String,direction:Vector2,ope
 	var hit:={"map_id":trip.map_id,"loss":loss,"searching":searching}
 	if source in ["round","melee","self_blast"]:
 		hit.source=source
-		if source!="self_blast" and direction.is_finite() and not direction.is_zero_approx():
-			hit.bearing=posmod(roundi((-direction).angle()*4./PI),8)
+		var side:=bearing(source,direction)
+		if side>=0:hit.bearing=side
 	trip.last_hit=hit
 
 static func settle(s:Dictionary,bag:Dictionary):

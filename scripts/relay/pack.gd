@@ -27,6 +27,9 @@ var portrait:=Control.new()
 var close:Button
 var selecting:=false
 var last_hp:=-1.
+# A hit is transient UI state. Never infer damage from equipment swaps or old HP.
+var hit_left:=0.
+var recent_hit:={}
 var last_power:=-1.
 var empty_slot:=StyleBoxEmpty.new()
 var running:=false
@@ -81,6 +84,8 @@ func packed_size(location:String,cells:Dictionary,rows:int)->Dictionary:
 
 func setup(panel):
 	p=panel
+	# Both opening and closing reset the panel, including reopen during fade-out.
+	p.movement_lock_changed.connect(reset_hit)
 	var root:Control=p.get_child(0)
 	regular=Screen.Kit.pixel_font()
 	heavy=Screen.headline()
@@ -331,6 +336,8 @@ func arrange():
 	if not is_instance_valid(world):
 		world=p.get_parent()
 		while world!=null and not ("session_context" in world):world=world.get_parent()
+		if is_instance_valid(world) and is_instance_valid(world.get("player")) and world.player.has_signal("damage_taken"):
+			world.player.damage_taken.connect(taken)
 	var config:Dictionary=world.config if is_instance_valid(world) else {}
 	burden=load_info(p.inventory.weight(p.state,"bag"),p.state.containers.bag.maximum_weight,config)
 	selecting=p.selector_callback.is_valid()
@@ -432,8 +439,28 @@ func details(item:Dictionary,tooltip:=false)->String:
 func title(item:Dictionary)->String:
 	return p.inventory.definitions[item.definition_id].get("display_name",p.display_name(item.id))
 
-func _process(_dt):
+func reset_hit(_locked:=false):
+	if recent_hit.is_empty():return
+	hit_left=0.
+	recent_hit.clear()
+	queue_redraw()
+
+func taken(hp:float,armor:float,source:String,direction:Vector2):
+	if not is_visible_in_tree() or p.at_base or p.closing or not p.state.get("expedition",{}).get("active",false):return
+	var side:=preload("res://scripts/world/exploration/last_hit.gd").bearing(source,direction)
+	var title:="遭到攻击"
+	if source=="self_blast":title="被自己炸到"
+	elif side>=0:
+		title=preload("res://scripts/relay/recovery_bags.gd").Directions[side]+("来弹" if source=="round" else "近身攻击")
+	recent_hit={"side":side,"title":title,"hp":hp,"armor":armor,"region":p.state.expedition.map_id}
+	hit_left=1.8
+	queue_redraw()
+
+func _process(dt):
 	if not is_visible_in_tree() or p.state.is_empty() or p.closing:return
+	if hit_left>0.:
+		hit_left=maxf(0.,hit_left-dt)
+		if hit_left<=0. or p.at_base or recent_hit.region!=p.state.expedition.get("map_id",""):reset_hit()
 	refresh_delivery()
 	var hp:float=p.state.player.get("vitals",{}).get("hp",-1.)
 	var charge:=0.
@@ -476,6 +503,27 @@ func _draw():
 	if not is_instance_valid(p) or p.state.is_empty():return
 	draw_rect(Rect2(-16,-16,1280,720),Ink if p.at_base else Color("06111c69"))
 	draw_rect(Rect2(0,0,1248,49),Color("12202bf2"))
+	if hit_left>0.:draw_hit()
+	else:draw_heading()
+	sheet(0,406,617,Gold)
+	sheet(418,411,617,Ice)
+	if selecting:draw_selection()
+	else:draw_kit()
+	if p.loot_panel.visible:draw_remote()
+	elif not p.at_base and not selecting:
+		if not packing.is_empty():draw_packing()
+		var area:=Rect2(862,610,367,59)
+		draw_rect(area,Color("0a161fea"))
+		draw_rect(Rect2(862,610,3,59),Red)
+		label(Vector2(882,646),"野外时间仍在流逝",Paper,17,true)
+	if not selecting:
+		label(Vector2(433,100),"背包",Paper,20,true)
+		var bag:Dictionary=p.state.containers.bag
+		label(Vector2(498,100),"%d × %d"%[bag.width,bag.height],Dim,16)
+		grid_footer(false,bag)
+	if p.loot_panel.visible and p.accessible_location(p.remote_location()):grid_footer(true,p.state.containers[p.remote_location()] if loose_size.is_empty() else loose_size)
+
+func draw_heading():
 	draw_rect(Rect2(0,0,4,49),Gold)
 	draw_texture_rect(Art.icon("backpack_small"),Rect2(17,5,38,38),false)
 	var heading:="选择物品" if selecting else ("基地整备" if p.at_base else ("搜刮物资" if p.box_id!="" else "随身装备"))
@@ -495,23 +543,42 @@ func _draw():
 		elif not selecting and burden.get("active",false):
 			label(Vector2(360,31),burden.effects,Gold,17,true,554,HORIZONTAL_ALIGNMENT_CENTER)
 		if last_hp>=0.:label(Vector2(755,31),"生命  %d / %d"%[ceili(last_hp),p.state.player.vitals.max_hp],Red if last_hp<30 else Paper,17,true,338.,HORIZONTAL_ALIGNMENT_RIGHT)
-	sheet(0,406,617,Gold)
-	sheet(418,411,617,Ice)
-	if selecting:draw_selection()
-	else:draw_kit()
-	if p.loot_panel.visible:draw_remote()
-	elif not p.at_base and not selecting:
-		if not packing.is_empty():draw_packing()
-		var area:=Rect2(862,610,367,59)
-		draw_rect(area,Color("0a161fea"))
-		draw_rect(Rect2(862,610,3,59),Red)
-		label(Vector2(882,646),"野外时间仍在流逝",Paper,17,true)
-	if not selecting:
-		label(Vector2(433,100),"背包",Paper,20,true)
-		var bag:Dictionary=p.state.containers.bag
-		label(Vector2(498,100),"%d × %d"%[bag.width,bag.height],Dim,16)
-		grid_footer(false,bag)
-	if p.loot_panel.visible and p.accessible_location(p.remote_location()):grid_footer(true,p.state.containers[p.remote_location()] if loose_size.is_empty() else loose_size)
+
+func loss_text(value:float)->String:
+	if value<.01:return "<0.01"
+	return "-"+("%.2f"%value).trim_suffix("0").trim_suffix("0").trim_suffix(".")
+
+func draw_hit():
+	# Only the non-interactive strip changes. Keep transfer errors, focus and close in place.
+	var ink:=Red if recent_hit.hp>0. else Ice
+	draw_rect(Rect2(0,0,250,49),Color("59251e") if recent_hit.hp>0. else Color("15424a"))
+	draw_rect(Rect2(0,0,5,49),ink)
+	var side:int=recent_hit.side
+	if side>=0:
+		var center:=Vector2(36,24)
+		draw_circle(center,19,Ink)
+		draw_circle(center,4,Paper)
+		for i in 8:
+			var v:=Vector2.from_angle(i*PI/4.)
+			if i==side:
+				var tip:=center+v*19.
+				var tail:=center+v*8.
+				var width:=v.orthogonal()*7.
+				draw_colored_polygon(PackedVector2Array([tip,tail-width,tail+width]),ink)
+			else:draw_line(center+v*13.,center+v*16.,Dim,2.)
+	else:
+		label(Vector2(25,35),"!",ink,30,true)
+	label(Vector2(68,33),recent_hit.title,Paper,23,true,178)
+	if p.feedback.visible:return
+	var x:=422
+	for key in ["hp","armor"]:
+		var loss:float=recent_hit[key]
+		if loss<=0.:continue
+		var icon:=preload("res://scripts/relay/signals.gd").icon("armor") if key=="armor" else preload("res://scripts/relay/insignia.gd").icon("vitality")
+		draw_texture_rect(icon,Rect2(x,6,36,36),false)
+		label(Vector2(x+42,33),loss_text(loss),Red if key=="hp" else Ice,22,true)
+		x+=158
+	label(Vector2(755,31),"生命  %d / %d"%[ceili(p.state.player.vitals.hp),p.state.player.vitals.max_hp],ink,17,true,338.,HORIZONTAL_ALIGNMENT_RIGHT)
 
 func draw_packing():
 	var fits:bool=packing.area.has_area()

@@ -1,4 +1,5 @@
 extends CharacterBody2D
+signal damage_taken(hp_loss:float,armor_loss:float,source:String,direction:Vector2)
 const DODGE_SPEED:=500.
 const BodyGeometry=preload('res://scripts/combat/body_geometry.gd')
 var growth_bridge:=preload('res://scripts/progression/effect_bridge.gd').new()
@@ -275,6 +276,7 @@ func receive_attack(attack:Dictionary,direction:Vector2=Vector2.ZERO,self_hit:bo
   var prior:=heals.size()
   DamageRules.interrupt_heals(heals)
   if handling!=null:handling.struck(heals.size()<prior,result.hp_loss>0.,direction)
+  damage_taken.emit(result.hp_loss,result.armor_loss,attack.get("source",""),direction)
  if result.knockback>0:velocity+=direction*result.knockback;move_and_slide()
  return result
 

@@ -37,7 +37,9 @@ func run():
 	await tap("quests")
 	assert(panel.mode=="quests" and view.hit_panel.is_visible_in_tree())
 	var labels:Array = panel.rows.find_children("*","Label",true,false)
-	assert(labels.any(func(l):return l.text.contains("按 M 查看撤离点")))
+	assert(labels.any(func(l):return l.text.contains("到撤离点按 F 回基地")))
+	var home:Button=find_button(panel.rows,"查看撤离路线")
+	assert(home!=null and not home.disabled and not find_button(panel.rows,"地图指路"))
 	assert(not labels.any(func(l):return l.text.contains("去这里") or l.text.contains("去城区诊所")))
 	await snapshot("tasks")
 	# Closing while holding fire must not fire until a fresh press.
