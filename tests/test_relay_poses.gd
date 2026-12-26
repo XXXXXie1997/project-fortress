@@ -1,4 +1,6 @@
 extends "res://tests/test_relay_orders.gd"
+const PlayerFigure=preload("res://scripts/relay/hiker.gd")
+var initial_outline:ShaderMaterial
 var crew
 var actor
 func pulse(k:Key):
@@ -64,7 +66,8 @@ func swing_cycle():
 	var duration:=0.
 	await strike()
 	assert(hero.gait.reach_weight>=.35 and crew.carried.position.distance_to(last)>.025)
-	await snapshot("strike-start")
+	# 帧间位移必须逐帧测量。排队截取本帧，避免等待绘制时漏掉一帧动作。
+	snapshot("strike-start")
 	for tick in 48:
 		var current:Vector3=crew.carried.position
 		peak=maxf(peak,current.distance_to(last))
@@ -75,7 +78,7 @@ func swing_cycle():
 			duration=crew.strike_duration
 		if not swept and crew.trail.ribbon.get_surface_count()>0:
 			swept=true
-			await snapshot("swing")
+			snapshot("swing")
 		var hand:Vector3=hero.sleeves[1].global_transform*crew.Figure.PALM
 		assert(hand.distance_to(crew.carried.global_position)<.001)
 		if tick>4 and actor.cooldown==0.: break
@@ -174,6 +177,9 @@ func contacts():
 	resident.position=visitor.position-Vector2(21,-19)
 	await frames(9)
 	assert(shell.near_candidate()=="guest" and stage.hero.revealed)
+	assert(PlayerFigure.outline==initial_outline)
+	assert(stage.hero.surfaces.all(func(part):return part.material_overlay==initial_outline))
+	assert(guest.surfaces.all(func(part):return part.material_overlay==null))
 	await snapshot("group")
 	var labels=scene.get_child(-2)
 	if DisplayServer.get_name()!="headless":
@@ -189,6 +195,7 @@ func contacts():
 	actor.position=Vector2(380,660)
 	await frames(4)
 	assert(not stage.hero.revealed)
+	assert(stage.hero.surfaces.all(func(part):return part.material_overlay==null))
 	print("CONTACTS_PASS")
 
 func reactions():
@@ -229,6 +236,9 @@ func reactions():
 func run():
 	await start()
 	connect_view()
+	initial_outline=PlayerFigure.outline
+	assert(initial_outline!=null and initial_outline.get_rid().is_valid())
+	assert(not stage.hero.revealed and stage.hero.surfaces.all(func(part):return part.material_overlay==null))
 	await two_handed_input()
 	await swing_cycle()
 	await interruptions()

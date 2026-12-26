@@ -51,9 +51,11 @@ func build(parts:Dictionary,role:="Hiker"):
 			boots.append(piece(parts.HikerBoot,thigh.position+Vector3.DOWN*.5,lower))
 	scale=Vector3.ONE*.89
 
-func reveal(active:bool):
-	if active==revealed:return
-	if active and not outline:
+	# 首次被挡时只切换材质。在玩家装配阶段让渲染器先准备共享着色器。
+	if role=="Hiker":player_outline().get_rid()
+
+static func player_outline()->ShaderMaterial:
+	if not outline:
 		outline=ShaderMaterial.new()
 		var shader=Shader.new()
 		shader.code="""shader_type spatial;
@@ -64,8 +66,13 @@ void fragment() {
 }"""
 		outline.shader=shader
 		outline.render_priority=60
+	return outline
+
+func reveal(active:bool):
+	if active==revealed:return
 	revealed=active
-	for part in surfaces:part.material_overlay=outline if active else null
+	var overlay:=player_outline() if active else null
+	for part in surfaces:part.material_overlay=overlay
 
 # Closed-form two-bone placement. Clamp the reach so a missed target never stretches a limb.
 func joint(a:Vector3,b:Vector3,pole:Vector3,upper:float,lower:float)->Vector3:
