@@ -835,7 +835,7 @@ func show_departures(night: bool) -> void:
 			if grouped:
 				pick.reparent(row,false)
 				chart.link(pick,id,point,not goals.is_empty())
-				pick.custom_minimum_size.x=134
+				pick.custom_minimum_size.x=148
 				pick.accessibility_name=" ".join([map.title,start,goals,lead]).strip_edges()
 				continue
 			if not lead.is_empty():

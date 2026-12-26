@@ -1,6 +1,7 @@
 extends Control
 ## A pre-departure bearing sketch, never a source of fog, enemy or loot data.
 const Paper=preload("res://scripts/relay/route_paper.gd")
+const Print=preload("res://scripts/relay/route_print.gd")
 const Desk=preload("res://scripts/relay/field_desk.gd")
 const Guide=preload("res://scripts/relay/objective_guide.gd")
 const Screen=preload("res://scripts/relay/screen.gd")
@@ -33,33 +34,50 @@ func link(button:Button,key:String,point:String,has_jobs:bool):
 	button.set_meta("work",has_jobs)
 	button.mouse_entered.connect(show_start.bind(button))
 	button.focus_entered.connect(show_start.bind(button))
+	var serial:int=shell.coordinator.state.world.exploration.unlocked.find(key)+1
+	var single:=button.get_parent() is VBoxContainer
+	var surface:Control=button if single else button.get_parent().get_child(0)
+	if not surface.has_node("DistrictPrint"):
+		Print.new().attach(surface,key,serial,not single,has_jobs)
+		if not single:surface.mouse_entered.connect(preview_area.bind(button))
 	style_pick(button,false)
 	if area.is_empty():show_start(button)
 
-func style_pick(b:Button,active:bool):
-	var marked:bool=b.get_meta("work")
-	Desk.button(b,false,marked)
-	var ink:=Color("293535") if marked else Color("222925")
-	var plate:=Screen.flat(Color("554932") if active else ink,Desk.Brass if active else Color("43524a"),13,SIDE_LEFT)
-	plate.border_width_left=6 if active else 2
-	b.add_theme_stylebox_override("normal",plate)
-	b.add_theme_color_override("font_color",Color("ffde94") if active else Desk.Pale)
-	b.add_theme_constant_override("icon_max_width",29)
-	if b.get_parent() is VBoxContainer:
-		for key in ["normal","hover","pressed","focus"]:
-			b.get_theme_stylebox(key).content_margin_right=57
-		if not b.has_meta("arrow"):
-			var mark:=Control.new()
-			mark.mouse_filter=Control.MOUSE_FILTER_IGNORE
-			b.add_child(mark)
-			mark.set_anchors_and_offsets_preset(Control.PRESET_FULL_RECT)
-			mark.draw.connect(arrow.bind(mark))
-			b.set_meta("arrow",true)
+func preview_area(b:Button):
+	if area!=b.get_meta("route"):show_start(b)
 
-func arrow(mark:Control):
-	var pt:=Vector2(mark.size.x-30,mark.size.y*.5)
-	mark.draw_circle(pt,13.,Paper.Ink)
-	mark.draw_polyline(PackedVector2Array([pt+Vector2(-3,-6),pt+Vector2(3,0),pt+Vector2(-3,6)]),Desk.Pale,2.)
+func style_pick(b:Button,active:bool):
+	var single:=b.get_parent() is VBoxContainer
+	var surface:Control=b if single else b.get_parent().get_child(0)
+	var preview:=active or (not single and is_instance_valid(selected) and selected!=b and selected.get_parent()==b.get_parent())
+	surface.get_node("DistrictPrint").select(preview)
+	if not single:
+		var label:=Screen.flat(Paper.Paper if preview else Color("aab3a3"),Paper.Stamp if preview else Color("47534b"),12)
+		label.content_margin_left=0
+		label.border_width_left=4
+		surface.add_theme_stylebox_override("panel",label)
+	var normal:=Paper.Paper if active else Color("aab3a3")
+	if not single:normal=Desk.Brass if active else Desk.Oil
+	for role in ["normal","hover","pressed","focus","hover_pressed"]:
+		var stroke:bool=role=="focus"
+		var face:=Color("e8d5a5") if role=="hover" else normal
+		if role in ["pressed","hover_pressed"]:face=Color("bd9968")
+		var plate:=Screen.flat(face,Paper.Stamp if active else Color("48534e"),10,SIDE_BOTTOM)
+		plate.border_width_bottom=3
+		plate.content_margin_left=186 if single else 6
+		plate.content_margin_right=67 if single else 6
+		plate.corner_radius_top_right=6
+		plate.corner_radius_bottom_right=6
+		if stroke:
+			plate.draw_center=false
+			plate.border_color=Color("f8eab0")
+			plate.set_border_width_all(2)
+		b.add_theme_stylebox_override(role,plate)
+	b.add_theme_constant_override("icon_max_width",29)
+	b.add_theme_font_size_override("font_size",18)
+	for key in ["font_color","font_focus_color","font_hover_color","font_pressed_color","font_hover_pressed_color"]:
+		var dark:bool=single or active or key not in ["font_color","font_focus_color"]
+		b.add_theme_color_override(key,Paper.Ink if dark else Desk.Pale)
 
 func show_start(b:Button):
 	if not is_visible_in_tree() or b==selected:return

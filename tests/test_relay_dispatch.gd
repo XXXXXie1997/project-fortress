@@ -7,6 +7,18 @@ func inspect_chart():
 	assert(chart.objectives.size()==1 and chart.objectives[0].title=="查签收单")
 	assert(chart.exit_position.is_finite() and chart.entry_position.is_finite())
 	assert(chart.get_rect().size.x>400. and root.get_visible_rect().encloses(shell.panel.get_global_rect()))
+	var stamps:Array=shell.rows.find_children("DistrictPrint","Control",true,false)
+	assert(stamps.size()==2)
+	var armory=stamps[0]
+	var road=stamps[1]
+	assert(armory.lit and armory.jobs and armory.area=="armory" and armory.number==2)
+	assert(not road.lit and not road.jobs and road.area=="suburbs" and road.number==1)
+	var over:=InputEventMouseMotion.new()
+	over.position=center(road)
+	root.push_input(over,true)
+	await frames(5)
+	assert(road.lit and not armory.lit and chart.area=="suburbs" and chart.objectives.is_empty())
+	var loadout:=WorldState.encode(state)
 	var region:Dictionary=c.services.exploration.maps.armory
 	var first:=Vector2(chart.entry_position)
 	for button:Button in shell.rows.find_children("*","Button",true,false):
@@ -17,6 +29,16 @@ func inspect_chart():
 			await frames(5)
 			assert(chart.area=="armory" and chart.start=="roof_camp" and chart.entry_position!=first)
 			assert(chart.exit_position==chart.at(region.points.escape.position))
+			assert(armory.lit and not road.lit and chart.objectives.size()==1)
+			for route:Button in shell.rows.find_children("*","Button",true,false):
+				if route.get_meta("route","")=="suburbs":
+					route.grab_focus()
+					await frames(3)
+					assert(road.lit and chart.area=="suburbs")
+			button.grab_focus()
+			await frames(3)
+			assert(armory.lit and chart.start=="roof_camp" and WorldState.encode(state)==loadout)
+			print("DISTRICT_PRINT_MOUSE_FOCUS_ORDER_PASS")
 			assert(button.tooltip_text.contains("驱动匣") and button.tooltip_text.contains("费电"))
 			await press(button)
 			await mounted()

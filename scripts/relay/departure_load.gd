@@ -13,19 +13,24 @@ static func region_row(parent:VBoxContainer,title:String,goals:String,lead:Strin
 	var info:=PanelContainer.new()
 	row.add_child(info)
 	info.size_flags_horizontal=Control.SIZE_EXPAND_FILL
-	info.add_theme_stylebox_override("panel",Screen.flat(Color("252e2b"),Color("465049") if goals.is_empty() else Color("d8ae65"),12))
+	var tag:=Screen.flat(Color("aab3a3"),Color("47534b"),12)
+	tag.content_margin_left=0
+	info.add_theme_stylebox_override("panel",tag)
+	var inset:=MarginContainer.new()
+	inset.add_theme_constant_override("margin_left",134)
+	info.add_child(inset)
 	var lines:=VBoxContainer.new()
-	info.add_child(lines)
+	inset.add_child(lines)
 	lines.alignment=BoxContainer.ALIGNMENT_CENTER
 	lines.add_theme_constant_override("separation",0)
 	var heading:=VBoxContainer.new()
 	lines.add_child(heading)
 	heading.add_theme_constant_override("separation",0)
-	Screen.line(heading,title,Screen.PAPER,19).vertical_alignment=VERTICAL_ALIGNMENT_CENTER
+	Screen.line(heading,title,Color("202321"),19).vertical_alignment=VERTICAL_ALIGNMENT_CENTER
 	if not lead.is_empty():
-		Screen.line(heading,lead,Color("a6b8a9"),16).vertical_alignment=VERTICAL_ALIGNMENT_CENTER
+		Screen.line(heading,lead,Color("303a34"),16).vertical_alignment=VERTICAL_ALIGNMENT_CENTER
 	if not goals.is_empty():
-		Screen.line(lines,goals,Screen.AMBER,17).autowrap_mode=TextServer.AUTOWRAP_WORD_SMART
+		Screen.line(lines,goals,Color("67291c"),17).autowrap_mode=TextServer.AUTOWRAP_WORD_SMART
 	return row
 
 static func supplies(shell, pending:Array, night:bool):
