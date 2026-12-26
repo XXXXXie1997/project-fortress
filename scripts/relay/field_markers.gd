@@ -32,6 +32,9 @@ func box_prompt(id:String)->String:
 			var where:String=arena.exploration.plan_location(arena.state,code)
 			if not where.is_empty():return def.name+"在"+where
 	var label:String=Names.get(id,"遗留物" if id.begins_with("loot_") else "物资箱")
+	if id.begins_with("loot_"):
+		var enemy:Dictionary=arena.state.expedition.maps[arena.loaded_map].enemies.get(id.trim_prefix("loot_"),{})
+		if enemy.get("type","")=="courier":label="工具包"
 	var box:Dictionary=arena.exploration.box(arena.state,id)
 	# 第一次打开时才排列箱内物品。没开过的箱子不提前显示内容。
 	if box.is_empty() or (box.get("grid_layout_version",0)<2 and box.revealed.is_empty()):

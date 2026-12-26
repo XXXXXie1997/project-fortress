@@ -70,7 +70,7 @@ func run():
 	assert(fx.loop.playing and not fx.last.has("charge_in:player"))
 	score.shutdown_audio()
 	score.resume_audio()
-	for event in ["shot_arc","arc_contact","shot_pulse","shot_echo","resin_draw","resin_land"]:
+	for event in ["shot_arc","arc_contact","shot_pulse","shot_echo","resin_draw","resin_land","pack_clink"]:
 		var mix:Array=Score.CONTACTS[event]
 		var free:int=fx.voices.filter(func(v):return v.playing).size()
 		score.receive_event(event,Vector2.ZERO,false,"fixture")

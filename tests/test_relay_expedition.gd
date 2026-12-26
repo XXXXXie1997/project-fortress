@@ -91,8 +91,9 @@ func run():
 	for obj in region.objectives+region.events:
 		assert(view.landmarks.has(obj.id))
 		assert(view.landmarks[obj.id].position==Vector2(obj.position[0],obj.position[1]))
-	assert(view.stage.hero.visible and view.anchors.size()==10)
+	assert(view.stage.hero.visible and view.anchors.size()==11)
 	assert(arena.targets.filter(func(e):return e.kind=="spitter" and view.anchors.has(e)).size()==1)
+	assert(arena.targets.filter(func(e):return e.kind=="courier" and view.anchors.has(e)).size()==1)
 	assert(not view.anchors[arena.player].is_visible_in_tree())
 	var start:Vector2=arena.player.position
 	Input.action_press("move_right")

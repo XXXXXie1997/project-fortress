@@ -35,6 +35,7 @@ func _ready():
  rebuild_navigation()
 func spawn_enemy(definition:Dictionary):
  var id:String=definition.id
+ if definition.get('escaped',false):return
  if state.expedition.maps[state.expedition.map_id].enemies[id].get('dead',false):
   restore_blood_corpse(definition);return
  var spec:Dictionary=ai_config.types[definition.type]
@@ -171,6 +172,7 @@ func clear_map_effects():
    effect.set_physics_process(false);effect.set_process(false);effect.queue_free()
  if is_instance_valid(player) and is_instance_valid(player.tactical):player.tactical.reset_map_effects()
 func hit(target:Node2D,damage:float,attack:Dictionary={},direction:Vector2=Vector2.ZERO):
+ if target.is_queued_for_deletion():return
  if not target.has_method('record'):super.hit(target,damage,attack,direction);return
  var record:Dictionary=target.record()
  if record.vitals.hp<=0:return
@@ -196,7 +198,8 @@ func hit(target:Node2D,damage:float,attack:Dictionary={},direction:Vector2=Vecto
   runtime.position=[target.position.x,target.position.y]
   if exploration.kill(state,target.enemy_id):
    var salvage:=3 if target.kind=="pavise" and record.armor.durability<=0. else 2
-   exploration.enemy_loot(state,target.enemy_id,[{'definition_id':'scrap','quantity':salvage}])
+   var contents:Array=runtime.cargo if target.kind=='courier' else [{'definition_id':'scrap','quantity':salvage}]
+   exploration.enemy_loot(state,target.enemy_id,contents)
 
 func perceived_brightness(point:Vector2)->float:
  var brightness:float=illumination_at(point)

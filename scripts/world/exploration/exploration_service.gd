@@ -28,6 +28,7 @@ func start(s: Dictionary, map_id: String, spawn_id: String, period: String) -> b
 func ensure_map(s: Dictionary, id: String) -> void:
  if s.expedition.maps.has(id): return
  var runtime := {"enemies":{},"containers":{}}
+ if maps[id].has("courier"):runtime.courier=maps[id].courier.duplicate(true)
  for enemy: Dictionary in maps[id].get("enemies",[]): runtime.enemies[enemy.id] = enemy.duplicate(true)
  s.expedition.maps[id] = runtime
  for box: Dictionary in maps[id].get("containers",[]):
@@ -140,7 +141,7 @@ func unlock_door(s: Dictionary, door_id: String, key_type: String) -> bool:
 func kill(s: Dictionary, enemy_id: String) -> bool:
  if not active(s): return false
  var enemies: Dictionary = s.expedition.maps[s.expedition.map_id].enemies
- if not enemies.has(enemy_id) or enemies[enemy_id].get("dead",false): return false
+ if not enemies.has(enemy_id) or enemies[enemy_id].get("dead",false) or enemies[enemy_id].get("escaped",false): return false
  enemies[enemy_id].dead = true
  return true
 func box(s: Dictionary, id: String) -> Dictionary:

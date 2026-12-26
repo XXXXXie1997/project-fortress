@@ -76,6 +76,14 @@ func site():
 			batch("Leaves",at.x+rand(-1.,1.),at.y+rand(-1.,1.),rand(.51,1.2))
 	edges(extent)
 	if data.id=="suburbs":highway()
+	if data.has("courier"):
+		for itinerary in data.courier.routes:
+			var end:Array=itinerary.back()
+			var drain:=MeshInstance3D.new()
+			drain.mesh=preload("res://scripts/relay/infected_parts.gd").drain()
+			drain.position=Vector3(end[0]/projection.logical_cell,.055,end[1]/projection.logical_cell)
+			drain.add_to_group("courier_drains")
+			add_child(drain)
 
 func grid_rect(values:Array)->Rect2:
 	return Rect2(values[0]/48.,values[1]/48.,values[2]/48.,values[3]/48.)

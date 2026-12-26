@@ -104,7 +104,9 @@ func _process(_dt):
    if not box_visuals.has(id):
     var point:=Vector2(boxes[id].position[0],boxes[id].position[1])
     var model:="satchel" if id.begins_with("death_") else ("cache" if id in ["key_cache","supply_vault","station_parts"] or (presentation!=null and id in ["locker_key","sealed_rack","apartment_key","radio_vault","clinic_supplies"]) else "crate")
-    if presentation!=null and id.begins_with("loot_"):model="loot"
+    if presentation!=null and id.begins_with("loot_"):
+     var corpse:Dictionary=arena.state.expedition.maps[content.id].enemies.get(id.trim_prefix("loot_"),{})
+     model="courier_pack" if corpse.get("type","")=="courier" else "loot"
     if presentation!=null and id in ["prototype_rack","calibration_case","garage_case","clinic_locker"]:model=id
     box_visuals[id]=scenery.add_prop(model,point)
    box_visuals[id].visible=scenery.visible_at(box_visuals[id].position)

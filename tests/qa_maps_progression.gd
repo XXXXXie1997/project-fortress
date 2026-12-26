@@ -49,7 +49,7 @@ func run():
  pass
  var before=a.state.rng_state
  await a.depart('suburbs','south',true,true);await wait_frames()
- ck(a.targets.size()==12 and a.targets.any(func(unit):return unit.kind=="spitter"),'night has additional enemies')
+ ck(a.targets.size()==13 and a.targets.any(func(unit):return unit.kind=="courier") and a.targets.any(func(unit):return unit.kind=="spitter"),'night has additional enemies')
  ck(not a.geometry.doors.has('supply'),'permanent door persists at night')
  var nextbox=a.exploration.box(a.state,'key_cache')
  ck(a.inventory.items_in(a.state,nextbox.container_id).is_empty(),'opened door suppresses repeated key')

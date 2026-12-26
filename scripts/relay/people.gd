@@ -8,8 +8,8 @@ const SHOULDER_CONTACT:=Vector3(.126,1.055,.135)
 const GRIPS:Array[Vector3]=[Vector3(-.038,-.045,.153),Vector3(.018,-.057,-.019)]
 const Equipment=preload("res://scripts/relay/armory_models.gd")
 const Parts=preload("res://scripts/relay/infected_parts.gd")
-const Roles={"spitter":"Spore","pavise":"Drifter","basic":"Drifter","fast":"Runner","armored":"Bulwark","ranged":"Spore","boss":"Hulk"}
-const Builds={"spitter":Vector3(1.02,.95,1.),"pavise":Vector3(1.,1.03,1.),"basic":Vector3(.87,.91,.89),"fast":Vector3(.71,.85,.8),"armored":Vector3(1.14,1.02,1.08),
+const Roles={"courier":"Drifter","spitter":"Spore","pavise":"Drifter","basic":"Drifter","fast":"Runner","armored":"Bulwark","ranged":"Spore","boss":"Hulk"}
+const Builds={"courier":Vector3(.88,.95,.88),"spitter":Vector3(1.02,.95,1.),"pavise":Vector3(1.,1.03,1.),"basic":Vector3(.87,.91,.89),"fast":Vector3(.71,.85,.8),"armored":Vector3(1.14,1.02,1.08),
 	"ranged":Vector3(.94,.9,.93),"boss":Vector3(1.47,1.26,1.37)}
 const Gear={"arc":0,"pulse":0,"lance":2,"rifle_basic":0,"rifle_advanced":0,"scatter_basic":1,"scatter_advanced":1,"sniper_basic":2,
 	"sniper_advanced":2,"knife_basic":3,"knife_advanced":3,"energy_blade":4,"energy_blade_advanced":4,"trade_blade":5}
@@ -287,6 +287,7 @@ func create(actor,infected:bool)->Dictionary:
 	if not infected:
 		prop=fig.piece(stage.parts.Carry0,Vector3(.053,.98,.48))
 	var view:={"fig":fig,"shadow":shade,"prop":prop,"dead":0.,"wind":0.,"hurt":0.,"hp":0.,"alert":0.}
+	if infected and actor.kind=="courier":view.pack=fig.piece(Parts.pack(),Vector3(0.,1.,-.35))
 	if infected and actor.kind=="spitter":view.sac=fig.piece(Parts.throat(),Vector3(0.,1.,.17))
 	return view
 
@@ -388,6 +389,14 @@ func sync_actor(actor,infected:bool,dt:float,alive:Dictionary):
 		pitch-=.5*v.wind
 		raise=1.42
 		spread=.28*v.wind
+	elif actor.kind=="courier":
+		pitch+=.21+.12*v.alert
+		reach=.26
+		spread=.18
+		Parts.swing_pack(v,data,pitch,actor.spec.clatter_stride)
+		if data.has("flight") and not dead:
+			var exit:Array=data.flight.exits[data.flight.exit]
+			v.at_drain=actor.position.distance_to(Vector2(exit[0],exit[1]))<16.
 	elif actor.kind=="spitter":
 		pitch+=.16-.81*lift+.22*impact
 		raise=.37
@@ -448,6 +457,7 @@ func rest_yaw(id:String,data:Dictionary)->float:
 # Use the same resting pose for a live fall and a restored ground record.
 func fallen(v:Dictionary,kind:String):
 	var fig=v.fig
+	if v.has("pack"):v.pack.hide()
 	var weight:=smoothstep(0.,1.,v.dead)
 	fig.rotation.y=lerp_angle(fig.rotation.y,v.rest_yaw,weight)
 	fig.rotation.x=1.54*weight
@@ -515,6 +525,14 @@ func sync(dt:float):
 	traces.sync(stage)
 	for key in views.keys():
 		if not alive.has(key):
+			# Only a runner last seen reaching a drain goes below ground. No actor, shadow or target remains.
+			var v:Dictionary=views[key]
+			if v.get("at_drain",false) and v.fig.visible and v.dead==0.:
+				v.shadow.hide()
+				v.descent=minf(1.,v.get("descent",0.)+dt*3.8)
+				v.fig.rotation.x=v.descent*.65
+				v.fig.position.y=.04-1.83*v.descent*v.descent
+				if v.descent<1.:continue
 			views[key].fig.queue_free()
 			views[key].shadow.queue_free()
 			views.erase(key)

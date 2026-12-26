@@ -56,6 +56,7 @@ func rebuild_map():
  ambient_brightness=.13 if state.expedition.period=='night' else 1.0
  await get_tree().physics_frame
  rebuild_navigation()
+ preload("res://scripts/world/enemies/courier.gd").arrive(self)
  if not session_context.is_empty():preload('res://scripts/game/session/world_mount.gd').mount_encounters(self)
 func rebuild_navigation():
  navigation.region=Rect2i(0,0,int(map_size.x/48),int(map_size.y/48));navigation.cell_size=Vector2(48,48);navigation.offset=Vector2(24,24);navigation.diagonal_mode=AStarGrid2D.DIAGONAL_MODE_ONLY_IF_NO_OBSTACLES;navigation.update()

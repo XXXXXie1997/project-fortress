@@ -4,7 +4,7 @@ const Area=preload("res://scripts/relay/field.gd")
 const Anchor=preload("res://scripts/art/hd_rig_actor.gd")
 const Icons={"spawn":"Camp","extraction":"Evac","travel":"Relay","exit":"Sign",
 	"objective":"Record","event":"Distress","cache":"Strongbox","prototype_rack":"Salvage",
-	"calibration_case":"Strongbox","garage_case":"Strongbox","clinic_locker":"Strongbox","crate":"Salvage","satchel":"Satchel","loot":"Satchel"}
+	"calibration_case":"Strongbox","garage_case":"Strongbox","clinic_locker":"Strongbox","crate":"Salvage","satchel":"Satchel","loot":"Satchel","courier_pack":"Satchel"}
 var geometry
 var arena
 var layer:=CanvasLayer.new()
@@ -111,6 +111,10 @@ func add_prop(id:String,point:Vector2)->Node2D:
 		road_sign=Details.stop(obj)
 	obj.position.y=.047
 	if id=="loot":obj.scale=Vector3.ONE*.55
+	if id=="courier_pack":
+		obj.mesh=preload("res://scripts/relay/infected_parts.gd").pack()
+		obj.rotation=Vector3(-.38,.7,.19)
+		obj.position.y=.39
 	if id=="spawn":
 		obj.position-=Vector3(1.39,0,1.39)
 	if id in ["spawn","exit","travel"]:stage.hide_when_near(obj)

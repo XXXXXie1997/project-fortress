@@ -6,6 +6,18 @@
     1920
   ],
   "initial_spawn": "south",
+  "courier": {
+    "id": "s_courier",
+    "start": [1416, 696],
+    "routes": [
+      [[1752, 936], [2328, 648]],
+      [[1896, 696], [2328, 1080]]
+    ],
+    "cargo": [
+      {"definition_id": "scrap", "quantity": 5},
+      {"definition_id": "rattle", "quantity": 1}
+    ]
+  },
   "points": {
     "south": {
       "kind": "spawn",

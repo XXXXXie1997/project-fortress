@@ -327,7 +327,7 @@ func run():
 	shell.queue_mount()
 	await mounted()
 	bind_field()
-	assert(emitter!=null and emitter.enemy_id=="s_resin" and emitter.spec.hp==55. and a.targets.size()==9)
+	assert(emitter!=null and emitter.enemy_id=="s_resin" and emitter.spec.hp==55. and a.targets.size()==10)
 	origin=w(1050,390)
 	goal=w(1210,390)
 	dry=w(1210,490)

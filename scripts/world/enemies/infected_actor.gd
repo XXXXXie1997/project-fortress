@@ -33,7 +33,7 @@ func see_player()->bool:
  return global_position.distance_to(arena.player.global_position)<arena.ai_config.vision_range and arena.clear_line(global_position,arena.player.global_position,1)
 func hear(source:Vector2,already_alert:bool=false):
  var r:Dictionary=record()
- if r.vitals.hp<=0:return
+ if r.vitals.hp<=0 or (kind=='courier' and not already_alert):return
  r.last_known=[source.x,source.y];r.search_left=arena.ai_config.search_seconds
  if already_alert:r.alerted=true;r.meter=1.0
  r.mode='search' if r.alerted else 'investigate'
@@ -58,6 +58,9 @@ func _physics_process(dt):
  var r:Dictionary=record()
  if r.vitals.hp<=0:collision_layer=0;velocity=Vector2.ZERO;queue_redraw();return
  arena.telemetry.perception+=1
+ if kind=='courier':
+  preload('res://scripts/world/enemies/courier.gd').tick(self,r,dt)
+  return
  var player_position:Vector2=arena.player.global_position
  if spec.get('boss',false) and (player_position.distance_to(home)>spec.leash or global_position.distance_to(home)>spec.leash):
   reset_boss()
