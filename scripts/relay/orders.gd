@@ -55,7 +55,7 @@ func setup(owner_ui:BaseManagementUI, id:String):
 		button.icon=Art.icon(output)
 		button.tooltip_text="%s    /    储能 %d"%[layout.cost(ui,r.cost),r.energy]
 		if needs_tech(r):
-			button.tooltip_text+="    /    需要仓储技术"
+			button.tooltip_text+="    /    "+requirement(r)
 			button.add_theme_color_override("font_color",Dim)
 		choices[key]=button
 	show_order(right,building)
@@ -72,6 +72,10 @@ func title(key:String) -> String:
 		var r:Dictionary=recipes[key]
 		return "%s · 废料%d 电%d"%[label,r.cost.scrap,r.energy]
 	return label
+
+func requirement(recipe:Dictionary)->String:
+	if "lance" in recipe.get("requires",[]):return "从武器库带回图纸，在装备工坊研究"
+	return "需要仓储技术"
 
 func needs_tech(recipe:Dictionary) -> bool:
 	for tech in recipe.get("requires",[]):
@@ -98,7 +102,7 @@ func select_recipe(key:String):
 	text.alignment=BoxContainer.ALIGNMENT_CENTER
 	intro.add_child(text)
 	layout.line(text,ui.definition_name(output),Screen.PAPER,21,true)
-	var tech:="需要仓储技术" if needs_tech(r) else ("仓储技术已解锁" if r.has("requires") and not r.requires.is_empty() else "基础配方")
+	var tech:=requirement(r) if needs_tech(r) else ("已学会制作" if r.has("requires") and not r.requires.is_empty() else "基础配方")
 	layout.line(text,tech,Screen.AMBER if needs_tech(r) else Dim)
 	var bar:=HBoxContainer.new()
 	bar.add_theme_constant_override("separation",8)
@@ -163,7 +167,7 @@ func update_totals(value:float):
 		line.add_theme_color_override("font_color",Danger if cost>have else Screen.ICE)
 		if cost>have: shortfall.append(ui.definition_name(code)+"缺 %d"%(cost-have))
 	if low:shortfall.append("储能缺 %d"%ceili(power-float(ui.state.base.energy_store.energy)))
-	if needs_tech(r):shortfall.append("先研究仓储技术")
+	if needs_tech(r):shortfall.append(requirement(r))
 	var building:Dictionary=ui.state.base.buildings[station]
 	if building.has("order") or building.durability<=0 or not ui.services.building.preparation(ui.state):
 		duration.text="每天早晚各做一次，每次最多 %d 份"%r.capacity

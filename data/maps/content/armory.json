@@ -97,7 +97,13 @@
         96,
         24
       ],
-      "locked": false
+      "locked": false,
+      "shutter": [
+        1368,
+        1056,
+        24,
+        144
+      ]
     }
   ],
   "roads": [
@@ -124,8 +130,8 @@
     [
       1450,
       980,
-      48,
-      350
+      350,
+      48
     ],
     [
       1080,
@@ -180,8 +186,8 @@
       "id": "a_fast",
       "type": "fast",
       "position": [
-        1420,
-        1420
+        1500,
+        1128
       ]
     },
     {
@@ -204,8 +210,8 @@
       "id": "a_watch",
       "type": "ranged",
       "position": [
-        1640,
-        930
+        1632,
+        1128
       ]
     },
     {
@@ -347,6 +353,20 @@
           "quantity": 1,
           "energy_each": 60,
           "once": "armory_sample"
+        }
+      ],
+      "search_seconds": 0.6
+    },
+    {
+      "id": "range_cabinet",
+      "position": [
+        1752,
+        1128
+      ],
+      "loot": [
+        {
+          "definition_id": "lance_plan",
+          "quantity": 1
         }
       ],
       "search_seconds": 0.6

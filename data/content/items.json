@@ -571,6 +571,45 @@
       "durability": 100,
       "name": "贯穿枪",
       "display_name": "贯穿枪"
+    },
+    "drive": {
+      "category": "material",
+      "name": "驱动匣",
+      "display_name": "驱动匣",
+      "size": [
+        2,
+        1
+      ],
+      "weight": 2,
+      "backpack_stack": 1,
+      "warehouse_stack": 1
+    },
+    "rattle": {
+      "category": "consumable",
+      "name": "诱响罐",
+      "display_name": "诱响罐",
+      "size": [
+        1,
+        1
+      ],
+      "weight": 0.3,
+      "backpack_stack": 3,
+      "warehouse_stack": 3,
+      "throwable": true
+    },
+    "lance_plan": {
+      "category": "blueprint",
+      "name": "贯穿枪图纸",
+      "display_name": "贯穿枪图纸",
+      "size": [
+        1,
+        1
+      ],
+      "weight": 0.1,
+      "backpack_stack": 1,
+      "warehouse_stack": 1,
+      "learn": "lance",
+      "no_trade": true
     }
   }
 }

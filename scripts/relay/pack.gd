@@ -19,7 +19,7 @@ const Empty=Color("0e1c25")
 const Red=Color("fa8e71")
 const Slots=["护甲","背包","额外一","额外二","额外三","额外四"]
 const Sources={"equipment":"已装备","bag":"背包","warehouse":"仓库"}
-const Kind={"keepsake":"纪念物","battery":"电池","consumable":"消耗品","material":"物资","extra":"额外装备","ranged":"远程","melee":"近战","backpack":"背包","armor":"护甲","plugin":"插件"}
+const Kind={"blueprint":"图纸","keepsake":"纪念物","battery":"电池","consumable":"消耗品","material":"物资","extra":"额外装备","ranged":"远程","melee":"近战","backpack":"背包","armor":"护甲","plugin":"插件"}
 var p
 var regular:Font
 var heavy:Font
@@ -46,6 +46,8 @@ var world:Node
 var last_point:=Vector2.ZERO
 var loose_cells:={}
 var loose_size:={}
+var selector_cells:={}
+var selector_size:={}
 
 # Ground and inherited items are stored as unbounded lists. Pack them into
 # display rows without assigning permanent cells or changing the save.
@@ -53,6 +55,18 @@ func size_remote(location:String,dims:Dictionary)->Dictionary:
 	loose_cells.clear()
 	loose_size.clear()
 	if location.is_empty() or dims.width!=0 or dims.height!=0:return dims
+	loose_size=packed_size(location,loose_cells,4)
+	return loose_size
+
+# Filtered selection uses compact, read-only rows. Grid picks still resolve the original item ID.
+func size_source(location:String,dims:Dictionary)->Dictionary:
+	selector_cells.clear()
+	selector_size.clear()
+	if not p.selector_callback.is_valid() or location not in ["bag","warehouse"]:return dims
+	selector_size=packed_size(location,selector_cells,8)
+	return selector_size
+
+func packed_size(location:String,cells:Dictionary,rows:int)->Dictionary:
 	var cell:=Vector2i.ZERO
 	var row_height:=0
 	for entry in p.visible_items(location):
@@ -60,11 +74,10 @@ func size_remote(location:String,dims:Dictionary)->Dictionary:
 		if cell.x+extent.x>6:
 			cell=Vector2i(0,cell.y+row_height)
 			row_height=0
-		loose_cells[entry.id]=cell
+		cells[entry.id]=cell
 		cell.x+=extent.x
 		row_height=maxi(row_height,extent.y)
-	loose_size={"width":6,"height":maxi(4,cell.y+row_height)}
-	return loose_size
+	return {"width":6,"height":maxi(rows,cell.y+row_height)}
 
 func setup(panel):
 	p=panel
@@ -408,6 +421,11 @@ func details(item:Dictionary,tooltip:=false)->String:
 		text+="\n"
 		if item.capacity>0.:text+=("电量" if item.get("is_battery",false) else "电容")+" %d / %d    "%[item.energy,item.capacity]
 		if d.get("durability",0)>0:text+="耐久 %d"%item.durability
+	if not selecting:
+		match item.definition_id:
+			"drive":text+="\n黄昏装到炮塔，提速一晚"
+			"rattle":text+="\n放进快捷栏，按对应键投掷"
+			"lance_plan":text+="\n带到装备工坊研究"
 	if selecting:text+="\n"+Sources.get(item.container_id,"")+"    #"+str(item.id).trim_prefix("item_")
 	return text
 

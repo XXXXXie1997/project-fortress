@@ -79,6 +79,7 @@ func nearest_cell(point:Vector2)->Vector2i:
  return cell
 func _physics_process(dt):
  if not ready_world:return
+ preload("res://scripts/world/maps/field_tools.gd").tick(self,dt)
  super._physics_process(dt)
  if not state.expedition.get('active',false):
   player.inventory_movement_locked=true
@@ -101,6 +102,8 @@ func nearby()->Dictionary:
  var content:Dictionary=catalog[state.expedition.map_id]
  var boxes:=nearby_boxes()
  if not boxes.is_empty():return {'kind':'box','id':boxes[0],'label':'搜刮 '+boxes[0]}
+ if not session_context.is_empty() and preload("res://scripts/world/maps/shutter.gd").near(self):
+  return {"kind":"shutter","id":"winch","label":"工坊卷门"}
  for room in content.rooms:
   if geometry.doors.has(room.id) and player.position.distance_to(projection.logical_to_world(Rect2(room.door[0],room.door[1],room.door[2],room.door[3]).get_center()))<85:return {'kind':'door','id':room.id,'label':'消耗钥匙打开封锁门'}
  for o in content.objectives+content.events:
@@ -124,6 +127,9 @@ func interact(selected_box:String=""):
  var id:String=entry.id
  match entry.kind:
   'box':hud.open_inventory(id)
+  'shutter':
+   preload("res://scripts/world/maps/shutter.gd").show_choices(session_context.shell,self)
+   return
   'exit':
    if exploration.exit_map(state,id):await rebuild_map()
    else:message='该区域尚未解锁：完成主线并到次日生效'

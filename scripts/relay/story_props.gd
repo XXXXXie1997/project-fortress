@@ -32,7 +32,7 @@ static func plate(parent:Node3D) -> Node3D:
 	return sign
 
 # Bake the two states into static vertex-coloured meshes for the field cutaway shader.
-static func board_mesh(stage:Node3D,parts:Node3D,origin:Vector3) -> MeshInstance3D:
+static func bake(parts:Node3D) -> MeshInstance3D:
 	var surface:=SurfaceTool.new()
 	surface.begin(Mesh.PRIMITIVE_TRIANGLES)
 	for part:MeshInstance3D in parts.find_children("*","MeshInstance3D",true,false):
@@ -50,6 +50,10 @@ static func board_mesh(stage:Node3D,parts:Node3D,origin:Vector3) -> MeshInstance
 	parts.free()
 	var model:=MeshInstance3D.new()
 	model.mesh=surface.commit()
+	return model
+
+static func board_mesh(stage:Node3D,parts:Node3D,origin:Vector3) -> MeshInstance3D:
+	var model:=bake(parts)
 	model.position=origin
 	model.rotation.y=.46
 	model.scale=Vector3.ONE*.89

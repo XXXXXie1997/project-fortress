@@ -7,6 +7,7 @@ var geometry
 var data:Dictionary
 var people=preload("res://scripts/relay/people.gd").new()
 var structures:=[]
+var winch
 var gates:={}
 var roads:Array[Rect2]=[]
 var plots:Array[Rect2]=[]
@@ -171,6 +172,9 @@ func building(room:Dictionary,r:Rect2):
 	var walls:=unique("Front_"+room.id,r.position.x,r.position.y)
 	var cap:=unique("Cover_"+room.id,r.position.x,r.position.y)
 	for part in [shell,walls,cap]:hide_when_near(part)
+	if room.has("shutter"):
+		winch=preload("res://scripts/relay/winch.gd").new()
+		winch.setup(self,grid_rect(room.shutter))
 	var door:=grid_rect(room.door).get_center()
 	if room.locked:
 		var lock:=unique("Locked",door.x,door.y)
@@ -247,6 +251,10 @@ func highway():
 func doorway_span(target:Vector2,foot:Vector2)->Vector2:
 	for house in structures:
 		var r:Rect2=house.grid
+		if r.has_point(target) and foot.x>r.end.x and winch!=null and geometry.shutter==null:
+			var side:Vector2=(foot-target)*((r.end.x-target.x)/(foot.x-target.x))
+			if winch.extent.grow(.06).has_point(target+side):
+				return Vector2(48.*(side.x-side.y),24.*(side.x+side.y))
 		if r.has_point(target) and foot.y>r.end.y:
 			var delta:Vector2=(foot-target)*((r.end.y-target.y)/(foot.y-target.y))
 			return Vector2(48.*(delta.x-delta.y),24.*(delta.x+delta.y))
@@ -290,6 +298,7 @@ func update_field(dt:float):
 			part.transparency=house.amount
 			part.visible=house.amount<.999
 	for id in gates:gates[id].visible=geometry.doors.has(id)
+	if winch!=null:winch.update(self,dt)
 	var night:=phase==2
 	personal.position=hero.position+Vector3(.72,1.64,.63)
 	personal.light_energy=.86 if night else .71

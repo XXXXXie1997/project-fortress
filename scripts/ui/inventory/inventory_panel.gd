@@ -474,6 +474,8 @@ func draw_concealed(rect: Rect2, searching: bool, paint:Control) -> void:
 
 func item_rect(item: Dictionary, location: String, right: bool) -> Rect2:
 	var pos := Vector2(item.cell[0],item.cell[1])*cell_size(right)
+	if not right and presentation!=null and presentation.selector_cells.has(item.id):
+		pos=Vector2(presentation.selector_cells[item.id])*cell_size(right)
 	if right and presentation!=null and presentation.loose_cells.has(item.id):
 		pos=Vector2(presentation.loose_cells[item.id])*cell_size(right)
 	if location == "equipment":
@@ -489,6 +491,7 @@ func draw_grid_side(right:bool,paint:Control) -> void:
 	if location.is_empty(): return
 	var origin := grid_origin(right)-grid_offset(right)
 	var c: Dictionary = state.containers.get(location,{"width":8,"height":8})
+	if not right and presentation!=null and not presentation.selector_size.is_empty():c=presentation.selector_size
 	if right and presentation!=null and not presentation.loose_size.is_empty():c=presentation.loose_size
 	for y in range(0 if location=="equipment" else maxi(1,int(c.height))):
 		for x in range(maxi(1,int(c.width))):

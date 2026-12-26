@@ -319,6 +319,9 @@ func tactical_marks():
 	var canvas:Transform2D=arena.get_canvas_transform()
 	stage.people.shots.draw(self,canvas,factor,stage)
 	if player.handling!=null:player.handling.impacts.fx.draw(self,canvas,factor,stage)
+	if arena.state.expedition.get("active",false):
+		preload("res://scripts/world/maps/field_tools.gd").draw(self,arena,canvas,factor)
+	if player.handling!=null and not player.handling.throw_map.is_empty():return
 	if tool.light.enabled:light_falloff(player,canvas)
 	if tool.enabled and tool.mode==1 and tool.battery().get("energy",0)>0:
 		var start:Vector2=Body.safe_muzzle(player,player.shot_origin(player.visual.aim),Body.TO_FLOOR)

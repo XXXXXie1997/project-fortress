@@ -35,6 +35,12 @@ func ensure_map(s: Dictionary, id: String) -> void:
   s.expedition.maps[id].containers[box.id] = {"container_id":cid,"revealed":[],"position":box.get("position",[0,0]),"search_seconds":box.get("search_seconds",0.5)}
   for entry: Dictionary in box.get("loot",[]):
    if not loot_allowed(s,entry): continue
+   var plan:String=inventory.definitions.get(entry.definition_id,{}).get("learn","")
+   if not plan.is_empty():
+    if s.base.get("technology",{}).has(plan):
+     inventory.spawn(s,"rattle",cid)
+     continue
+    if not plan_location(s,entry.definition_id).is_empty():continue
    var quantity:=int(entry.get("quantity",1))
    var charge:=float(entry.get("energy_each",0.0))
    if entry.has("once"):
@@ -50,6 +56,17 @@ func ensure_map(s: Dictionary, id: String) -> void:
      if not cell.is_empty(): cell.energy=minf(charge,cell.capacity)
    else:
     inventory.spawn(s,entry.definition_id,cid,quantity)
+func plan_location(s:Dictionary,definition:String)->String:
+ for item in s.items.values():
+  if item.definition_id!=definition:continue
+  var place:String=item.container_id
+  var bag:Dictionary=s.world.exploration.death_bags.get(place,{})
+  if not bag.is_empty() and bag.expires_day>s.day:
+   var area:String=preload("res://scripts/content/catalog.gd").AREAS.get(bag.map_id,"野外")
+   return "%s遗物袋，剩 %d 天"%[area,bag.expires_day-s.day]
+  if place in ["bag","warehouse","ground"]:return {"bag":"背包","warehouse":"仓库","ground":"基地地面箱"}[place]
+ return ""
+
 func loot_allowed(s: Dictionary, entry: Dictionary) -> bool:
  if entry.has("once") and s.world.exploration.get("collected",{}).has(entry.once):return false
  var door_key: String = entry.get("door_key","")

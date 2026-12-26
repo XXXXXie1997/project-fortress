@@ -12,6 +12,9 @@ const ROOMS = {
 }
 # 重用随包音效。按真实受击结果选声部，保留玩家受击独立的优先级与音乐衰减。
 const CONTACTS = {
+	"shutter_raise":["charge_in",.54,.94],
+	"shutter_unplug":["charge_out",1.16,.71],
+	"rattle":["hit_armor",1.71,.65],
 	"shot_lance":["shot_sniper",1.29,.91],
 	"pierce_1":["hit_enemy",1.21,.72],
 	"pierce_2":["hit_enemy",1.51,.61],

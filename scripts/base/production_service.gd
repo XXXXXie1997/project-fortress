@@ -11,6 +11,8 @@ func order(state: Dictionary, id: String, recipe: String, quantity: int) -> bool
 	var r: Dictionary = recipes[recipe]
 	var b: Dictionary = state.base.buildings[id]
 	if b.has("order") or b.type != r.facility: return false
+	for tech in r.get("requires",[]):
+		if not state.base.get("technology",{}).has(tech):return false
 	var costs := {}
 	for key: String in r.cost: costs[key] = int(r.cost[key]) * quantity
 	if not buildings.pay(state, costs, r.energy * quantity): return false

@@ -11,6 +11,7 @@ static func offers(ui:BaseManagementUI) -> Dictionary:
 	var prices := trade.buyback_quotes(world)
 	var results := {}
 	for item:Dictionary in world.items.values():
+		if ui.services.inventory.definitions[item.definition_id].get("no_trade",false):continue
 		var selling:bool = item.container_id in Owned
 		if not selling and item.container_id not in Stock: continue
 		var cost:int = prices[item.id] if prices.has(item.id) else trade.price(world, item.id, selling)

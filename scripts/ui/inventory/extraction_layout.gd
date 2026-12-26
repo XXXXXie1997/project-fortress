@@ -82,7 +82,8 @@ static func arrange(p):
   var index:=int(right)
   var location:String=p.remote_location() if right else p.source
   var dims:Dictionary=p.state.containers.get(location,{'width':6,'height':4})
-  if right and p.presentation!=null:dims=p.presentation.size_remote(location,dims)
+  if p.presentation!=null:
+   dims=p.presentation.size_remote(location,dims) if right else p.presentation.size_source(location,dims)
   var origin:=Vector2(848,128) if right else Vector2(432,128)
   var height:=minf(512,float(dims.height)*64) if right else 512.0
   if location=='equipment':height=512

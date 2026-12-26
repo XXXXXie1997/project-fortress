@@ -72,7 +72,10 @@ func use_quick_slot(event:InputEvent):
  for i in range(6):
   if event.is_action_pressed('quick_%d'%(i+1)):
    var type:String=arena.state.player.quick[i]
-   if type!='' and arena.inventory.consume(arena.state,type,1):DamageRules.start_heal(heals,arena.inventory.definitions[type].get('heal',{}))
+   if type=="rattle" and handling!=null:
+    handling.prepare_throw()
+   elif arena.inventory.definitions.get(type,{}).has("heal") and arena.inventory.consume(arena.state,type,1):
+    DamageRules.start_heal(heals,arena.inventory.definitions[type].heal)
 func movement_input()->Vector2:
  if handling!=null:return handling.movement()
  return Input.get_vector('move_left','move_right','move_up','move_down')

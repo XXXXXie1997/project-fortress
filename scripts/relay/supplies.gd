@@ -20,6 +20,9 @@ static var images:Dictionary={}
 
 static func icon(id:String)->Texture2D:
 	if id.is_empty():return null
+	if id in ["drive","rattle","lance_plan","shutter"]:
+		if not images.has(id):images[id]=preload("res://scripts/relay/utility_icons.gd").make(id)
+		return images[id]
 	if id=="lance":
 		if not images.has(id):images[id]=preload("res://scripts/relay/armory_models.gd").icon()
 		return images[id]

@@ -2,7 +2,7 @@ extends "res://scripts/relay/yard_markers.gd"
 const Names={"starter_cache":"路边物资箱","road_parts":"公路零件箱","cottage_box":"民宅储物箱",
 	"key_cache":"工具箱","supply_vault":"补给站保险箱","station_parts":"电站零件箱",
 	"garden_seeds":"花园种子箱","farm_shed":"农舍储物箱",
-	"prototype_rack":"贯穿枪试用架","rack":"兵营存放架","workbench":"工坊零件箱","locker_key":"后勤寄存柜","sealed_rack":"密封储物架","loading_crate":"装卸货箱",
+	"range_cabinet":"试射廊图纸柜","prototype_rack":"贯穿枪试用架","rack":"兵营存放架","workbench":"工坊零件箱","locker_key":"后勤寄存柜","sealed_rack":"密封储物架","loading_crate":"装卸货箱",
 	"clinic_supplies":"医疗物资箱","market_stock":"市场货箱","apartment_key":"公寓寄存柜","garage_stock":"车库零件箱",
 	"radio_vault":"通信站保险箱","botanical_lab":"实验样本箱","market_seeds":"市场种子箱"}
 
@@ -23,6 +23,9 @@ func box_prompt(id:String)->String:
 		var title:="遗物袋已空" if arena.inventory.items_in(arena.state,bags[id].container_id).is_empty() else "搜刮遗物袋"
 		if Sample.in_drop(arena.state,id):title+=" · 报站钟"
 		return title+"    ·    剩 %d 天"%left
+	if id=="range_cabinet" and not arena.state.base.get("technology",{}).has("lance"):
+		var where:String=arena.exploration.plan_location(arena.state,"lance_plan")
+		if not where.is_empty():return "贯穿枪图纸在"+where
 	var label:String=Names.get(id,"遗留物" if id.begins_with("loot_") else "物资箱")
 	var box:Dictionary=arena.exploration.box(arena.state,id)
 	# 第一次打开时才排列箱内物品。没开过的箱子不提前显示内容。
@@ -86,6 +89,7 @@ func prompt()->String:
 			if world.travel.has(map_id+":"+id):return "快速旅行    ·    每次 15 电"
 			var scrap:int=arena.inventory.count(arena.state,"scrap","bag")
 			return "修复传送点    ·    废料 %d / 3"%scrap
+		"shutter":return "工坊卷门"
 		"door":
 			var key:String=arena.catalog[map_id].doors[id]
 			var name_text:String=arena.inventory.definitions[key].get("display_name","专用钥匙")

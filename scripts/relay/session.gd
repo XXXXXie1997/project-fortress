@@ -803,6 +803,9 @@ func show_departures(night: bool) -> void:
 				if night: confirm_night("explore", id, point)
 				elif coordinator.depart(id, point).ok: queue_mount()
 				else: report({"reason":"此地点暂时不可用"}))
+			if id=="armory":
+				pick.icon=preload("res://scripts/relay/supplies.gd").icon("shutter")
+				pick.tooltip_text="工坊卷门还能用。拆下驱动匣，今晚能让一座炮塔打得更快。"
 			if grouped:
 				pick.reparent(row,false)
 				pick.custom_minimum_size.x=130

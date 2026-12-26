@@ -373,6 +373,10 @@
         {
           "definition_id": "scrap",
           "quantity": 8
+        },
+        {
+          "definition_id": "rattle",
+          "quantity": 1
         }
       ],
       "search_seconds": 0.6,

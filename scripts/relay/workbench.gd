@@ -3,9 +3,9 @@ const Screen=preload("res://scripts/relay/screen.gd")
 const Works=preload("res://scripts/relay/works.gd")
 const Art=preload("res://scripts/relay/supplies.gd")
 const Quote=preload("res://scripts/relay/work_quote.gd")
-const Modes={"repair":"维修指定装备","upgrade":"强化 / 升级","install":"装入插件","uninstall":"卸下插件","dismantle":"拆解指定物品"}
-const Icons={"repair":"repair","upgrade":"upgrade","install":"install","uninstall":"uninstall","dismantle":"salvage"}
-const Verbs={"repair":"维修","upgrade":"升级","install":"装入","uninstall":"卸下","dismantle":"拆解"}
+const Modes={"study":"研究图纸","repair":"维修指定装备","upgrade":"强化 / 升级","install":"装入插件","uninstall":"卸下插件","dismantle":"拆解指定物品"}
+const Icons={"study":"plans","repair":"repair","upgrade":"upgrade","install":"install","uninstall":"uninstall","dismantle":"salvage"}
+const Verbs={"study":"研究","repair":"维修","upgrade":"升级","install":"装入","uninstall":"卸下","dismantle":"拆解"}
 const Source={"bag":"背包","warehouse":"仓库","equipment":"已装备","plugin":"已安装"}
 const Dim=Color("aec1bb")
 const Danger=Color("ff9472")
@@ -36,7 +36,7 @@ func setup(owner_ui:BaseManagementUI,id:String):
 	for key:String in Modes:
 		var button:=ui.button(Modes[key],choose.bind(key),left)
 		layout.move_button(button,left,false,Icons[key])
-		button.custom_minimum_size.y=54
+		button.custom_minimum_size.y=46
 		button.alignment=HORIZONTAL_ALIGNMENT_LEFT
 		button.add_theme_font_size_override("font_size",18)
 		buttons[key]=button
@@ -60,6 +60,7 @@ func line(host:Control,text:String,color:=Dim,pixels:=17):
 func eligible(item:Dictionary) -> bool:
 	var definition:Dictionary=ui.services.inventory.definitions[item.definition_id]
 	match mode:
+		"study":return definition.has("learn") and item.container_id in ["bag","warehouse"]
 		"repair":return definition.get("durability",0)>0
 		"upgrade":return ui.services.workstation.config.tiers.has(item.definition_id)
 		"install":return definition.category=="ranged"
@@ -157,7 +158,7 @@ func empty():
 	spacer(focus_panel)
 	layout.move_button(ui.button("选择物品",choose.bind(mode),focus_panel),focus_panel,true,"pick")
 	Works.badge(invoice,Works.icon(Icons[mode]),96)
-	line(invoice,{"repair":"根据受损程度消耗废料，恢复耐久。","upgrade":"每次升一级，只需补齐材料和电量的差额。","install":"先选装备，再选插件。","uninstall":"选择已安装插件的装备，卸下后放回仓库。","dismantle":"拆解会消耗选中的整组物品。"}[mode],Screen.ICE,19)
+	line(invoice,{"study":"选一张带回来的图纸，确认后学会配方。","repair":"根据受损程度消耗废料，恢复耐久。","upgrade":"每次升一级，只需补齐材料和电量的差额。","install":"先选装备，再选插件。","uninstall":"选择已安装插件的装备，卸下后放回仓库。","dismantle":"拆解会消耗选中的整组物品。"}[mode],Screen.ICE,19)
 	line(invoice,"选好后可以先看要花什么、能得到什么。")
 	spacer(invoice)
 	layout.move_button(ui.button("查看制作配方",ui.show_production.bind(station),invoice),invoice,false,"plans")

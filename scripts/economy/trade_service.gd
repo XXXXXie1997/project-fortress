@@ -87,6 +87,7 @@ func transact(s: Dictionary, sell: Array, buy: Array, preferred: String, confirm
 	for id in sell:
 		if seen.has(id) or not s.items.has(id) or not s.items[id].container_id in ["bag","warehouse","equipment"]: return {"ok":false}
 		seen[id] = true
+		if inventory.definitions[s.items[id].definition_id].get("no_trade",false):return {"ok":false}
 		income += price(s,id,true)
 	for id in buy:
 		if seen.has(id) or not s.items.has(id) or not s.items[id].container_id in ["shop","buyback"]: return {"ok":false}

@@ -673,6 +673,31 @@
       "requires": [
         "storage"
       ]
+    },
+    "lance": {
+      "facility": "workstation",
+      "cost": {
+        "scrap": 12
+      },
+      "energy": 24,
+      "capacity": 1,
+      "output": {
+        "lance": 1
+      },
+      "requires": [
+        "lance"
+      ]
+    },
+    "rattle": {
+      "facility": "workstation",
+      "cost": {
+        "scrap": 3
+      },
+      "energy": 4,
+      "capacity": 3,
+      "output": {
+        "rattle": 1
+      }
     }
   }
 }

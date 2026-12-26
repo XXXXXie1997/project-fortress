@@ -36,7 +36,13 @@ func modify(s: Dictionary, station: String, id: String, action: String, target: 
 	var trial := s.duplicate(true)
 	var item: Dictionary = trial.items[id]
 	var d: Dictionary = inv.definitions[item.definition_id]
-	if action == "install":
+	if action=="study":
+		var recipe:String=d.get("learn","")
+		if recipe.is_empty() or not config.recipes.has(recipe) or not item.container_id in ["bag","warehouse"]:return false
+		if trial.base.get("technology",{}).has(recipe) or not inv.destroy(trial,id):return false
+		if not trial.base.has("technology"):trial.base.technology={}
+		trial.base.technology[recipe]=true
+	elif action == "install":
 		if not owned(trial,target) or target == id: return false
 		var plugin: Dictionary = inv.definitions[trial.items[target].definition_id]
 		var slot: String = plugin.get("slot","")

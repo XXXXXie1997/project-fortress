@@ -78,6 +78,7 @@ func _ready() -> void:
 	actor.camera.force_update_scroll()
 
 func blur() -> void:
+	throw_map=""
 	focus_lost = true
 	held = true
 	actor.sprint_latched = false
@@ -89,7 +90,37 @@ func refocus() -> void:
 	held = pointer_down()
 	focus_lost = false
 
+const FieldTools=preload("res://scripts/world/maps/field_tools.gd")
+var throw_map:=""
+
+func prepare_throw():
+	var a=actor.arena
+	if not a.state.expedition.get("active",false):
+		hint("出门后才能投掷",true)
+		return
+	if a.inventory.count(a.state,"rattle","bag")<1:
+		hint("背包里没有诱响罐",true)
+		return
+	throw_map=a.loaded_map if throw_map.is_empty() else ""
+	held=pointer_down()
+	if not throw_map.is_empty():hint("左键投出  ·  右键取消",false,1.8)
+	else:notice_left=0.
+
 func _input(event: InputEvent) -> void:
+	if not throw_map.is_empty() and event.is_pressed() and not event.is_echo():
+		if focus_lost or session.interface_open() or actor.arena.loaded_map!=throw_map:
+			throw_map=""
+		elif event.is_action_pressed("fire") or event.is_action_pressed("aim"):
+			if event.is_action_pressed("fire") and not FieldTools.toss(actor.arena,actor.get_global_mouse_position()):
+				hint("落点太远或被挡住了",true)
+			else:
+				throw_map=""
+				notice_left=0.
+			held=true
+			get_viewport().set_input_as_handled()
+			return
+		elif event.is_action_pressed("dodge") or event.is_action_pressed("weapon_next") or event.is_action_pressed("weapon_previous"):
+			throw_map=""
 	# A release and new press may both arrive between two physics ticks.
 	if focus_lost or event.is_pressed(): return
 	if held and (event.is_action_released("fire") or event.is_action_released("aim")) and not pointer_down():
@@ -129,10 +160,12 @@ func capture_pointer() -> void:
 func gate(ui: bool) -> bool:
 	var down := pointer_down()
 	if ui or focus_lost or session.interface_open():
+		throw_map=""
 		held = down
 		return true
 	if not down: held = false
-	return held
+	if not throw_map.is_empty() and actor.arena.loaded_map!=throw_map:throw_map=""
+	return held or not throw_map.is_empty()
 
 static func lead(mouse: Vector2, viewport: Vector2) -> Vector2:
 	# Preserve the center-to-cursor ray. Ease out near edges, even outside the window.
@@ -236,7 +269,7 @@ func _physics_process(dt: float) -> void:
 	fx.dim=session.preferences.get_value("video","low_flash",false)
 	fx.reduced=session.preferences.get_value("video","low_particles",false)
 	if not fx.contacts.is_empty():fx.tick(dt,actor.arena)
-	sync_actions(dt,held or focus_lost or session.interface_open())
+	sync_actions(dt,held or focus_lost or not throw_map.is_empty() or session.interface_open())
 
 # 在玩家移动结算后看本帧的真实接触。贴墙、沿敌人侧面滑过或视野外都不提示。
 func pressed_against_enemy() -> bool:
@@ -396,7 +429,14 @@ func _draw() -> void:
 	cursor /= factor
 	foot /= factor
 	var split:=false
-	if not (actor.tactical.enabled and actor.tactical.mode == 2):
+	if not throw_map.is_empty():
+		var valid:=FieldTools.valid(actor.arena,actor.get_global_mouse_position())
+		var mark:=Screen.ICE if valid else ALERT
+		for side in [-1,1]:
+			if valid:tick_mark(cursor,Vector2(side,0),5.,9.,mark,2.)
+			else:tick_mark(cursor,Vector2(1,side).normalized(),-8.,16.,mark,2.)
+		if valid:draw_rect(Rect2(cursor-Vector2(3,3),Vector2(6,6)),mark)
+	elif not (actor.tactical.enabled and actor.tactical.mode == 2):
 		var spec:Dictionary=actor.arena.weapons.get(actor.item().get("definition_id",""),{})
 		split=spec.get("kind","")=="ranged"
 		reticle(cursor,state.aiming,spec,reticle_gap(spread_radius(render_cursor)/factor))

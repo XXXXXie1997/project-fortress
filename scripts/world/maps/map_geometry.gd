@@ -7,6 +7,30 @@ var roofs:Array=[]
 var doors:Dictionary={}
 var tiles:Dictionary={}
 var box_visuals:Dictionary={}
+var shutter:StaticBody2D
+var shutter_rect:=Rect2()
+
+func open_shutter():
+ if not is_instance_valid(shutter):return
+ shutter.collision_layer=0
+ shutter.queue_free()
+ shutter=null
+ arena.rebuild_navigation()
+ for enemy in arena.targets:
+  if is_instance_valid(enemy):
+   enemy.path.clear()
+   enemy.path_timer=0.
+
+func side_wall(room:Dictionary,r:Rect2):
+ var side:=Rect2(r.end.x-24,r.position.y,24,r.size.y)
+ if not room.has("shutter"):
+  solid(side,false,Color("68736f"),"steel" if content.id=="armory" else "concrete")
+  return
+ shutter_rect=rect(room.shutter)
+ solid(Rect2(side.position,Vector2(24,shutter_rect.position.y-side.position.y)),false,Color("68736f"),"steel")
+ solid(Rect2(side.position.x,shutter_rect.end.y,24,side.end.y-shutter_rect.end.y),false,Color("68736f"),"steel")
+ if arena.state.expedition.maps[content.id].get("shutter","")!="raised":
+  shutter=solid(shutter_rect,false,Color("695d4e"),"steel")
 var scenery:Node2D
 var presentation:Script
 var ground_layer:Node2D
@@ -24,7 +48,8 @@ func _ready():
  for r in [Rect2(0,0,w,24),Rect2(0,h-24,w,24),Rect2(0,0,24,h),Rect2(w-24,0,24,h)]:solid(r)
  for room in content.rooms:
   var r:=rect(room.rect);var d:=rect(room.door)
-  for edge in [Rect2(r.position,Vector2(r.size.x,24)),Rect2(r.position,Vector2(24,r.size.y)),Rect2(r.end-Vector2(24,r.size.y),Vector2(24,r.size.y)),Rect2(r.position.x,r.end.y-24,d.position.x-r.position.x,24),Rect2(d.end.x,r.end.y-24,r.end.x-d.end.x,24)]:solid(edge,false,Color('68736f'),"steel" if content.id=="armory" else "concrete")
+  side_wall(room,r)
+  for edge in [Rect2(r.position,Vector2(r.size.x,24)),Rect2(r.position,Vector2(24,r.size.y)),Rect2(r.position.x,r.end.y-24,d.position.x-r.position.x,24),Rect2(d.end.x,r.end.y-24,r.end.x-d.end.x,24)]:solid(edge,false,Color('68736f'),"steel" if content.id=="armory" else "concrete")
   if room.locked and not arena.state.world.exploration.doors.has(content.id+':'+room.id):doors[room.id]=solid(d,false,Color('c7a865'),"steel")
   if presentation!=null or content.id=='suburbs':continue
   var roof:=StructureArt.roof(projection,r,content.id);add_child(roof)

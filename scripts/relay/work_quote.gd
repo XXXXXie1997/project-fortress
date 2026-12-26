@@ -25,6 +25,12 @@ static func describe(ui:BaseManagementUI,station:String,action:String,id:String,
 	info.original=item.duplicate(true)
 	info.output=item.definition_id
 	match action:
+		"study":
+			info.output=d.get("learn","")
+			if info.output.is_empty():info.reason="请选择图纸"
+			elif state.base.get("technology",{}).has(info.output):info.reason="已经学会这张图纸"
+			info.cost="消耗所选图纸 1 张"
+			info.summary="以后可以在工作站制作这件装备。"
 		"upgrade":
 			if target.is_empty() or successor(shop,item.definition_id)!=target:
 				info.reason="已达最高等级"
