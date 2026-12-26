@@ -17,6 +17,8 @@ var confirming := false
 const Receiver = preload("res://scripts/base/night_receiver.gd")
 var offer:Dictionary
 var order := {}
+const Drive=preload("res://scripts/base/turret_drive.gd")
+var drive:Dictionary
 
 # 只在做准备时提示未来的广播，战报始终使用结算时的信号。
 static func broadcast_notice(s:Dictionary)->String:
@@ -26,10 +28,11 @@ static func broadcast_notice(s:Dictionary)->String:
 	var when:="今晚" if night==s.day else "第 %d 夜"%night
 	return "%s，广播会引来更多感染者"%when
 
-static func assess(s:Dictionary, cycle:DayCycle, fee:=0) -> Dictionary:
+static func assess(s:Dictionary, cycle:DayCycle, fee:=0, install:Dictionary={}) -> Dictionary:
 	var threat := cycle.threat
 	var signals := threat.forecast(s)
 	var snap := cycle.defense.capture(s,signals.enemy,"preview")
+	if not install.is_empty() and install==Drive.offer(s,install.get("tower","")):snap.drive=install
 	snap.base.energy_store.energy -= fee
 	var score := cycle.defense.evaluate(snap)
 	var cost := cycle.defense.automatic_cost(snap,score)
@@ -115,8 +118,8 @@ func receiver_hint(host:Control):
 	var selected := not order.is_empty()
 	var cycle:DayCycle = shell.coordinator.services.cycle
 	var state:Dictionary = shell.coordinator.state
-	var free := assess(state,cycle) if selected else plan
-	var paid := plan if selected else assess(state,cycle,offer.fee)
+	var free := assess(state,cycle,0,drive) if selected else plan
+	var paid := plan if selected else assess(state,cycle,offer.fee,drive)
 	var note := "收录后剩 %s 电，自动防守战力不变。"%precise(paid.store)
 	var hue := Dim
 	if paid.power<free.power:
@@ -145,14 +148,15 @@ func spacer(host:Control):
 	gap.size_flags_vertical = Control.SIZE_EXPAND_FILL
 	host.add_child(gap)
 
-func setup(session, action:String, map_id:String, point:String, receive:=false):
+func setup(session, action:String, map_id:String, point:String, receive:=false, mount:Dictionary={}):
+	drive=mount.duplicate(true)
 	shell = session
 	mode = action
 	region = map_id
 	spawn = point
 	offer = Receiver.offer(shell.coordinator.state)
 	if receive and offer.get("enabled",false): order = offer.duplicate(true)
-	plan = assess(shell.coordinator.state, shell.coordinator.services.cycle,order.get("fee",0))
+	plan = assess(shell.coordinator.state, shell.coordinator.services.cycle,order.get("fee",0),drive)
 	add_theme_constant_override("separation", 14)
 	var left := layout.plate(self, Vector2(464,454))
 	var right := layout.plate(self, Vector2(468,454))
@@ -175,6 +179,14 @@ func setup(session, action:String, map_id:String, point:String, receive:=false):
 		if not order.is_empty():
 			pick.add_theme_stylebox_override("normal",Screen.flat(Color("18413f"),Screen.ICE,14))
 		receiver_hint(left)
+	if not Drive.available(shell.coordinator.state).is_empty():
+		var label:="预装驱动匣" if drive.is_empty() else preload("res://scripts/relay/yard_markers.gd").facility_name("turret",drive.tower)+"   ·   开夜消耗 1 匣"
+		var socket:Button=shell.button(label,route_drive)
+		socket.icon=preload("res://scripts/relay/supplies.gd").icon("drive")
+		socket.reparent(left,false)
+		if plan.turrets==0:
+			socket.text="驱动匣留用   ·   没有完好的炮塔"
+			socket.disabled=true
 	spacer(left)
 	var reason:String="设施损伤过重" if plan.collapse else plan.reason
 	layout.line(left,"自动防守  %s  /  %s" % [plan.label,reason],tint,18,true)
@@ -240,20 +252,26 @@ func setup(session, action:String, map_id:String, point:String, receive:=false):
 	cancel.reparent(right,false)
 	Works.decorate(cancel,"return")
 
+func route_drive():
+	if not is_visible_in_tree() or confirming or shell.mounting or shell.mount_queued:return
+	var board=preload("res://scripts/relay/drive_board.gd").new()
+	board.open(shell,mode,region,spawn,not order.is_empty(),drive,assess,order.get("fee",0))
+
 func toggle_receiver():
 	if not is_visible_in_tree() or confirming or shell.mounting or shell.mount_queued: return
-	shell.confirm_night(mode,region,spawn,order.is_empty())
+	shell.confirm_night(mode,region,spawn,order.is_empty(),drive)
 
 func submit():
 	if not is_visible_in_tree() or confirming or shell.mounting or shell.mount_queued: return
 	var c = shell.coordinator
 	if c.state.phase!="dusk" or c.state.session.location!="base": return
-	if Receiver.offer(c.state)!=offer or assess(c.state,c.services.cycle,order.get("fee",0)) != plan:
+	var changed:=not drive.is_empty() and Drive.offer(c.state,drive.tower)!=drive
+	if changed or Receiver.offer(c.state)!=offer or assess(c.state,c.services.cycle,order.get("fee",0),drive) != plan:
 		shell.confirm_night(mode,region,spawn)
 		shell.status.text = "基地状态已变化，请重新核对。"
 		return
 	confirming = true
-	var result:Dictionary = c.begin_night(mode,true,region,spawn,order)
+	var result:Dictionary = c.begin_night(mode,true,region,spawn,order,drive)
 	if result.ok and mode=="rest": result = c.finish_night()
 	if result.ok:
 		shell.queue_mount()

@@ -651,14 +651,19 @@ const PhaseArt := {"白天出发":"depart","留在基地至黄昏":"dusk","亲�
 
 var phase_row:HBoxContainer
 
+func check_manual(ordinary:Callable):
+	var state:Dictionary=coordinator.state
+	if not preload("res://scripts/base/night_receiver.gd").offer(state).is_empty() or not preload("res://scripts/base/turret_drive.gd").available(state).is_empty():
+		confirm_night("manual")
+	else:ordinary.call()
+
 func phase_button(label: String, action: Callable) -> void:
 	if phases.get_child_count()==0:
 		phase_row=HBoxContainer.new()
 		phase_row.add_theme_constant_override("separation",4)
 		phases.add_child(phase_row)
 		return
-	if label=="亲自守夜" and not preload("res://scripts/base/night_receiver.gd").offer(coordinator.state).is_empty():
-		action=confirm_night.bind("manual")
+	if label=="亲自守夜":action=check_manual.bind(action)
 	phase_actions.append(action)
 	var pick:=Button.new()
 	var key:="F%d"%phase_actions.size()
@@ -829,12 +834,12 @@ func show_departures(night: bool) -> void:
 	button("取消", func(): preload("res://scripts/ui/panel_transition.gd").dismiss(panel))
 	message_line()
 
-func confirm_night(mode: String, map_id := "", point := "", receive := false) -> void:
+func confirm_night(mode: String, map_id := "", point := "", receive := false, drive:Dictionary={}) -> void:
 	overlay_mode = "stage"
 	clear("黄昏    /    守夜评估",1002)
 	var preview := preload("res://scripts/relay/dusk.gd").new()
 	rows.add_child(preview)
-	preview.setup(self,mode,map_id,point,receive)
+	preview.setup(self,mode,map_id,point,receive,drive)
 	message_line()
 
 func limit_list() -> void:

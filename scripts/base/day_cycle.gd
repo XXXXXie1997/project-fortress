@@ -48,14 +48,16 @@ func depart_day(s: Dictionary, map_id: String, spawn_id: String) -> bool:
 	t.phase = "day"
 	InventoryService.commit(s,t)
 	return true
-func begin_night(s: Dictionary, mode: String, confirmed: bool = false, map_id: String = "", spawn_id: String = "", order: Dictionary = {}) -> Dictionary:
+func begin_night(s: Dictionary, mode: String, confirmed: bool = false, map_id: String = "", spawn_id: String = "", order: Dictionary = {}, drive: Dictionary = {}) -> Dictionary:
 	setup(s)
 	if s.phase != "dusk" or mode not in ["manual", "rest", "explore"] or s.cycle.failed: return {"ok":false}
 	var t := s.duplicate(true)
-	if not order.is_empty() and not confirmed: return {"ok":false,"reason":"confirmation"}
+	if (not order.is_empty() or not drive.is_empty()) and not confirmed: return {"ok":false,"reason":"confirmation"}
 	if not preload("res://scripts/base/night_receiver.gd").debit(t,order): return {"ok":false,"reason":"receiver"}
+	if not drive.is_empty() and not preload("res://scripts/base/turret_drive.gd").debit(t,services.inventory,drive):return {"ok":false,"reason":"drive"}
 	var signals := threat.forecast(t)
 	var snapshot := defense.capture(t, signals.enemy, "night:%s" % t.day)
+	if not drive.is_empty():snapshot.drive=drive.duplicate(true)
 	var assessment := defense.evaluate(snapshot)
 	if mode != "manual" and assessment.rating == "weak" and not confirmed: return {"ok":false,"confirmation_required":true,"assessment":assessment}
 	if mode == "explore" and not services.exploration.start(t,map_id,spawn_id,"night"): return {"ok":false}
@@ -79,6 +81,7 @@ func finish_night(s: Dictionary, manual_remaining: Dictionary = {}, manual_compl
 		if manual_complete and float(manual_remaining.enemy_power) != 0: return {"ok":false}
 		var remainder := defense.capture(t,float(manual_remaining.enemy_power),original.id)
 		remainder.weights = original.weights.duplicate(true)
+		if original.has("drive"):remainder.drive=original.drive.duplicate(true)
 		result = remainder if manual_complete else defense.resolve(remainder)
 		if manual_complete:
 			result.result = {"energy_spent":0.0,"destroyed":[],"dead":[],"held":not defense.lost(result),"loot":defense.config.loot.duplicate(true)}

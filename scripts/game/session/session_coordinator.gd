@@ -111,7 +111,7 @@ func depart(map_id: String, spawn_id: String) -> Dictionary:
 func to_dusk() -> Dictionary:
 	return transact(func(trial: Dictionary) -> Dictionary: return {"ok": services.cycle.to_dusk(trial)})
 
-func begin_night(mode: String, confirmed := false, map_id := "", spawn_id := "", order:Dictionary={}) -> Dictionary:
+func begin_night(mode: String, confirmed := false, map_id := "", spawn_id := "", order:Dictionary={}, drive:Dictionary={}) -> Dictionary:
 	var previous_maps:Dictionary = services.exploration.maps
 	var prepare := func(trial: Dictionary) -> Dictionary:
 		if mode == "explore":
@@ -122,7 +122,7 @@ func begin_night(mode: String, confirmed := false, map_id := "", spawn_id := "",
 				map.enemies.append_array(map.night_enemies)
 				if not map.containers.is_empty() and rng.randf() < 0.7: map.containers[-1].loot.append({"definition_id": "catalyst", "quantity": 1})
 			trial.rng_state = str(rng.state)
-		var result: Dictionary = services.cycle.begin_night(trial, mode, confirmed, map_id, spawn_id, order)
+		var result: Dictionary = services.cycle.begin_night(trial, mode, confirmed, map_id, spawn_id, order, drive)
 		if result.ok:
 			if mode == "explore": trial.expedition.catalog = services.exploration.maps.duplicate(true)
 			if mode == "manual":
@@ -131,7 +131,7 @@ func begin_night(mode: String, confirmed := false, map_id := "", spawn_id := "",
 			trial.session.location = "exploration" if mode == "explore" else "base"
 			if mode == "explore": preload("res://scripts/game/session/runtime_snapshot.gd").depart(trial)
 		return result
-	var transaction:Dictionary = transact(prepare) if order.is_empty() else commit_story(prepare)
+	var transaction:Dictionary = transact(prepare) if order.is_empty() and drive.is_empty() else commit_story(prepare)
 	if not transaction.ok: services.exploration.maps = previous_maps
 	return transaction
 

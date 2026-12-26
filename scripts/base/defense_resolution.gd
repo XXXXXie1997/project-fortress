@@ -20,12 +20,20 @@ func evaluate(snapshot: Dictionary) -> Dictionary:
 	for r in base.get("residents", []):
 		if r.get("hp", 0) > 0: raw += float(r.get("power", config.resident_power))
 	var usable := float(base.energy_store.energy) if station else 0.0
-	var power := minf(raw, usable / float(config.energy_per_power))
+	var unit_cost:=float(config.energy_per_power)
+	var tower:String=snapshot.get("drive",{}).get("tower","")
+	if not tower.is_empty() and preload("res://scripts/base/turret_drive.gd").can_fit(base,tower):
+		var boosted:float=config.turret_power*config.drive.power_ratio
+		raw+=boosted-float(config.turret_power)
+		unit_cost*=1.+(float(config.drive.cost_ratio)-1.)*boosted/raw
+	var power := minf(raw, usable / unit_cost)
 	var ratio := power / maxf(0.01, float(snapshot.enemy_power))
-	return {"power":power,"raw_power":raw,"energy":usable,"rating":"advantage" if ratio >= 1.2 else ("critical" if ratio >= 0.8 else "weak")}
+	var score:={"power":power,"raw_power":raw,"energy":usable,"rating":"advantage" if ratio >= 1.2 else ("critical" if ratio >= 0.8 else "weak")}
+	if not tower.is_empty():score.unit_cost=unit_cost
+	return score
 # Independent of the win roll. Previewing this figure never resolves a battle.
 func automatic_cost(snapshot: Dictionary, assessment: Dictionary) -> float:
-	return minf(float(snapshot.base.energy_store.energy), minf(assessment.power, snapshot.enemy_power) * float(config.energy_per_power))
+	return minf(float(snapshot.base.energy_store.energy), minf(assessment.power, snapshot.enemy_power) * float(assessment.get("unit_cost",config.energy_per_power)))
 
 func resolve(snapshot: Dictionary) -> Dictionary:
 	var out := snapshot.duplicate(true)

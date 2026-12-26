@@ -208,6 +208,17 @@ static func show_report(shell, report:Dictionary) -> void:
 	var signals:Dictionary = report.get("signals",{})
 	if not signals.is_empty() and not Dusk.signs(signals).is_empty(): mode+="　/　"+Dusk.signs(signals)
 	metric(shell.rows,report.mode,mode+"　·　守住基地",Screen.ICE)
+	if report.has("drive"):
+		var part:Dictionary=report.drive
+		var name:=Map.Markers.facility_name("turret",part.tower)
+		var action:="驱动匣用尽"
+		if report.mode=="manual":action+="    %d 发 · 电容用电 %s"%[part.shots,Dusk.precise(part.spent)]
+		if report.mode!="manual" or report.converted:action+="    全线自动防守用电 "+Dusk.precise(report.automatic)
+		if part.destroyed:action+="    塔已毁"
+		var row:=HBoxContainer.new()
+		shell.rows.add_child(row)
+		Works.badge(row,preload("res://scripts/relay/supplies.gd").icon("drive"),36)
+		Screen.line(row,name+"    "+action,Screen.AMBER,17).vertical_alignment=VERTICAL_ALIGNMENT_CENTER
 	power_strip(shell.rows,report)
 	var losses:=HBoxContainer.new()
 	losses.add_theme_constant_override("separation",24)
@@ -229,6 +240,7 @@ static func show_report(shell, report:Dictionary) -> void:
 	if not report.damage.is_empty():
 		var scroll := ScrollContainer.new()
 		var rows := 3 if first>0 or report.has("bulletin") else 4
+		if report.has("drive"):rows-=1
 		scroll.custom_minimum_size.y = mini(rows,report.damage.size())*50-4
 		scroll.horizontal_scroll_mode = ScrollContainer.SCROLL_MODE_DISABLED
 		scroll.follow_focus = true

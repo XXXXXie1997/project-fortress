@@ -261,6 +261,16 @@ func build_model(unit,record:Dictionary) -> MeshInstance3D:
 	if id=="Radio": Props.keepsakes(model,Memories.display_mask(arena.state))
 	if id=="Plant":exhaust(model)
 	if id=="Defense":
+		if preload("res://scripts/base/turret_drive.gd").live(arena.state,unit.id):
+			var socket:=Node3D.new()
+			socket.name="Drive"
+			model.add_child(socket)
+			socket.position=Vector3(.45,.72,.45)
+			socket.rotation.y=PI*.25
+			Props.block(socket,Vector3.ZERO,Vector3(.74,.44,.35),Color("202d30"))
+			Props.block(socket,Vector3(0,0,.14),Vector3(.62,.32,.18),Color("bd612e"))
+			for dy in [-.08,.08]:
+				Props.block(socket,Vector3(0,dy,.24),Vector3(.48,.064,.06),Color("92ebd6"))
 		var head:=MeshInstance3D.new()
 		head.mesh=parts.Sentinel
 		head.position.y=1.07
@@ -332,6 +342,7 @@ func update_yard(dt: float):
 		alive[key]=true
 		var record:Dictionary=unit.data()
 		var stamp:=int(record.get("durability",1)>0)
+		if stamp and unit.kind=="turret" and preload("res://scripts/base/turret_drive.gd").live(arena.state,unit.id): stamp+=2
 		if stamp and unit.kind=="warehouse" and Sample.displayed(arena.state): stamp += 2
 		if stamp and unit.kind=="quest": stamp += Memories.display_mask(arena.state)*2
 		if stamp and unit.kind=="farm":
@@ -350,7 +361,7 @@ func update_yard(dt: float):
 		model.transparency=.79 if covered else 0.
 		if covered and unit.kind!="farm":obstructed=true
 		for child in model.get_children():
-			if child.name in ["Keepsakes","FreightClock"]: child.visible=not covered
+			if child.name in ["Keepsakes","FreightClock","Drive"]: child.visible=not covered
 			elif child is OmniLight3D:
 				child.light_energy=(1.8 if desired==0 else (3.1 if desired==2 else 1.1)) if power_level>0 else .0
 			elif child is MeshInstance3D:

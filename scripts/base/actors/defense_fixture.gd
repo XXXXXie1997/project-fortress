@@ -1,4 +1,5 @@
 extends StaticBody2D
+const Drive=preload("res://scripts/base/turret_drive.gd")
 var arena:Node2D
 var id:String
 var kind:String
@@ -60,7 +61,10 @@ func _physics_process(dt):
   cooldown=maxf(0,cooldown-dt)
   if not d.has('capacitor'):d.capacitor={'energy':0.0,'capacity':60.0}
   if not d.capacitor.has('charging'):d.capacitor.charging=d.capacitor.energy<d.capacitor.capacity
-  if d.capacitor.energy<1:d.capacitor.charging=true
+  var boosted:=Drive.live(arena.state,id)
+  if boosted and cooldown<1e-8:cooldown=0.
+  var cost:float=Drive.config.shot_energy if boosted else 1.
+  if d.capacitor.energy+1e-8<cost:d.capacitor.charging=true
   if d.capacitor.charging:
    if arena.station_active():
     var moved:float=EnergyService.transfer(arena.state.base.energy_store,d.capacitor,30*dt)
@@ -72,7 +76,10 @@ func _physics_process(dt):
    if enemy!=null:
     art_visual.aim=(preload("res://scripts/combat/body_geometry.gd").center(enemy)-art_visual.to_global(Vector2(0,-72))).normalized()
     var muzzle:Vector2=art_visual.to_global(Vector2(0,-72)+art_visual.aim*90.0)
-    d.capacitor.energy-=1;arena.fire_base(preload("res://scripts/combat/body_geometry.gd").safe_muzzle(self,muzzle),preload("res://scripts/combat/body_geometry.gd").center(enemy),18,false);cooldown=0.25
+    d.capacitor.energy=maxf(0.,d.capacitor.energy-cost)
+    if boosted:Drive.record_shot(arena.state.cycle.night)
+    arena.fire_base(preload("res://scripts/combat/body_geometry.gd").safe_muzzle(self,muzzle),preload("res://scripts/combat/body_geometry.gd").center(enemy),18,false)
+    cooldown=Drive.config.interval if boosted else .25
     arena.emit_sfx('shot_rifle',position,true,id)
  queue_redraw()
 func _draw():

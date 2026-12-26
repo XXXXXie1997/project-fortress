@@ -13,6 +13,11 @@ static func capture(s:Dictionary, night:Dictionary, outcome:Dictionary, complete
 		"automatic":float(outcome.get("energy_spent",0)),
 		"damage":[],"guards":[],"fallen":0
 	}
+	if snapshot.has("drive"):
+		report.drive=snapshot.drive.duplicate(true)
+		report.drive.shots=int(night.get("drive_shots",0))
+		report.drive.spent=float(night.get("drive_spent",0.))
+		report.drive.destroyed=not preload("res://scripts/base/turret_drive.gd").can_fit(end,report.drive.tower)
 	if night.has("signals"): report.signals = night.signals.duplicate(true)
 	if start.has("shield") and end.has("shield"):
 		report.shield = {"before":start.shield.energy,"after":end.shield.energy}
